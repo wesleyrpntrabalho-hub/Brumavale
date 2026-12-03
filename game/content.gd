@@ -498,6 +498,15 @@ const MAPS = {
 					"x": 3,
 					"y": 25
 				}
+			},
+			{
+				"x": 18,
+				"y": 12,
+				"to": "sanctuary",
+				"spawn": {
+					"x": 3,
+					"y": 17
+				}
 			}
 		],
 		"theme": "village",
@@ -2742,6 +2751,15 @@ const MAPS = {
 					"x": 3,
 					"y": 30
 				}
+			},
+			{
+				"x": 38,
+				"y": 28,
+				"to": "volcano",
+				"spawn": {
+					"x": 3,
+					"y": 26
+				}
 			}
 		],
 		"theme": "village",
@@ -3498,6 +3516,15 @@ const MAPS = {
 				"spawn": {
 					"x": 40,
 					"y": 54
+				}
+			},
+			{
+				"x": 39,
+				"y": 28,
+				"to": "home",
+				"spawn": {
+					"x": 3,
+					"y": 16
 				}
 			}
 		],
@@ -4900,6 +4927,690 @@ const MAPS = {
 		"world_pos": [
 			5,
 			0
+		]
+	},
+	"sanctuary": {
+		"id": "sanctuary",
+		"name": "Santuário dos Ecos",
+		"subtitle": "Expedição secreta",
+		"width": 46,
+		"height": 34,
+		"tiles": [
+			"##############################################",
+			"#............................................#",
+			"#............................................#",
+			"#............................................#",
+			"#.......#.b..................................#",
+			"#.....b...#..................................#",
+			"#...............................b............#",
+			"#....o......#.......................#........#",
+			"#.........#b....b.............#..............#",
+			"#.........o.bo.................b....#........#",
+			"#.........b...#..............................#",
+			"#............b..##.............o..o...#o#....#",
+			"#....o.o....o.#.............o................#",
+			"#..........o...................o.............#",
+			"#............................................#",
+			"#............................................#",
+			"#............................................#",
+			"#............................................#",
+			"#............................................#",
+			"#............................................#",
+			"#............................................#",
+			"#..........b.b..#.............#.....#........#",
+			"#.........o....b..................b..........#",
+			"#......#....#.....o..........................#",
+			"#........#.b...................#.............#",
+			"#........##..................................#",
+			"#................#............o.#....o.......#",
+			"#....o........................#..o.b.b.......#",
+			"#....o.........o.............................#",
+			"#............#.b..............#......o.......#",
+			"#............................................#",
+			"#............................................#",
+			"#............................................#",
+			"##############################################"
+		],
+		"start": {
+			"x": 3,
+			"y": 17
+		},
+		"npcs": [
+			{
+				"id": "sanctuary_guide",
+				"x": 5,
+				"y": 16,
+				"name": "Exploradora Nara",
+				"kind": "quest"
+			}
+		],
+		"enemies": [
+			{
+				"id": "sanctuary-1",
+				"type": "echo_sprite",
+				"x": 10,
+				"y": 6
+			},
+			{
+				"id": "sanctuary-2",
+				"type": "echo_guard",
+				"x": 14,
+				"y": 6
+			},
+			{
+				"id": "sanctuary-3",
+				"type": "echo_sprite",
+				"x": 18,
+				"y": 6
+			},
+			{
+				"id": "sanctuary-4",
+				"type": "echo_guard",
+				"x": 22,
+				"y": 6
+			},
+			{
+				"id": "sanctuary-5",
+				"type": "echo_sprite",
+				"x": 26,
+				"y": 6
+			},
+			{
+				"id": "sanctuary-6",
+				"type": "echo_guard",
+				"x": 30,
+				"y": 6
+			},
+			{
+				"id": "sanctuary-7",
+				"type": "echo_sprite",
+				"x": 10,
+				"y": 13
+			},
+			{
+				"id": "sanctuary-8",
+				"type": "echo_guard",
+				"x": 14,
+				"y": 13
+			},
+			{
+				"id": "sanctuary-9",
+				"type": "echo_sprite",
+				"x": 18,
+				"y": 13
+			},
+			{
+				"id": "sanctuary-10",
+				"type": "echo_guard",
+				"x": 22,
+				"y": 13
+			},
+			{
+				"id": "sanctuary-11",
+				"type": "echo_sprite",
+				"x": 26,
+				"y": 13
+			},
+			{
+				"id": "sanctuary-12",
+				"type": "echo_guard",
+				"x": 30,
+				"y": 13
+			},
+			{
+				"id": "sanctuary-13",
+				"type": "echo_sprite",
+				"x": 10,
+				"y": 20
+			},
+			{
+				"id": "sanctuary-14",
+				"type": "echo_guard",
+				"x": 14,
+				"y": 20
+			},
+			{
+				"id": "sanctuary-15",
+				"type": "echo_sprite",
+				"x": 18,
+				"y": 20
+			},
+			{
+				"id": "sanctuary-16",
+				"type": "echo_guard",
+				"x": 22,
+				"y": 20
+			},
+			{
+				"id": "sanctuary-boss",
+				"type": "echo_keeper",
+				"x": 40,
+				"y": 17
+			}
+		],
+		"exits": [
+			{
+				"x": 2,
+				"y": 17,
+				"to": "forest",
+				"spawn": {
+					"x": 17,
+					"y": 12
+				}
+			}
+		],
+		"theme": "cave",
+		"tint": "#9bccc4",
+		"color": "#9bccc4",
+		"min_level": 8,
+		"max_level": 15,
+		"weather": "cave",
+		"loot_tier": 2,
+		"town": false,
+		"resources": [
+			{
+				"id": "sanctuary-resource-0",
+				"kind": "mining",
+				"x": 7,
+				"y": 13,
+				"tier": 1,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "sanctuary-resource-1",
+				"kind": "woodcutting",
+				"x": 12,
+				"y": 13,
+				"tier": 1,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "sanctuary-resource-2",
+				"kind": "herbalism",
+				"x": 17,
+				"y": 13,
+				"tier": 1,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "sanctuary-resource-3",
+				"kind": "fishing",
+				"x": 22,
+				"y": 13,
+				"tier": 1,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "sanctuary-resource-4",
+				"kind": "mining",
+				"x": 27,
+				"y": 13,
+				"tier": 1,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "sanctuary-resource-5",
+				"kind": "woodcutting",
+				"x": 32,
+				"y": 13,
+				"tier": 1,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "sanctuary-resource-6",
+				"kind": "herbalism",
+				"x": 7,
+				"y": 21,
+				"tier": 1,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "sanctuary-resource-7",
+				"kind": "fishing",
+				"x": 12,
+				"y": 21,
+				"tier": 1,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "sanctuary-resource-8",
+				"kind": "mining",
+				"x": 17,
+				"y": 21,
+				"tier": 1,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "sanctuary-resource-9",
+				"kind": "woodcutting",
+				"x": 22,
+				"y": 21,
+				"tier": 1,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "sanctuary-resource-10",
+				"kind": "herbalism",
+				"x": 27,
+				"y": 21,
+				"tier": 1,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "sanctuary-resource-11",
+				"kind": "fishing",
+				"x": 32,
+				"y": 21,
+				"tier": 1,
+				"amount": 2,
+				"cooldown": 35
+			}
+		],
+		"world_pos": [
+			1,
+			3
+		]
+	},
+	"volcano": {
+		"id": "volcano",
+		"name": "Caldeira de Ignivar",
+		"subtitle": "Expedição secreta",
+		"width": 76,
+		"height": 52,
+		"tiles": [
+			"############################################################################",
+			"#..........................................................................#",
+			"#..........................................................................#",
+			"#..........................................................................#",
+			"#.......b...o..............#...............#......b...o....................#",
+			"#......................................................#....#...o.o...o....#",
+			"#............b...........b....b..b.......................#o................#",
+			"#....#.#.......#.b...........b......................................b......#",
+			"#....b.............................................#........#....#.#.b.....#",
+			"#.............##............#....#..............o....#.#...........o.......#",
+			"#..................#..o.#.........................#............o...........#",
+			"#...........#..#................o.................b.....b.....b............#",
+			"#...........o.b..............................o....#o.....o.........b.#.....#",
+			"#..............o....o........................................o.......o.....#",
+			"#...........................b..............................o...............#",
+			"#.......bb....b.......oo......................b...#o.......................#",
+			"#.............b..............#.o...........b......b......b.................#",
+			"#.............#..............##........................o.......#...........#",
+			"#.........o......................#................#........b.#..o....b.....#",
+			"#..........#...........#.....................b.b........#....o.............#",
+			"#.........................#.......................#.............o.....b....#",
+			"#........b...............#......................b.......o.#...o......#.....#",
+			"#.......#............o......................................o........#.....#",
+			"#..........................................................................#",
+			"#..........................................................................#",
+			"#..........................................................................#",
+			"#..........................................................................#",
+			"#..........................................................................#",
+			"#..........................................................................#",
+			"#..........................................................................#",
+			"#.............................##...........b.....................o.........#",
+			"#...........................................b...#..o.#o.......#.#..........#",
+			"#............b..b.#....o........................................b.o........#",
+			"#.....b#...b..........bb.........o........................bo...............#",
+			"#.............b....o.......#....oo.........................................#",
+			"#...............#...........o...............o...........b........#.........#",
+			"#.............................b.............#.........b...........#........#",
+			"#.....o......#.b................b..........o.......b...............#.......#",
+			"#..........o...........#...................................................#",
+			"#.......................b......................o..........#.....#..........#",
+			"#.....................o........b..........................b.o.#.#.b........#",
+			"#....o....b........o.......#...o...............#o....b..............#......#",
+			"#....o.....b....#.o......#..................b...........#..........o.......#",
+			"#......#.##..........o.b....b..b.o...............b.......o.................#",
+			"#........o.....bo.##..........................#b.o......o.....#......#.....#",
+			"#.......b...........#........b.#bb..................b.........b............#",
+			"#..........oo..b..............................#.............b..............#",
+			"#...............................#..........b...b.................o.........#",
+			"#..........................................................................#",
+			"#..........................................................................#",
+			"#..........................................................................#",
+			"############################################################################"
+		],
+		"start": {
+			"x": 3,
+			"y": 26
+		},
+		"npcs": [
+			{
+				"id": "volcano_guide",
+				"x": 5,
+				"y": 25,
+				"name": "Guardião Fyr",
+				"kind": "quest"
+			}
+		],
+		"enemies": [
+			{
+				"id": "volcano-1",
+				"type": "ember_lizard",
+				"x": 10,
+				"y": 6
+			},
+			{
+				"id": "volcano-2",
+				"type": "ember_golem",
+				"x": 19,
+				"y": 6
+			},
+			{
+				"id": "volcano-3",
+				"type": "ember_lizard",
+				"x": 28,
+				"y": 6
+			},
+			{
+				"id": "volcano-4",
+				"type": "ember_golem",
+				"x": 37,
+				"y": 6
+			},
+			{
+				"id": "volcano-5",
+				"type": "ember_lizard",
+				"x": 46,
+				"y": 6
+			},
+			{
+				"id": "volcano-6",
+				"type": "ember_golem",
+				"x": 55,
+				"y": 6
+			},
+			{
+				"id": "volcano-7",
+				"type": "ember_lizard",
+				"x": 10,
+				"y": 19
+			},
+			{
+				"id": "volcano-8",
+				"type": "ember_golem",
+				"x": 19,
+				"y": 19
+			},
+			{
+				"id": "volcano-9",
+				"type": "ember_lizard",
+				"x": 28,
+				"y": 19
+			},
+			{
+				"id": "volcano-10",
+				"type": "ember_golem",
+				"x": 37,
+				"y": 19
+			},
+			{
+				"id": "volcano-11",
+				"type": "ember_lizard",
+				"x": 46,
+				"y": 19
+			},
+			{
+				"id": "volcano-12",
+				"type": "ember_golem",
+				"x": 55,
+				"y": 19
+			},
+			{
+				"id": "volcano-13",
+				"type": "ember_lizard",
+				"x": 10,
+				"y": 32
+			},
+			{
+				"id": "volcano-14",
+				"type": "ember_golem",
+				"x": 19,
+				"y": 32
+			},
+			{
+				"id": "volcano-15",
+				"type": "ember_lizard",
+				"x": 28,
+				"y": 32
+			},
+			{
+				"id": "volcano-16",
+				"type": "ember_golem",
+				"x": 37,
+				"y": 32
+			},
+			{
+				"id": "volcano-boss",
+				"type": "ember_empress",
+				"x": 70,
+				"y": 26
+			}
+		],
+		"exits": [
+			{
+				"x": 2,
+				"y": 26,
+				"to": "isles",
+				"spawn": {
+					"x": 37,
+					"y": 28
+				}
+			}
+		],
+		"theme": "cave",
+		"tint": "#cf8763",
+		"color": "#cf8763",
+		"min_level": 60,
+		"max_level": 80,
+		"weather": "ash",
+		"loot_tier": 8,
+		"town": false,
+		"resources": [
+			{
+				"id": "volcano-resource-0",
+				"kind": "mining",
+				"x": 7,
+				"y": 22,
+				"tier": 4,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "volcano-resource-1",
+				"kind": "woodcutting",
+				"x": 17,
+				"y": 22,
+				"tier": 4,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "volcano-resource-2",
+				"kind": "herbalism",
+				"x": 27,
+				"y": 22,
+				"tier": 4,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "volcano-resource-3",
+				"kind": "fishing",
+				"x": 37,
+				"y": 22,
+				"tier": 4,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "volcano-resource-4",
+				"kind": "mining",
+				"x": 47,
+				"y": 22,
+				"tier": 4,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "volcano-resource-5",
+				"kind": "woodcutting",
+				"x": 57,
+				"y": 22,
+				"tier": 4,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "volcano-resource-6",
+				"kind": "herbalism",
+				"x": 7,
+				"y": 30,
+				"tier": 4,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "volcano-resource-7",
+				"kind": "fishing",
+				"x": 17,
+				"y": 30,
+				"tier": 4,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "volcano-resource-8",
+				"kind": "mining",
+				"x": 27,
+				"y": 30,
+				"tier": 4,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "volcano-resource-9",
+				"kind": "woodcutting",
+				"x": 37,
+				"y": 30,
+				"tier": 4,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "volcano-resource-10",
+				"kind": "herbalism",
+				"x": 47,
+				"y": 30,
+				"tier": 4,
+				"amount": 2,
+				"cooldown": 35
+			},
+			{
+				"id": "volcano-resource-11",
+				"kind": "fishing",
+				"x": 57,
+				"y": 30,
+				"tier": 4,
+				"amount": 2,
+				"cooldown": 35
+			}
+		],
+		"world_pos": [
+			8,
+			4
+		]
+	},
+	"home": {
+		"id": "home",
+		"name": "Refúgio do Vale",
+		"subtitle": "Refúgio particular",
+		"width": 38,
+		"height": 32,
+		"tiles": [
+			"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+			"T,,.,,.,.,,,.,,..,......,.,,,,,.,.,,,T",
+			"T,,..,.,,..,,,.,.......,.,,,.,,,,,.,.T",
+			"T..,..,,....,,.,.,...,,.,.,,...,,..,,T",
+			"T,,,,o,o,,o.,,,,,,...,...,..,,.,.,.,,T",
+			"T.,,,,,,,HHHHHH,,,....,,,,,.,..,T,,.,T",
+			"T,,.,.,,,HHHHHH.,,...,,,,,.,^.,,.,,,.T",
+			"T.,..,,oTHHHHHH,.,...,,.T....b,...,.,T",
+			"T,,,,,,,,WWWDWW,,,...,.,Tb,.,,b,,,.,,T",
+			"T.,.,,..,,,.^..,,,...,,,.^.,^.,o,,,.,T",
+			"T,,,.,,^b,..,T,,,,...,.,,.,.,,,.,,.,,T",
+			"T.,.,b,o..T,,,..,,....,,b,T,.,,,o,.,.T",
+			"T,..,,,,.,,.^,.,,,...,.,,,,..,,,b.,..T",
+			"T,.,,.,,,..,,,,,,,....,.,,,,.,,,..,,.T",
+			"T....,..,,..,,,..,....,.,,,,...,.,.,.T",
+			"T....................................T",
+			"T....................................T",
+			"T....................................T",
+			"T,,,,,,,....,,,,.,...,.,,,..,,,,..,.,T",
+			"T,,,.,,.,,.,,...........,,,,.,....,,,T",
+			"T,,,,,,..,.,,,..............,,,,.,,,.T",
+			"T....,,,T,,,.,..........,,,,,,...,.,,T",
+			"T,.,.^,,,.T.,,..........,.b,,.^,.,,,,T",
+			"T,,,,,o,..^.,,..........,,,,,,,..,.,.T",
+			"T,,,,.o.,,.T,...........,T,o.,^.,,...T",
+			"T,,,,,,.,,b,o..,,.....,..,,..,.^o,...T",
+			"T,...,.T,,,...,,,.....,.,.,..,,,,.,,,T",
+			"T,...,,,,.,.,,,..,...,.,,,,,o,,,,,..,T",
+			"T.,.,.,.,,..,,,.,....,,,..,,,,.,,,,.,T",
+			"T,,,.,.,,.,.,.,,.,....,,.,,,,..,,,,,,T",
+			"T.,,...,.,.,,,.,,.....,,.,.....,,.,,,T",
+			"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+		],
+		"start": {
+			"x": 3,
+			"y": 16
+		},
+		"npcs": [
+			{
+				"id": "home_steward",
+				"x": 12,
+				"y": 10,
+				"name": "Zelador da propriedade",
+				"kind": "home",
+				"dialogue": "Acesse Menu → Propriedade para plantar e cuidar do seu refúgio."
+			}
+		],
+		"enemies": [],
+		"exits": [
+			{
+				"x": 2,
+				"y": 16,
+				"to": "capital",
+				"spawn": {
+					"x": 38,
+					"y": 28
+				}
+			}
+		],
+		"theme": "village",
+		"tint": "#d8d2a0",
+		"color": "#d8d2a0",
+		"min_level": 1,
+		"max_level": 80,
+		"weather": "clear",
+		"loot_tier": 1,
+		"town": true,
+		"resources": [],
+		"world_pos": [
+			5,
+			1
 		]
 	}
 }
@@ -6449,6 +7160,41 @@ const ITEMS = {
 		"sell": 26,
 		"icon": "mana",
 		"description": "Recupera 160 mana."
+	},
+	"ember_scale": {
+		"name": "Escama de brasa",
+		"kind": "material",
+		"icon": "gem",
+		"sell": 12,
+		"description": "Material raro para fabricação, refinamento ou contratos."
+	},
+	"echo_dust": {
+		"name": "Pó de eco",
+		"kind": "material",
+		"icon": "gem",
+		"sell": 12,
+		"description": "Material raro para fabricação, refinamento ou contratos."
+	},
+	"ember_crown": {
+		"name": "Coroa de Magma",
+		"kind": "material",
+		"icon": "gem",
+		"sell": 45,
+		"description": "Material raro para fabricação, refinamento ou contratos."
+	},
+	"echo_heart": {
+		"name": "Coração do Eco",
+		"kind": "material",
+		"icon": "gem",
+		"sell": 45,
+		"description": "Material raro para fabricação, refinamento ou contratos."
+	},
+	"rune_fragment": {
+		"name": "Fragmento rúnico",
+		"kind": "material",
+		"icon": "gem",
+		"sell": 12,
+		"description": "Material raro para fabricação, refinamento ou contratos."
 	}
 }
 
@@ -6943,6 +7689,96 @@ const ENEMY_TYPES = {
 		"tint": "#92ecff",
 		"art": "golem",
 		"boss": true
+	},
+	"echo_sprite": {
+		"name": "Espectro do Eco",
+		"hp": 142,
+		"damage": 25,
+		"xp": 90,
+		"gold": 20,
+		"drop": "echo_dust",
+		"radius": 6,
+		"speed": 0.8,
+		"respawn": 18,
+		"sprite": 1,
+		"tint": "#8ed9cb",
+		"art": "mage",
+		"boss": false
+	},
+	"echo_guard": {
+		"name": "Guardião Espelhado",
+		"hp": 210,
+		"damage": 30,
+		"xp": 125,
+		"gold": 27,
+		"drop": "echo_dust",
+		"radius": 6,
+		"speed": 0.8,
+		"respawn": 18,
+		"sprite": 1,
+		"tint": "#b4afdf",
+		"art": "golem",
+		"boss": false
+	},
+	"echo_keeper": {
+		"name": "Sentinela dos Ecos",
+		"hp": 690,
+		"damage": 43,
+		"xp": 520,
+		"gold": 140,
+		"drop": "echo_heart",
+		"radius": 8,
+		"speed": 0.62,
+		"respawn": 70,
+		"sprite": 3,
+		"tint": "#f0cba0",
+		"art": "mage",
+		"boss": true
+	},
+	"ember_lizard": {
+		"name": "Lagarto Ígneo",
+		"hp": 1120,
+		"damage": 92,
+		"xp": 700,
+		"gold": 180,
+		"drop": "ember_scale",
+		"radius": 6,
+		"speed": 0.8,
+		"respawn": 18,
+		"sprite": 1,
+		"tint": "#dd8556",
+		"art": "beast",
+		"boss": false
+	},
+	"ember_golem": {
+		"name": "Colosso de Brasa",
+		"hp": 1550,
+		"damage": 118,
+		"xp": 960,
+		"gold": 225,
+		"drop": "ember_scale",
+		"radius": 6,
+		"speed": 0.8,
+		"respawn": 18,
+		"sprite": 1,
+		"tint": "#e98260",
+		"art": "golem",
+		"boss": false
+	},
+	"ember_empress": {
+		"name": "Imperatriz da Caldeira",
+		"hp": 8800,
+		"damage": 200,
+		"xp": 4800,
+		"gold": 1250,
+		"drop": "ember_crown",
+		"radius": 8,
+		"speed": 0.62,
+		"respawn": 70,
+		"sprite": 3,
+		"tint": "#f0a454",
+		"art": "dragon",
+		"boss": true
 	}
 }
 
@@ -7095,6 +7931,30 @@ const QUESTS = {
 		"gold": 600,
 		"level": 24,
 		"description": "Derrote oito Lobo Boreal e traga o troféu de Titã do Inverno."
+	},
+	"sanctuary": {
+		"npc": "sanctuary_guide",
+		"title": "O Segredo dos Ecos",
+		"kill_type": "echo_sprite",
+		"count": 8,
+		"boss": "echo_keeper",
+		"token": "echo_heart",
+		"xp": 850,
+		"gold": 230,
+		"level": 8,
+		"description": "Derrote oito Espectro do Eco e retorne com o troféu do chefe."
+	},
+	"volcano": {
+		"npc": "volcano_guide",
+		"title": "O Fogo Eterno",
+		"kill_type": "ember_lizard",
+		"count": 8,
+		"boss": "ember_empress",
+		"token": "ember_crown",
+		"xp": 5500,
+		"gold": 1600,
+		"level": 60,
+		"description": "Derrote oito Lagarto Ígneo e retorne com o troféu do chefe."
 	}
 }
 
@@ -7935,3 +8795,185 @@ const SETS = {
 	}
 }
 
+
+
+const ADVANCED = {
+	"sword": {
+		"name": "Ruptura do Guardião",
+		"short": "Ruptura",
+		"desc": "Golpe em arco: dano em área e aumento de defesa por 5 s.",
+		"cost": 32,
+		"delay": 10,
+		"reach": 1,
+		"style": "guard"
+	},
+	"shield": {
+		"name": "Muralha Solar",
+		"short": "Muralha",
+		"desc": "Protege por 7 s e restaura vida.",
+		"cost": 26,
+		"delay": 14,
+		"reach": 1,
+		"style": "barrier"
+	},
+	"bow": {
+		"name": "Flecha Estelar",
+		"short": "Estelar",
+		"desc": "Flecha de longo alcance e sangramento.",
+		"cost": 30,
+		"delay": 9,
+		"reach": 7,
+		"style": "bleed"
+	},
+	"staff": {
+		"name": "Tempestade de Éter",
+		"short": "Éter",
+		"desc": "Explosão arcana em área, aplica queimadura.",
+		"cost": 42,
+		"delay": 12,
+		"reach": 6,
+		"style": "burn"
+	},
+	"dagger": {
+		"name": "Corte Sombrio",
+		"short": "Sombra",
+		"desc": "Dano crítico e sangramento; esquiva momentânea.",
+		"cost": 24,
+		"delay": 8,
+		"reach": 2,
+		"style": "bleed"
+	},
+	"axe": {
+		"name": "Ciclone de Ferro",
+		"short": "Ciclone",
+		"desc": "Giro em área, atordoa os inimigos próximos.",
+		"cost": 32,
+		"delay": 11,
+		"reach": 1,
+		"style": "stun"
+	},
+	"spear": {
+		"name": "Estocada Solar",
+		"short": "Estocada",
+		"desc": "Avanço com dano, redução de movimento.",
+		"cost": 26,
+		"delay": 9,
+		"reach": 4,
+		"style": "slow"
+	},
+	"crossbow": {
+		"name": "Virote Explosivo",
+		"short": "Explosivo",
+		"desc": "Explosão perfurante em área e lentidão.",
+		"cost": 34,
+		"delay": 10,
+		"reach": 6,
+		"style": "slow"
+	},
+	"greatsword": {
+		"name": "Colisão Celeste",
+		"short": "Colisão",
+		"desc": "Impacto colossal em área; atordoa o alvo.",
+		"cost": 42,
+		"delay": 13,
+		"reach": 2,
+		"style": "stun"
+	}
+}
+
+
+const PETS = {
+	"fox": {
+		"name": "Raposa do Vale",
+		"cost": 250,
+		"bonus": "Coleta +1 material"
+	},
+	"owl": {
+		"name": "Coruja Astral",
+		"cost": 450,
+		"bonus": "XP +10% em combate"
+	},
+	"lynx": {
+		"name": "Lince de Bruma",
+		"cost": 650,
+		"bonus": "Ataque +6"
+	}
+}
+
+
+const MOUNTS = {
+	"pony": {
+		"name": "Pônei de viagem",
+		"cost": 300,
+		"speed": 0.105
+	},
+	"elk": {
+		"name": "Cervo lunar",
+		"cost": 900,
+		"speed": 0.085
+	}
+}
+
+
+const CONTRACTS = {
+	"herbs": {
+		"name": "Ervas para a botica",
+		"materials": {
+			"herb": 8
+		},
+		"gold": 80,
+		"xp": 32
+	},
+	"wood": {
+		"name": "Madeira para o porto",
+		"materials": {
+			"wood": 8
+		},
+		"gold": 75,
+		"xp": 30
+	},
+	"copper": {
+		"name": "Cobre para a forja",
+		"materials": {
+			"copper": 8
+		},
+		"gold": 80,
+		"xp": 40
+	},
+	"fish": {
+		"name": "Provisões da marinheira",
+		"materials": {
+			"fish": 8
+		},
+		"gold": 85,
+		"xp": 35
+	},
+	"echo": {
+		"name": "Estudos do eco",
+		"materials": {
+			"echo_dust": 5
+		},
+		"gold": 230,
+		"xp": 110
+	},
+	"ember": {
+		"name": "Artefatos ígneos",
+		"materials": {
+			"ember_scale": 5
+		},
+		"gold": 1400,
+		"xp": 500
+	}
+}
+
+const ACHIEVEMENTS = {
+	"explorer":{"name":"Andarilho da Bruma","type":"maps","count":10,"gold":250,"xp":150,"runes":2},
+	"cartographer":{"name":"Cartógrafo do Vale","type":"maps","count":18,"gold":750,"xp":1100,"runes":6},
+	"hunter":{"name":"Caçador do Vale","type":"kills","count":100,"gold":300,"xp":250,"runes":3},
+	"slayer":{"name":"Lenda da caça","type":"kills","count":500,"gold":1200,"xp":1600,"runes":8},
+	"adventurer":{"name":"Aventuras além do selo","type":"quests","count":3,"gold":300,"xp":400,"runes":3},
+	"hero":{"name":"Herói de Brumavale","type":"quests","count":13,"gold":3000,"xp":6000,"runes":12},
+	"adept":{"name":"Despertar do talento","type":"level","count":20,"gold":400,"xp":200,"runes":2},
+	"master":{"name":"Mestre lendário","type":"level","count":50,"gold":1500,"xp":1500,"runes":8},
+	"forgemaster":{"name":"Forja primorosa","type":"refine","count":5,"gold":450,"xp":450,"runes":4}
+}

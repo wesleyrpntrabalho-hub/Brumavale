@@ -162,6 +162,73 @@ func _run() -> void:
 		model._destination(id,Content.MAPS[id].start)
 		world.update_world(model,0.1)
 		await process_frame
+	# Migration from the published 1.0.0 format (version 3).
+	var old_v3 = model.save()
+	for field in ["advancedRanks","advancedBranch","quality","refinements","bestiary","pets","mounts","farm","contracts","worldMinutes","stamina","bank","house","pet","mount"]:
+		old_v3.player.erase(field)
+	old_v3.mapId="capital"
+	old_v3.player.x=Content.MAPS.capital.start.x
+	old_v3.player.y=Content.MAPS.capital.start.y
+	for id in ["sanctuary","volcano","home"]: old_v3.worlds.erase(id)
+	var migration = Model.new()
+	migration.terrain_override = world.is_walkable
+	check(migration.restore(JSON.stringify(old_v3)),"1.0 migration")
+	check(migration.state.player.advancedRanks.has("sword"),"advanced defaults")
+	model._destination("capital",Content.MAPS.capital.start)
+	model.state.player.gold += 6000
+	check(model.bank_move(1000) and model.state.player.bank == 1000,"bank deposit")
+	check(model.bank_move(-100) and model.state.player.bank==900,"bank withdrawal")
+	model._add_item("rune_fragment",3)
+	var old_attack: int = model.state.player.attack
+	var weapon: String = model.state.player.equipment.weapon
+	check(model.refine(weapon),"refinement")
+	check(model.state.player.attack == old_attack+3,"refined attack")
+	var drop: Dictionary = {"id":"test-quality","x":model.state.player.x,"y":model.state.player.y,"items":{weapon:1},"gold":0,"rolls":{weapon:3}}
+	model.state.loot.append(drop)
+	model._pickup(drop)
+	check(model.state.player.quality[weapon]==3 and model.state.player.attack==old_attack+15,"loot quality")
+	model._add_item("herb",8)
+	check(model.contract("herbs"),"daily contract")
+	check(not model.contract("herbs"),"daily contract only once")
+	check(model.companion("fox","pet") and model.state.player.pet=="fox","companion")
+	check(model.companion("elk","mount") and model._step_delay()<0.15,"mount speed")
+	check(model.dye_tunic("#8165a2"),"customization")
+	check(model.buy_house() and model.visit_home(),"property")
+	model._add_item("wood",1)
+	check(model.plant(0,"wood") and not model.harvest(0),"plant and grow")
+	model.state.player.farm["0"].ready=Time.get_unix_time_from_system()-1
+	check(model.harvest(0),"harvest")
+	# unlock active second ability and verify effect plus dodge.
+	model._destination("sanctuary",Content.MAPS.sanctuary.start)
+	model.use_item("sword")
+	model.state.player.points+=100
+	while model.state.player.mastery.sword<10: model.train("sword")
+	while model.state.player.skills.sword<3: model.upgrade_skill("sword")
+	check(model.train_advanced("sword"),"unlock advanced ability")
+	check(model.state.player.advancedAbility.name=="Ruptura do Guardião","active advanced")
+	var target: Dictionary = model.state.enemies[0]
+	model.state.player.x = target.x
+	model.state.player.y = target.y+1
+	model.state.targetId=target.id
+	model.state.player.mana=model.state.player.maxMana
+	var old_hp: int=target.hp
+	check(model.advanced() and target.hp<old_hp,"advanced deals damage")
+	check(not model.advanced(),"advanced cooldown")
+	model.state.player.facing="left"
+	var stamina: float = model.state.player.stamina
+	check(model.dodge() and model.state.player.stamina==stamina-25,"dodge stamina")
+	var hp: int = model.state.player.hp
+	model._hurt(15)
+	check(model.state.player.hp==hp,"dodge immunity")
+	model.state.cooldowns.evade=0
+	check(model.state.player.worldMinutes >= 0,"persistent time")
+	check(model.claim_achievement("adept") and not model.claim_achievement("adept"),"achievement reward only once")
+	var final_save = Model.new()
+	final_save.terrain_override=world.is_walkable
+	check(final_save.restore(JSON.stringify(model.save())),"expanded save round trip")
+	check(final_save.state.player.house and final_save.state.player.bank==900,"property and bank persisted")
+	world.update_world(model,0.1)
+	await process_frame
 	var ui = UI.new()
 	ui.avatar_texture_provider = world.avatar_texture
 	root.add_child(ui)
@@ -172,7 +239,7 @@ func _run() -> void:
 	ui.update_state(model.state)
 	ui.toggle_panel("journal")
 	ui.update_state(model.state)
-	for panel in ["inventory","map","professions","factions","coop","settings"]:
+	for panel in ["inventory","map","professions","factions","commerce","companions","property","bestiary","coop","settings"]:
 		ui.toggle_panel(panel)
 		ui.update_state(model.state)
 		await process_frame

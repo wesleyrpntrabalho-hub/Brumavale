@@ -12,7 +12,7 @@ const BORDER := Color("505a46")
 const PANEL := Color("1c251e")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
-const TITLES := {"inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online"}
+const TITLES := {"inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário"}
 const MapView = preload("res://game/map_view.gd")
 const PALETTES := [
 	["skin", "PELE", [["#f0bd97", "Clara"], ["#c78662", "Dourada"], ["#955938", "Morena"], ["#633e32", "Escura"]]],
@@ -67,6 +67,9 @@ var _keyboard_tip: Label
 var _movement: GridContainer
 var _combat: HBoxContainer
 var _ability_button: Button
+var _extra_combat: HBoxContainer
+var _advanced_button: Button
+var _dodge_button: Button
 var _panel: PanelContainer
 var _panel_title: Label
 var _panel_scroll: ScrollContainer
@@ -201,7 +204,8 @@ func update_state(state: Dictionary) -> void:
 	_set_meter("xp", "XP", player.get("xp", 0), player.get("nextXp", 1))
 	var map_id: String = state.get("mapId", "village")
 	var data: Dictionary = Content.MAPS.get(map_id, {})
-	_location_label.text = "◇  " + str(data.get("name", "Brumavale"))
+	var mins: int = int(player.get("worldMinutes",480))
+	_location_label.text = "%s · %02d:%02d" % [data.get("name","Brumavale"),mins/60,mins%60]
 	var quest: Dictionary = state.get("quest", {})
 	var objective := str(quest.get("objective", ""))
 	var heading_to_mine: bool = (quest.get("stage") == "hunt" and int(quest.get("kills", 0)) < 3) or (quest.get("stage") == "warden" and not bool(quest.get("bossDefeated", false)))
@@ -231,6 +235,16 @@ func update_state(state: Dictionary) -> void:
 	if _ability_button.text != skill_label:
 		_ability_button.text = skill_label
 	_ability_button.disabled = cooldown > 0.01 or player.get("mana", 0) < skill_cost
+	var extra: Dictionary = player.get("advancedAbility",{})
+	var advanced_cd: float = float(state.get("cooldowns",{}).get("advanced",0))
+	_advanced_button.disabled = extra.is_empty() or advanced_cd>0 or player.get("mana",0)<extra.get("cost",0) or state.get("network",{}).get("mode") == "client"
+	var adv_text: String = ("%.1f s" % advanced_cd if advanced_cd>0 else "✧")+"\n"+str(extra.get("short","Nv. 20"))
+	if _advanced_button.text!=adv_text: _advanced_button.text=adv_text
+	_advanced_button.tooltip_text = str(extra.get("desc","Desbloqueie uma técnica avançada nos Talentos."))
+	var dodge_cd: float = float(state.get("cooldowns",{}).get("dodge",0))
+	var dodge_text: String = ("%.1f s" % dodge_cd if dodge_cd>0 else "%d vigor" % int(player.get("stamina",100)))+"\nEsquiva"
+	if _dodge_button.text!=dodge_text: _dodge_button.text=dodge_text
+	_dodge_button.disabled = dodge_cd>0 or player.get("stamina",100)<25 or state.get("network",{}).get("mode") == "client"
 	if _panel.visible:
 		_refresh_panel()
 	if is_modal_open() and _notice.get("kind") == "shop":
@@ -605,6 +619,15 @@ func _build_controls() -> void:
 		if spec[1] == "skill":
 			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			_ability_button = button
+	_extra_combat = _box_row(4)
+	_extra_combat.alignment = BoxContainer.ALIGNMENT_END
+	_play.add_child(_extra_combat)
+	_advanced_button = _button("✧\nNv. 20",_command.bind("advanced"),48)
+	_dodge_button = _button("100 vigor\nEsquiva",_command.bind("dodge"),48)
+	for button in [_advanced_button,_dodge_button]:
+		button.custom_minimum_size.x = 76
+		button.add_theme_font_size_override("font_size",11)
+		_extra_combat.add_child(button)
 
 
 func _build_panel() -> void:
@@ -693,12 +716,19 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	var body := _box_column(4)
 	card.add_child(body)
 	var title := str(item.name)
+	var quality: int = int(player.get("quality",{}).get(id,0))
+	var refinement: int = int(player.get("refinements",{}).get(id,0))
+	if kind != "buy" and item.kind == "equipment":
+		if quality>0: title += " · "+["","Fina","Excepcional","Perfeita"][quality]
+		if refinement>0: title += " +%d" % refinement
 	if count > 1:
 		title += " ×%d" % count
 	body.add_child(_wrap(title, 15, PAPER))
 	var tags := PackedStringArray()
 	if worn:
 		tags.append("Equipado")
+	if kind != "buy" and item.kind == "equipment" and (quality>0 or refinement>0):
+		tags.append("Bônus +%d %s" % [quality*4+refinement*3 if item.slot=="weapon" else (quality+refinement)*2,"ataque" if item.slot=="weapon" else "defesa"])
 	if item.has("attack"):
 		tags.append("+%d ataque" % item.attack)
 	if item.has("defense"):
@@ -725,6 +755,12 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	if is_instance_valid(choice):
 		choice.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		body.add_child(choice)
+	if kind == "use" and item.kind == "equipment" and refinement < 10:
+		var cost: int = 25*(refinement+1)
+		var fragments: int = refinement/3+1
+		var forge := _button("Refinar +%d · %d mo · %d runa(s)" % [refinement+1,cost,fragments],_command.bind("refine",id),32)
+		forge.disabled = not _town_here() or player.gold<cost or int(inventory.get("rune_fragment",0))<fragments
+		body.add_child(forge)
 	return card
 
 
@@ -737,11 +773,11 @@ func _refresh_panel() -> void:
 	var signature := _active_panel
 	match _active_panel:
 		"inventory":
-			signature += str([player.get("inventory"), player.get("equipment"), player.get("gold")])
+			signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"),player.get("refinements"),player.get("quality"),_state.mapId])
 		"journal":
 			signature += str([quest, log, _state.get("mapId"), player.get("inventory")])
 		"skills":
-			signature += str([player.get("level"),player.get("points"),player.get("mastery"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives")])
+			signature += str([player.get("level"),player.get("points"),player.get("mastery"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch")])
 		"map":
 			signature += str([_state.mapId,player.x,player.y])
 		"professions":
@@ -750,6 +786,16 @@ func _refresh_panel() -> void:
 			signature += str([player.get("faction"),player.get("reputation"),player.get("factionReward"),_state.mapId])
 		"coop":
 			signature += str(_state.get("network",{}))
+		"commerce":
+			signature += str([player.get("gold"),player.get("bank"),player.get("inventory"),player.get("contracts"),_state.mapId,floori(Time.get_unix_time_from_system()/86400.0)])
+		"companions":
+			signature += str([player.get("gold"),player.get("pet"),player.get("mount"),player.get("pets"),player.get("mounts"),player.get("avatar"),_state.mapId])
+		"property":
+			signature += str([player.get("gold"),player.get("house"),player.get("farm"),player.get("inventory"),_state.mapId,floori(Time.get_unix_time_from_system()) if not player.get("farm",{}).is_empty() else 0])
+		"bestiary":
+			signature += str([player.get("bestiary"),player.get("achievements"),player.get("level"),player.get("discovered"),player.get("refinements"),quest.get("expeditions")])
+		"settings":
+			signature += str(_state.get("muted",false))
 	if signature == _pane_signature:
 		return
 	_pane_signature = signature
@@ -788,11 +834,24 @@ func _refresh_panel() -> void:
 			_render_factions(player)
 		"coop":
 			_render_coop()
+		"commerce":
+			_render_commerce(player)
+		"companions":
+			_render_companions(player)
+		"property":
+			_render_property(player)
+		"bestiary":
+			_render_bestiary(player)
 		"settings":
 			_panel_body.add_child(_button("◇ Atlas e mapa local",toggle_panel.bind("map")))
 			_panel_body.add_child(_button("◆ Profissões e fabricação",toggle_panel.bind("professions")))
 			_panel_body.add_child(_button("⚑ Facções e reputação",toggle_panel.bind("factions")))
+			_panel_body.add_child(_button("◈ Banco e contratos",toggle_panel.bind("commerce")))
+			_panel_body.add_child(_button("♞ Companheiros e montarias",toggle_panel.bind("companions")))
+			_panel_body.add_child(_button("⌂ Propriedade e cultivo",toggle_panel.bind("property")))
+			_panel_body.add_child(_button("☷ Bestiário",toggle_panel.bind("bestiary")))
 			_panel_body.add_child(_button("◎ Grupo online",toggle_panel.bind("coop")))
+			_panel_body.add_child(_button("Ativar som" if _state.get("muted",false) else "Silenciar som",_command.bind("sound")))
 			_panel_body.add_child(_wrap("Toque no chão para andar. Toque em alguém para conversar, num monstro para atacar ou num prêmio para coletar."))
 			_panel_body.add_child(_wrap("Teclado · WASD ou setas para andar, Espaço para atacar, Q para a habilidade, E para interagir, B para a mochila e J para o diário.", 13, QUIET))
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
@@ -838,6 +897,20 @@ func _render_skills(player: Dictionary) -> void:
 			var equip := _button("✓ Técnica ativa" if selected == id else "Ativar técnica",_command.bind("select_skill",id),34)
 			equip.disabled = not compatible or selected == id
 			body.add_child(equip)
+
+		var adv: Dictionary = Content.ADVANCED[id]
+		var advanced_rank: int = int(player.get("advancedRanks",{}).get(id,0))
+		var adv_cost: int = 5+advanced_rank*2
+		body.add_child(_wrap("✧ %s · %d/5" % [adv.name,advanced_rank],14,GOLD))
+		body.add_child(_wrap(adv.desc+" Nv. 20, maestria 10, técnica grau 3.",12,QUIET))
+		var unlock := _button("Treinar avançada · %d pts" % adv_cost,_command.bind("train_advanced",id),33)
+		unlock.disabled = level<20 or m<10 or rank<3 or points<adv_cost or advanced_rank>=5
+		body.add_child(unlock)
+		if advanced_rank>0:
+			var active: bool = player.get("advancedBranch")==id
+			var use_adv := _button("✓ Avançada ativa" if active else "Ativar avançada",_command.bind("select_advanced",id),32)
+			use_adv.disabled = active or not (id==weapon or (id=="shield" and weapon=="sword" and player.equipment.has("shield")))
+			body.add_child(use_adv)
 
 	_panel_body.add_child(_label("Talentos passivos",18,GOLD,true))
 	for id in Content.PASSIVES:
@@ -991,6 +1064,10 @@ func _layout() -> void:
 	for key in _combat.get_children():
 		key.custom_minimum_size.x = 56.0 if narrow else 94.0
 		key.add_theme_font_size_override("font_size", 10 if narrow else 13)
+	for button in _extra_combat.get_children():
+		button.custom_minimum_size.x = 76 if narrow else 94
+	var extra_width := _extra_combat.get_combined_minimum_size().x
+	_place(_extra_combat,Vector2(screen.x-margin-extra_width,screen.y-margin-112),Vector2(extra_width,48))
 	var combat_width := _combat.get_combined_minimum_size().x
 	_place(_combat, Vector2(screen.x - margin - combat_width, screen.y - margin - 59), Vector2(combat_width, 59))
 	_keyboard_tip.visible = not narrow
@@ -1038,3 +1115,127 @@ func _center_top(node: Control, width: float, top: float) -> void:
 func _place(node: Control, origin: Vector2, dimensions: Vector2) -> void:
 	node.position = origin
 	node.size = dimensions
+
+func _town_here() -> bool:
+	return Content.MAPS[_state.get("mapId","village")].get("town",_state.get("mapId")=="village")
+
+
+func _render_commerce(p: Dictionary) -> void:
+	var town: bool = _town_here()
+	_panel_body.add_child(_wrap("Guarde moedas para não perdê-las ao desmaiar. Banco e contratos dos mercadores ficam disponíveis nas cidades.",13,QUIET))
+	_panel_body.add_child(_label("Bolsa %d · Banco %d" % [p.gold,p.bank],18,GOLD,true))
+	for amount in [10,100,1000]:
+		var row := _box_row()
+		_panel_body.add_child(row)
+		var dep := _button("Guardar %d" % amount,_command.bind("bank_move",amount))
+		dep.disabled = not town or p.gold<amount
+		row.add_child(dep)
+		var ret := _button("Sacar %d" % amount,_command.bind("bank_move",-amount))
+		ret.disabled = not town or p.bank<amount
+		row.add_child(ret)
+	_panel_body.add_child(_label("Contratos diários",18,GOLD,true))
+	var day: int = floori(Time.get_unix_time_from_system()/86400.0)
+	for id in Content.CONTRACTS:
+		var c: Dictionary = Content.CONTRACTS[id]
+		var mats := PackedStringArray()
+		var can: bool = town
+		for item in c.materials:
+			var own: int = p.inventory.get(item,0)
+			mats.append("%s %d/%d" % [Content.ITEMS[item].name,own,c.materials[item]])
+			can = can and own>=c.materials[item]
+		var redeemed: bool = int(p.contracts.get(id,-1))==day
+		_panel_body.add_child(_wrap(c.name+" · "+", ".join(mats)+" · %d moedas, %d XP" % [c.gold,c.xp],13))
+		var take := _button("Entregue hoje" if redeemed else "Entregar contrato",_command.bind("contract",id),34)
+		take.disabled = redeemed or not can
+		_panel_body.add_child(take)
+
+
+func _render_companions(p: Dictionary) -> void:
+	_panel_body.add_child(_wrap("Adquira companheiros nas cidades. Cada mascote fornece uma vantagem; a montaria acelera viagens fora de combate.",13,QUIET))
+	for kind in ["pet","mount"]:
+		var catalog: Dictionary = Content.PETS if kind=="pet" else Content.MOUNTS
+		var owned: Dictionary = p.pets if kind=="pet" else p.mounts
+		_panel_body.add_child(_label("Mascotes" if kind=="pet" else "Montarias",18,GOLD,true))
+		for id in catalog:
+			var item: Dictionary = catalog[id]
+			_panel_body.add_child(_wrap(item.name+" · "+str(item.get("bonus","Velocidade de viagem +%d%%" % int((0.15/float(item.get("speed",0.15))-1)*100))),14))
+			var active: bool = p.get(kind)==id
+			var button := _button("✓ Acompanhando" if active else ("Selecionar" if owned.has(id) else "Adquirir · %d moedas" % item.cost),_command.bind("companion",{"id":id,"kind":kind}),35)
+			button.disabled = active or (not owned.has(id) and (not _town_here() or p.gold<item.cost))
+			_panel_body.add_child(button)
+		var unsummon := _button("Dispensar",_command.bind("companion",{"id":"","kind":kind}),32)
+		unsummon.disabled = str(p.get(kind,"")).is_empty()
+		_panel_body.add_child(unsummon)
+
+	_panel_body.add_child(_label("Vestuário",18,GOLD,true))
+	_panel_body.add_child(_wrap("Tinja a túnica nas cidades por 20 moedas.",13,QUIET))
+	for dye in [["#4c8a77","Verde"],["#9e574d","Vermelha"],["#6c83ac","Azul"],["#a98249","Ocre"],["#8165a2","Violeta"],["#c1c9c0","Prata"],["#353d49","Grafite"],["#c27c49","Cobre"]]:
+		var tint := _button("Túnica "+dye[1],_command.bind("dye_tunic",dye[0]),34)
+		tint.add_theme_color_override("font_color",Color(dye[0]).lightened(0.35))
+		tint.disabled = p.avatar.tunic==dye[0] or p.gold<20 or not _town_here()
+		_panel_body.add_child(tint)
+
+
+func _render_property(p: Dictionary) -> void:
+	_panel_body.add_child(_wrap("Adquira o Refúgio do Vale por 750 moedas. Uma propriedade segura com área de cultivo, acesso pela Vigília de Aurora e fabricação.",14,QUIET))
+	if not p.house:
+		var buy := _button("Adquirir propriedade · 750 moedas",_command.bind("buy_house"))
+		buy.disabled = not _town_here() or p.gold<750
+		_panel_body.add_child(buy)
+		return
+	_panel_body.add_child(_label("Sua propriedade",18,GOLD,true))
+	var visit := _button("Visitar refúgio",_command.bind("visit_home"))
+	visit.disabled = _state.mapId!="capital"
+	_panel_body.add_child(visit)
+	if _state.mapId!="home":
+		_panel_body.add_child(_wrap("Entre pela Vigília de Aurora para plantar e colher.",13,QUIET))
+		return
+	for plot in 4:
+		var key := str(plot)
+		_panel_body.add_child(_label("Canteiro %d" % (plot+1),15,GOLD))
+		if p.farm.has(key):
+			var crop: Dictionary = p.farm[key]
+			var wait: int = maxi(0,ceili(float(crop.ready)-Time.get_unix_time_from_system()))
+			_panel_body.add_child(_wrap(Content.ITEMS[crop.crop].name+" · "+("%d s" % wait if wait>0 else "Pronto"),13))
+			var button := _button("Colher 4 recursos",_command.bind("harvest",plot))
+			button.disabled = wait>0
+			_panel_body.add_child(button)
+		else:
+			var row := _box_row()
+			_panel_body.add_child(row)
+			for crop in ["herb","wood"]:
+				var button := _button("Plantar erva" if crop=="herb" else "Plantar muda",_command.bind("plant",{"plot":plot,"crop":crop}),36)
+				button.disabled = p.gold<5 or p.inventory.get(crop,0)<1
+				row.add_child(button)
+			_panel_body.add_child(_wrap("Custo: 1 recurso + 5 moedas. Cresce em 1 minuto.",12,QUIET))
+
+
+func _render_bestiary(p: Dictionary) -> void:
+	var bestiary: Dictionary = p.get("bestiary",{})
+	_panel_body.add_child(_label("Conquistas",18,GOLD,true))
+	for id in Content.ACHIEVEMENTS:
+		var goal: Dictionary = Content.ACHIEVEMENTS[id]
+		var amount: int = 0
+		match goal.type:
+			"maps": amount = p.discovered.size()
+			"kills":
+				for n in bestiary.values(): amount += int(n)
+			"quests":
+				for q in _state.quest.expeditions.values():
+					if q.stage=="complete": amount+=1
+			"level": amount = int(p.level)
+			"refine":
+				for n in p.refinements.values(): amount=maxi(amount,int(n))
+		_panel_body.add_child(_wrap(goal.name+" · %d/%d" % [mini(amount,goal.count),goal.count],14))
+		var claimed: bool = p.achievements.has(id)
+		var button := _button("Recebido" if claimed else "Resgatar · %d mo + %d runas" % [goal.gold,goal.runes],_command.bind("claim_achievement",id),32)
+		button.disabled = claimed or amount<goal.count
+		_panel_body.add_child(button)
+	_panel_body.add_child(_label("%d/%d criaturas registradas" % [bestiary.size(),Content.ENEMY_TYPES.size()],18,GOLD,true))
+	_panel_body.add_child(_wrap("Derrote criaturas para registrar seus nomes e informações. O chefe em fúria exige uma esquiva a tempo.",13,QUIET))
+	for id in Content.ENEMY_TYPES:
+		var spec: Dictionary = Content.ENEMY_TYPES[id]
+		if bestiary.has(id):
+			_panel_body.add_child(_wrap("%s · %d derrotado(s) · %d PV · %d XP" % [spec.name,bestiary[id],spec.hp,spec.xp],14,GOLD if spec.get("boss",false) else PAPER))
+		else:
+			_panel_body.add_child(_wrap("??? · não encontrada",13,QUIET))

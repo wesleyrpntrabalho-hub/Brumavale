@@ -1,8 +1,22 @@
-# BRUMAVALE — 1.0.0: A Cidadela da Bruma
+# BRUMAVALE — 1.1.0: Ecos do Vale
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
 
-## O que a versão 1.0.0 traz
+## Novidades da 1.1.0 — Ecos do Vale
+
+A prioridade é a experiência solo. O grupo cooperativo existente permanece disponível, sem servidor novo.
+
+- **18 mapas** (13 expedições), com Santuário dos Ecos, Caldeira de Ignivar (níveis 60–80) e Refúgio do Vale.
+- Iluminação dinâmica, relógio persistente com ciclo de dia/noite, brasas, detalhes de cenário, brilho de loot e armas refinadas, ataques telegrafados. Trilha sonora original sintetizada (script em `tools/compose_music.py`) e efeitos de áudio; silencie no Menu.
+- Nove técnicas secundárias avançadas (nível 20, maestria 10, graduação 3 na técnica anterior, pontos de talento). Cada uma tem cinco graduações. Use R ou o segundo botão na tela. Esquiva em Shift ou botão Esquiva: gasta 25 de vigor, move até três tiles e oferece breve invulnerabilidade.
+- Chefes entram em fúria abaixo de 50% de vida, aumentando dano, área e frequência de habilidades.
+- Equipamentos encontrados podem ter qualidade Fina, Excepcional ou Perfeita. A mochila continua agrupando por item-base e retém a melhor qualidade enquanto houver pelo menos um exemplar. Na cidade, refine até +10 usando ouro e fragmentos rúnicos.
+- Banco para guardar moedas, seis contratos diários locais de materiais, bestiário e nove conquistas resgatáveis.
+- Três mascotes com bônus diferentes, duas montarias que aceleram viagem fora de combate e oito cores de túnica.
+- Com 750 moedas, adquira o Refúgio do Vale; acesse pela capital Vigília de Aurora. Quatro canteiros permitem cultivar ervas e mudas, com colheita após 60 segundos. Comércio e fabricação estão disponíveis em locais seguros.
+- A migração do save 1.0.0 cria os campos e mapas novos sem apagar XP, itens ou pontos já investidos.
+
+## Sistemas trazidos da versão 1.0.0
 
 - **15 regiões conectadas**, incluindo Pântano dos Esquecidos, Porto da Maré, Deserto das Cinzas, Reino Subterrâneo, Ilhas Perdidas, Montanhas de Valdren, Vigília de Aurora, Terras do Eclipse, Cripta do Inverno e Cidadela da Bruma.
 - **11 expedições** além da história do selo: caçadas, guia, chefes, troféus e recompensas. A Cidadela é a expedição final (nível recomendado 55–70).
@@ -21,8 +35,8 @@ Godot 4.7.2 → importar project.godot → F5. Primeiro fale com a Anciã Amara.
 
 ### Controles
 
-- WASD/setas: movimento; Espaço: ataque; Q: técnica; E: interagir; B: mochila; J: diário; K: talentos; M: atlas; P: profissões; F: facções; Esc: menu; 1/2: poções.
-- Celular: toque no terreno, NPC, inimigo, recurso ou loot. Menu abre atlas, profissões, facções e grupo online.
+- WASD/setas: movimento; Espaço: ataque; Q: técnica; R: técnica avançada; Shift: esquiva; E: interagir; B: mochila; J: diário; K: talentos; M: atlas; P: profissões; F: facções; Esc: menu; 1/2: poções.
+- Celular: toque no terreno, NPC, inimigo, recurso ou loot. Menu abre atlas, profissões, facções, banco e contratos, companheiros, propriedade, bestiário e grupo online.
 - Coop: anfitrião abre Menu → Grupo online → Hospedar aventura. Visitantes digitam o IP apresentado e entram. O visitante não altera nem substitui seu save local.
 
 ## Atualizações gratuitas via GitHub
@@ -50,7 +64,7 @@ godot --headless --script tests/test_coop.gd -- --host &
 godot --headless --script tests/test_coop.gd
 ```
 
-Teste automatizado de mapas, passagens, spawns, recursos, loot, missões, equipamentos, XP, talentos, profissões, facções, interface, migração de saves e comunicação cooperativa entre dois processos. A compilação Android verifica a assinatura. Testes de visualização e desempenho em aparelho físico ainda são necessários.
+Teste automatizado de mapas, passagens, recursos, loot, missões, equipamentos, XP, talentos, profissões, facções, técnicas avançadas, esquiva, banco, contratos, propriedade, cultivo, mascotes, conquistas, migração de saves e comunicação cooperativa entre dois processos. A compilação Android verifica a assinatura. Testes de visualização e desempenho em aparelho físico ainda são necessários.
 
 ## Estrutura
 

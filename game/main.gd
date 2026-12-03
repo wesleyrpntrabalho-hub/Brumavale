@@ -4,6 +4,7 @@ const Model = preload("res://game/model.gd")
 const WorldView = preload("res://game/world_view.gd")
 const GameUI = preload("res://game/game_ui.gd")
 const Network = preload("res://game/network.gd")
+const Sound = preload("res://game/audio.gd")
 
 const SAVE_INTERVAL := 3.0
 const SAVE_MAX_BYTES := 1024 * 1024
@@ -19,6 +20,7 @@ var model = Model.new()
 var world = WorldView.new()
 var ui = GameUI.new()
 var network = Network.new()
+var audio = Sound.new()
 
 var _playing := false
 var _has_save := false
@@ -36,6 +38,7 @@ var _pending_import: Dictionary = {}
 func _ready() -> void:
 	network.name = "Coop"
 	add_child(network)
+	add_child(audio)
 	add_child(world)
 	model.terrain_override = world.is_walkable
 	ui.avatar_texture_provider = world.avatar_texture
@@ -55,6 +58,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _playing:
 		world.show_menu(delta)
+		audio.tick({})
 		return
 	network.tick(model,delta)
 	if network.mode in ["joining","client"]:
@@ -62,18 +66,22 @@ func _process(delta: float) -> void:
 			network.send("move",_directions.values().back())
 		if not network.snapshot.is_empty():
 			world._update_view(network.snapshot,delta)
+			network.snapshot.muted = audio.muted
+			audio.tick(network.snapshot)
 			ui.update_state(network.snapshot)
 		else:
 			model.state.network = network.info()
 			ui.update_state(model.state)
 		return
 	model.state.network = network.info()
+	model.state.muted = audio.muted
 	if not _blocking_input():
 		if not _directions.is_empty():
 			var direction: Vector2i = _directions.values().back()
 			model.move(direction.x, direction.y)
 		model.tick(delta)
 	world.update_world(model, delta)
+	audio.tick(model.state)
 	_sync_ui()
 	_autosave += delta
 	if _autosave >= SAVE_INTERVAL:
@@ -134,6 +142,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		match key:
 			KEY_SPACE: handle_action("attack")
 			KEY_Q: handle_action("skill")
+			KEY_R: handle_action("advanced")
+			KEY_SHIFT: handle_action("dodge")
 			KEY_E: handle_action("interact")
 			KEY_B: ui.toggle_panel("inventory")
 			KEY_J: ui.toggle_panel("journal")
@@ -163,6 +173,9 @@ func _start_move(key: Variant, direction: Vector2i) -> void:
 
 
 func handle_action(name: String, payload: Variant = null) -> void:
+	if name == "sound":
+		audio.toggle()
+		return
 	if name == "host":
 		network.host(model)
 		ui.show_toast(network.status)
@@ -215,6 +228,44 @@ func handle_action(name: String, payload: Variant = null) -> void:
 			_save_game()
 		"select_skill":
 			model.select_skill(payload)
+			_save_game()
+		"advanced": _run_action(model.advanced,"Técnica avançada ainda não está disponível.")
+		"dodge": _run_action(model.dodge,"Vigor insuficiente ou esquiva recarregando.")
+		"train_advanced":
+			model.train_advanced(payload)
+			_save_game()
+		"select_advanced":
+			model.select_advanced(payload)
+			_save_game()
+		"refine":
+			model.refine(payload)
+			_save_game()
+		"bank_move":
+			model.bank_move(int(payload))
+			_save_game()
+		"claim_achievement":
+			model.claim_achievement(payload)
+			_save_game()
+		"contract":
+			model.contract(payload)
+			_save_game()
+		"companion":
+			model.companion(payload.id,payload.kind)
+			_save_game()
+		"dye_tunic":
+			model.dye_tunic(payload)
+			_save_game()
+		"buy_house":
+			model.buy_house()
+			_save_game()
+		"visit_home":
+			model.visit_home()
+			_save_game()
+		"plant":
+			model.plant(int(payload.plot),payload.crop)
+			_save_game()
+		"harvest":
+			model.harvest(int(payload))
 			_save_game()
 		"craft":
 			model.craft(payload)

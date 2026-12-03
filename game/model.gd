@@ -48,6 +48,12 @@ func tick(seconds: float) -> void:
 		return
 	var dt: float = clampf(seconds, 0, 0.12)
 	state.time += dt
+	_player.worldMinutes = fposmod(float(_player.worldMinutes) + dt*2.4,1440.0)
+	_player.stamina = minf(100.0,float(_player.stamina)+dt*(8.0 if _nearest_enemy(4).is_empty() else 4.0))
+	state.cooldowns.advanced = maxf(0,float(state.cooldowns.advanced)-dt)
+	state.cooldowns.dodge = maxf(0,float(state.cooldowns.dodge)-dt)
+	state.cooldowns.guard = maxf(0,float(state.cooldowns.guard)-dt)
+	state.cooldowns.evade = maxf(0,float(state.cooldowns.evade)-dt)
 	if not state.effects.is_empty():
 		for visual in state.effects:
 			visual.ttl -= dt
@@ -61,7 +67,7 @@ func tick(seconds: float) -> void:
 	_follow_action()
 	if not state.path.is_empty() and _movement_wait <= 0:
 		var next: Vector2i = state.path.pop_front()
-		_movement_wait = GRID_STEP
+		_movement_wait = _step_delay()
 		if not _take_step(next):
 			state.path.clear()
 			_route_wait = 0
@@ -89,7 +95,7 @@ func move(dx: int, dy: int) -> bool:
 	_clear_action()
 	if _movement_wait > 0:
 		return false
-	_movement_wait = GRID_STEP
+	_movement_wait = _step_delay()
 	return _take_step(_point(_player) + delta)
 
 
@@ -373,7 +379,7 @@ func _load_state(saved: Dictionary) -> void:
 	state = {
 		"mapId": saved.mapId, "player": _player, "quest": _quest,
 		"time": 0.0, "effects": [], "notice": null, "path": [], "targetId": null,
-		"log": saved.log, "cooldowns": {"attack": 0.0, "skill": 0.0},
+		"log": saved.log, "cooldowns": {"attack": 0.0, "skill": 0.0,"advanced":0.0,"dodge":0.0,"guard":0.0,"evade":0.0},
 		"enemies": _worlds[saved.mapId].enemies, "loot": _worlds[saved.mapId].loot,
 	}
 	_movement_wait = 0
@@ -484,6 +490,18 @@ func _update_stats() -> void:
 	if branch == "sword" and _player.equipment.has("shield"):
 		_player.defense += Content.ITEMS[_player.equipment.shield].defense + int(_player.mastery.shield)
 	_player.attack += int(_player.passives.get("ferocity", 0)) * 2
+	for slot in _player.equipment:
+		if slot == "shield" and branch != "sword":
+			continue
+		var item_id: String = _player.equipment[slot]
+		var rank: int = int(_player.refinements.get(item_id,0))
+		var quality: int = int(_player.quality.get(item_id,0))
+		if slot == "weapon":
+			_player.attack += rank*3+quality*4
+		else:
+			_player.defense += rank*2+quality*2
+	if _player.pet == "lynx":
+		_player.attack += 6
 	_player.defense += int(_player.passives.get("vigor", 0)) * 2
 	if _player.faction == "wardens" and _player.reputation >= 100:
 		_player.defense += 3
@@ -499,6 +517,15 @@ func _update_stats() -> void:
 	_player.attackDelay = float(branch_spec.get("attackDelay", combat.attackDelay))
 	_player.element = weapon.get("element", "")
 	_player.combatClass = combat_class
+	var advanced_branch: String = _player.advancedBranch
+	if not _skill_compatible(advanced_branch) or int(_player.advancedRanks.get(advanced_branch,0)) <= 0:
+		advanced_branch = branch
+		_player.advancedBranch = branch
+	_player.advancedAbility = {}
+	if int(_player.advancedRanks.get(advanced_branch,0)) > 0:
+		_player.advancedAbility = Content.ADVANCED[advanced_branch].duplicate()
+		_player.advancedAbility.rank = int(_player.advancedRanks[advanced_branch])
+		_player.advancedAbility.branch = advanced_branch
 	var selected: String = _player.selectedSkill
 	if selected != "basic" and (not _skill_compatible(selected) or int(_player.skills.get(selected, 0)) < 1):
 		selected = "basic"
@@ -530,6 +557,8 @@ func _update_quest() -> void:
 				_quest.objective = "Encontre o Guardião da Bruma na Mina do Breu."
 		"complete":
 			_quest.objective = "O selo está a salvo. Explore o Bosque da Névoa ao sul da vila."
+	if state.mapId=="home":
+		_quest.objective = "Seu refúgio · Abra Propriedade para cuidar da horta."
 	if Content.QUESTS.has(state.mapId):
 		var task: Dictionary = Content.QUESTS[state.mapId]
 		var progress: Dictionary = _quest.expeditions.get(state.mapId, {})
@@ -549,6 +578,8 @@ func _remove_item(id: String) -> void:
 	_player.inventory[id] -= 1
 	if _player.inventory[id] <= 0:
 		_player.inventory.erase(id)
+		_player.quality.erase(id)
+		_player.refinements.erase(id)
 
 
 func _level_threshold(level: int) -> int:
@@ -673,6 +704,10 @@ func _pickup(loot: Dictionary) -> void:
 		return
 	state.loot.erase(loot)
 	_player.gold += loot.gold
+	for item_id in loot.get("rolls",{}):
+		if Content.ITEMS.has(item_id) and loot.items.has(item_id):
+			_player.quality[item_id] = maxi(int(_player.quality.get(item_id,0)),clampi(int(loot.rolls[item_id]),0,3))
+	_update_stats()
 	var names: PackedStringArray = []
 	if loot.gold:
 		names.append("%d moedas" % loot.gold)
@@ -695,6 +730,9 @@ func _take_step(point: Vector2i) -> bool:
 	_discover()
 	for exit in _terrain.exits:
 		if _point(exit) == point:
+			if exit.to == "home" and not _player.house:
+				_record("Adquira sua propriedade em Menu → Propriedade.")
+				return true
 			_destination(exit.to, exit.spawn)
 			return true
 	for loot in state.loot.duplicate():
@@ -795,11 +833,19 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 				extra = ["eclipse_armor","eclipse_amulet"].pick_random()
 			if Content.ITEMS.has(extra):
 				items[extra] = 1
+	var rolls: Dictionary = {}
+	for id in items:
+		if Content.ITEMS[id].kind == "equipment":
+			var roll := randf()
+			rolls[id] = 3 if roll < 0.07 else (2 if roll < 0.25 else (1 if roll < 0.65 or boss else 0))
+	if boss or randf() < 0.10:
+		items.rune_fragment = 2 if boss else 1
+	_player.bestiary[enemy.type] = int(_player.bestiary.get(enemy.type,0))+1
 	_reputation("wardens", 8 if boss else 1)
-	state.loot.append({"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "gold": spec.gold + (int(spec.gold * 0.15) if _player.faction == "traders" and _player.reputation >= 100 else 0)})
+	state.loot.append({"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "rolls":rolls, "gold": spec.gold + (int(spec.gold * 0.15) if _player.faction == "traders" and _player.reputation >= 100 else 0)})
 	_next_loot_id += 1
 	_record("%s derrotado · +%d XP." % [spec.name, spec.xp], "combat")
-	_award_xp(spec.xp)
+	_award_xp(int(spec.xp*1.1) if _player.pet == "owl" else spec.xp)
 	if state.mapId == "cave" and _quest.stage == "hunt" and _quest.kills < 3:
 		_quest.kills += 1
 		if _quest.kills == 3:
@@ -839,8 +885,16 @@ func _basic_attack(enemy: Dictionary) -> void:
 	if randf() < 0.05 + int(_player.passives.get("precision",0)) * 0.03:
 		damage *= 2
 	_damage_enemy(enemy, damage, "damage")
-	if _player.element == "ice" and enemy.alive:
-		enemy.slow = 2.0
+	if enemy.alive:
+		match _player.element:
+			"ice": enemy.slow = 2.0
+			"fire": _apply_dot(enemy,3.0,maxi(2,int(damage*0.15)))
+			"lightning":
+				if randf()<0.18: enemy.stun = 0.9
+			"shadow":
+				_player.hp = mini(_player.maxHp,_player.hp+maxi(1,int(damage*0.08)))
+			"heal":
+				_player.hp = mini(_player.maxHp,_player.hp+maxi(1,int(damage*0.05)))
 
 
 func _nearest_enemy(radius: int = 8) -> Dictionary:
@@ -931,6 +985,11 @@ func _lose_fight() -> void:
 	_player.facing = "down"
 	state.cooldowns.attack = 0.0
 	state.cooldowns.skill = 0.0
+	state.cooldowns.advanced = 0.0
+	state.cooldowns.dodge = 0.0
+	state.cooldowns.guard = 0.0
+	state.cooldowns.evade = 0.0
+	_player.stamina = 100.0
 	_destination("village", Content.MAPS.village.start)
 	_record("Você desmaiou e perdeu %d moedas." % loss if loss > 0 else "Você desmaiou e voltou à vila.")
 	var message = "Você recuperou vida e mana. Perdeu %d moedas na fuga." % loss if loss > 0 else "Você recuperou vida e mana ao voltar à vila."
@@ -953,7 +1012,19 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			enemy.alive = true
 			enemy.stun = 0.0
 			enemy.slow = 0.0
+			enemy.dot = 0.0
+			enemy.enraged = false
+			enemy.warning = 0.0
+			enemy.specialWait = 5.0
 		return
+	if float(enemy.get("dot",0)) > 0:
+		enemy.dot = maxf(0,float(enemy.dot)-dt)
+		enemy.dotWait = float(enemy.get("dotWait",1))-dt
+		if enemy.dotWait <= 0:
+			enemy.dotWait = 1.0
+			_damage_enemy(enemy,int(enemy.dotDamage),"skill")
+			if not enemy.alive:
+				return
 	enemy.stun = maxf(0, enemy.stun - dt)
 	enemy.slow = maxf(0, enemy.slow - dt)
 	enemy.moveWait -= dt
@@ -962,22 +1033,23 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 		return
 	var distance: int = _distance(player_pos, origin)
 	if spec.get("boss", enemy.type in ["warden","treant","colossus","eclipse_lord"]):
+		if enemy.hp <= enemy.maxHp*0.5 and not enemy.get("enraged",false):
+			enemy.enraged = true
+			enemy.specialWait = 0.0
+			_record("O chefe entrou em fúria! Ataques mais frequentes.","combat")
 		enemy.specialWait = float(enemy.get("specialWait", 5.0)) - dt
 		if enemy.get("warning", 0.0) > 0:
 			enemy.warning -= dt
 			if enemy.warning <= 0:
 				var impact := Vector2i(int(enemy.warningX), int(enemy.warningY))
-				_effect("ability", {"x":impact.x,"y":impact.y})
-				if _distance(player_pos, impact) <= 2:
-					var blast: int = maxi(4, int(spec.damage * 1.6) - _player.defense)
-					_player.hp = maxi(0, _player.hp - blast)
-					_effect("hurt", _player, -blast)
-					if _player.hp == 0:
-						_lose_fight()
-				enemy.specialWait = 6.0
+				_effect("blast", {"x":impact.x,"y":impact.y})
+				if _distance(player_pos, impact) <= int(enemy.get("warningRadius",2)):
+					_hurt(maxi(4, int(spec.damage * (1.95 if enemy.get("enraged",false) else 1.6)) - _player.defense))
+				enemy.specialWait = 3.6 if enemy.get("enraged",false) else 6.0
 			return
 		if distance <= 5 and enemy.specialWait <= 0:
 			enemy.warning = 1.4
+			enemy.warningRadius = 3 if enemy.get("enraged",false) else 2
 			enemy.warningX = _player.x
 			enemy.warningY = _player.y
 			_record("Ataque do chefe! Saia do círculo vermelho.", "combat")
@@ -987,10 +1059,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			enemy.attackWait = 1.12
 			_face(enemy, player_pos)
 			var damage: int = maxi(2, spec.damage + randi_range(0, 2) - _player.defense)
-			_player.hp = maxi(0, _player.hp - damage)
-			_effect("hurt", _player, -damage)
-			if _player.hp == 0:
-				_lose_fight()
+			_hurt(damage)
 		return
 	if enemy.moveWait > 0:
 		return
@@ -1097,7 +1166,7 @@ func _prepare_player(player: Dictionary) -> void:
 		for id in Content.BRANCHES:
 			if not player.mastery.has(id):
 				player.mastery[id] = 0
-	for key in ["professions", "passives", "discovered", "resourceCooldowns"]:
+	for key in ["professions", "passives", "discovered", "resourceCooldowns", "advancedRanks", "quality", "refinements", "bestiary", "pets", "mounts", "farm", "contracts", "achievements"]:
 		if not player.get(key) is Dictionary:
 			player[key] = {}
 	for id in Content.PROFESSIONS:
@@ -1112,6 +1181,21 @@ func _prepare_player(player: Dictionary) -> void:
 		player.faction = ""
 	player.reputation = maxi(0,int(player.get("reputation",0)))
 	player.factionReward = bool(player.get("factionReward",false))
+	player.worldMinutes = fposmod(float(player.get("worldMinutes",480.0)),1440.0)
+	player.stamina = clampf(float(player.get("stamina",100.0)),0,100)
+	player.bank = maxi(0,int(player.get("bank",0)))
+	player.house = bool(player.get("house",false))
+	player.advancedBranch = str(player.get("advancedBranch",""))
+	player.pet = str(player.get("pet","")) if Content.PETS.has(player.get("pet")) and player.pets.has(player.get("pet")) else ""
+	player.mount = str(player.get("mount","")) if Content.MOUNTS.has(player.get("mount")) and player.mounts.has(player.get("mount")) else ""
+	for branch in Content.ADVANCED:
+		player.advancedRanks[branch] = clampi(int(player.advancedRanks.get(branch,0)),0,5)
+	for item_id in player.quality.keys():
+		if not player.get("inventory",{}).has(item_id): player.quality.erase(item_id)
+		else: player.quality[item_id] = clampi(int(player.quality[item_id]),0,3)
+	for item_id in player.refinements.keys():
+		if not player.get("inventory",{}).has(item_id): player.refinements.erase(item_id)
+		else: player.refinements[item_id] = clampi(int(player.refinements[item_id]),0,10)
 
 
 func _discover() -> void:
@@ -1145,15 +1229,16 @@ func gather(id: String) -> bool:
 		_record("Treine %s até o nível %d." % [Content.PROFESSIONS[node.kind].name,1+(tier-1)*3])
 		return false
 	var material: String = Content.PROFESSIONS[node.kind].materials[tier-1]
-	_add_item(material,node.amount)
+	var amount: int = node.amount + (1 if _player.pet == "fox" else 0)
+	_add_item(material,amount)
 	_player.resourceCooldowns[id] = Time.get_unix_time_from_system() + node.cooldown
 	_profession_xp(node.kind, 9*tier)
 	_award_xp(3*tier)
 	_reputation("ancients",tier)
 	if node.kind == "fishing":
 		_reputation("traders",tier)
-	_effect("loot",node,"+"+str(node.amount))
-	_record("Coletado: %d× %s" % [node.amount,Content.ITEMS[material].name],"loot")
+	_effect("loot",node,"+"+str(amount))
+	_record("Coletado: %d× %s" % [amount,Content.ITEMS[material].name],"loot")
 	return true
 
 
@@ -1210,4 +1295,276 @@ func claim_faction() -> bool:
 	_player.factionReward = true
 	_add_item(Content.FACTIONS[_player.faction].reward,1)
 	_record("Você recebeu a recompensa da facção.","reward")
+	return true
+
+func _step_delay() -> float:
+	if Content.MOUNTS.has(_player.mount) and _nearest_enemy(5).is_empty():
+		return Content.MOUNTS[_player.mount].speed
+	return GRID_STEP
+
+
+func _hurt(damage: int) -> void:
+	if state.cooldowns.evade > 0:
+		_effect("heal",_player,"Esquivou")
+		return
+	if state.cooldowns.guard > 0:
+		damage = maxi(1,int(damage*0.45))
+	_player.hp = maxi(0,_player.hp-damage)
+	_effect("hurt",_player,-damage)
+	if _player.hp == 0:
+		_lose_fight()
+
+
+func _apply_dot(enemy: Dictionary, duration: float, damage: int) -> void:
+	enemy.dot = duration
+	enemy.dotWait = 1.0
+	enemy.dotDamage = damage
+
+
+func dodge() -> bool:
+	if state.notice != null or state.cooldowns.dodge > 0 or _player.stamina < 25:
+		return false
+	var delta: Vector2i = {"up":Vector2i.UP,"down":Vector2i.DOWN,"left":Vector2i.LEFT,"right":Vector2i.RIGHT}.get(_player.facing,Vector2i.DOWN)
+	if state.targetId != null:
+		var enemy: Dictionary = _find_id(state.enemies,state.targetId)
+		if not enemy.is_empty():
+			var away: Vector2i = _point(_player)-_point(enemy)
+			if absi(away.x)>absi(away.y):
+				delta = Vector2i(signi(away.x),0)
+			elif away.y != 0:
+				delta = Vector2i(0,signi(away.y))
+	_clear_action()
+	var origin: String = state.mapId
+	for i in 3:
+		if not _take_step(_point(_player)+delta) or state.mapId != origin:
+			break
+	_player.stamina -= 25
+	state.cooldowns.dodge = 3.0
+	state.cooldowns.evade = 0.65
+	_effect("heal",_player,"Esquiva")
+	return true
+
+
+func train_advanced(branch: String) -> bool:
+	if not Content.ADVANCED.has(branch) or _player.level < 20 or int(_player.mastery.get(branch,0)) < 10 or int(_player.skills.get(branch,0)) < 3:
+		return false
+	var rank: int = _player.advancedRanks[branch]
+	var cost: int = 5+rank*2
+	if rank>=5 or _player.points<cost:
+		return false
+	_player.points -= cost
+	_player.advancedRanks[branch] = rank+1
+	if _skill_compatible(branch):
+		_player.advancedBranch = branch
+	_update_stats()
+	_record("Técnica avançada: "+Content.ADVANCED[branch].name,"reward")
+	return true
+
+
+func select_advanced(branch: String) -> bool:
+	if not _skill_compatible(branch) or int(_player.advancedRanks.get(branch,0)) <= 0:
+		return false
+	_player.advancedBranch = branch
+	_update_stats()
+	return true
+
+
+func advanced() -> bool:
+	var skill_data: Dictionary = _player.advancedAbility
+	if state.notice != null or skill_data.is_empty() or state.cooldowns.advanced > 0 or _player.mana < skill_data.cost:
+		return false
+	var enemy: Dictionary = _target_or_nearest()
+	var defensive: bool = skill_data.style == "barrier"
+	if not defensive and (enemy.is_empty() or not _within_range(_point(_player),_point(enemy),skill_data.reach)):
+		_record("Aproxime-se do alvo para a técnica avançada.")
+		return false
+	_player.mana -= skill_data.cost
+	state.cooldowns.advanced = skill_data.delay
+	var rank: int = skill_data.rank
+	if defensive:
+		state.cooldowns.guard = 7.0
+		var recovered: int = mini(_player.maxHp-_player.hp,_player.maxHp/5+rank*10)
+		_player.hp += recovered
+		_effect("heal",_player,"Muralha +%d" % recovered)
+		return true
+	_face(_player,_point(enemy))
+	_strike_effect(enemy,"ability")
+	var damage: int = _player.attack*3 + 12 + rank*18
+	if skill_data.style in ["guard","burn","stun"] or skill_data.branch == "crossbow":
+		for other in state.enemies:
+			if other.id != enemy.id and other.alive and _within_range(_point(enemy),_point(other),2):
+				_damage_enemy(other,int(damage*0.5),"skill")
+				if other.alive and skill_data.style == "stun":
+					other.stun = 1.4
+	if skill_data.style == "guard":
+		state.cooldowns.guard = 5.0
+	if skill_data.branch == "dagger":
+		state.cooldowns.evade = 0.8
+	match skill_data.style:
+		"burn","bleed": _apply_dot(enemy,4.0,8+rank*4+int(damage*0.12))
+		"stun": enemy.stun = 2.0
+		"slow": enemy.slow = 5.0
+	_damage_enemy(enemy,damage,"skill")
+	return true
+
+
+func _town() -> bool:
+	return _terrain.get("town",state.mapId=="village")
+
+
+func refine(id: String) -> bool:
+	if not _town() or not _player.inventory.has(id) or Content.ITEMS[id].kind != "equipment":
+		return false
+	var rank: int = int(_player.refinements.get(id,0))
+	var cost: int = 25*(rank+1)
+	var required: int = rank/3+1
+	if rank >= 10 or _player.gold < cost or int(_player.inventory.get("rune_fragment",0)) < required:
+		return false
+	_player.gold -= cost
+	for i in required: _remove_item("rune_fragment")
+	_player.refinements[id] = rank+1
+	_update_stats()
+	_record("%s +%d refinado!" % [Content.ITEMS[id].name,rank+1],"reward")
+	return true
+
+
+func bank_move(amount: int) -> bool:
+	if not _town() or amount == 0:
+		return false
+	if amount > 0 and amount <= _player.gold:
+		_player.gold -= amount
+		_player.bank += amount
+	elif amount < 0 and -amount <= _player.bank:
+		_player.bank += amount
+		_player.gold -= amount
+	else:
+		return false
+	_record("Banco: %d moedas guardadas." % _player.bank)
+	return true
+
+
+func contract(id: String) -> bool:
+	if not _town() or not Content.CONTRACTS.has(id):
+		return false
+	var day: int = floori(Time.get_unix_time_from_system()/86400.0)
+	if int(_player.contracts.get(id,-1)) == day:
+		return false
+	var order: Dictionary = Content.CONTRACTS[id]
+	for material in order.materials:
+		if int(_player.inventory.get(material,0)) < int(order.materials[material]):
+			return false
+	for material in order.materials:
+		for i in order.materials[material]: _remove_item(material)
+	_player.contracts[id] = day
+	_player.gold += order.gold
+	_award_xp(order.xp)
+	_reputation("traders",5)
+	_record("Contrato concluído: "+order.name,"reward")
+	return true
+
+
+func companion(id: String, kind: String) -> bool:
+	var catalog: Dictionary = Content.PETS if kind == "pet" else Content.MOUNTS
+	var owned: Dictionary = _player.pets if kind == "pet" else _player.mounts
+	if id.is_empty():
+		_player[kind] = ""
+		_update_stats()
+		return true
+	if not catalog.has(id):
+		return false
+	if not owned.has(id):
+		if not _town() or _player.gold < catalog[id].cost:
+			return false
+		_player.gold -= catalog[id].cost
+		owned[id] = true
+	_player[kind] = id
+	_update_stats()
+	_record(catalog[id].name+" acompanha você.","reward")
+	return true
+
+
+func buy_house() -> bool:
+	if _player.house or not _town() or _player.gold < 750:
+		return false
+	_player.gold -= 750
+	_player.house = true
+	_record("Você adquiriu o Refúgio do Vale. A entrada fica na Vigília de Aurora.","reward")
+	return true
+
+
+func visit_home() -> bool:
+	if not _player.house or state.mapId != "capital":
+		return false
+	_destination("home",Content.MAPS.home.start)
+	return true
+
+
+func plant(plot: int, crop: String) -> bool:
+	if not _player.house or state.mapId != "home" or plot<0 or plot>=4 or not crop in ["herb","wood"]:
+		return false
+	var key: String = str(plot)
+	if _player.farm.has(key) or _player.gold < 5 or int(_player.inventory.get(crop,0)) < 1:
+		return false
+	_remove_item(crop)
+	_player.gold -= 5
+	_player.farm[key] = {"crop":crop,"ready":Time.get_unix_time_from_system()+60.0}
+	_record("Plantio iniciado. Colheita em 1 minuto.")
+	return true
+
+
+func harvest(plot: int) -> bool:
+	var key: String = str(plot)
+	if state.mapId != "home" or not _player.house or not _player.farm.has(key):
+		return false
+	var crop: Dictionary = _player.farm[key]
+	if float(crop.ready)>Time.get_unix_time_from_system():
+		return false
+	_add_item(str(crop.crop),4)
+	_player.farm.erase(key)
+	_profession_xp("herbalism",8)
+	_record("Colheita realizada! +4 recursos.","reward")
+	return true
+
+
+func dye_tunic(color: String) -> bool:
+	if not _town() or _player.gold < 20 or _player.avatar.tunic == color or not color in ["#4c8a77","#9e574d","#6c83ac","#a98249","#8165a2","#c1c9c0","#353d49","#c27c49"]:
+		return false
+	_player.gold -= 20
+	_player.avatar.tunic = color
+	_record("Sua túnica foi tingida.","reward")
+	return true
+
+
+func achievement_progress(id: String) -> int:
+	var goal: Dictionary = Content.ACHIEVEMENTS[id]
+	match goal.type:
+		"maps": return _player.discovered.size()
+		"kills":
+			var total := 0
+			for n in _player.bestiary.values(): total += int(n)
+			return total
+		"quests":
+			var total := 0
+			for q in _quest.expeditions.values():
+				if q.stage=="complete": total+=1
+			return total
+		"level": return _player.level
+		"refine":
+			var maximum := 0
+			for n in _player.refinements.values(): maximum=maxi(maximum,int(n))
+			return maximum
+	return 0
+
+
+func claim_achievement(id: String) -> bool:
+	if not Content.ACHIEVEMENTS.has(id) or _player.achievements.has(id):
+		return false
+	var goal: Dictionary = Content.ACHIEVEMENTS[id]
+	if achievement_progress(id)<goal.count:
+		return false
+	_player.achievements[id] = true
+	_player.gold += goal.gold
+	_award_xp(goal.xp)
+	_add_item("rune_fragment",goal.runes)
+	_record("Conquista: "+goal.name,"reward")
 	return true

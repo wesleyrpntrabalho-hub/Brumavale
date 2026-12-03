@@ -69,18 +69,27 @@ func _run() -> void:
 	# and exercise reduced mobile limits without altering player saves.
 	model._destination("cave",C.MAPS.cave.start)
 	var p: Dictionary=model.state.player
-	p.torchLit=true
-	p.torchTime=300.0
+	model._add_item("torch",1)
+	check(model.toggle_torch(),"real action lights a torch")
 	world.update_world(model,0.1)
 	await process_frame
-	check(world._hero_light.enabled and world._hero_light.texture_scale>1.0,"torch lights cave")
-	check(world._fog_material.get_shader_parameter("torchlit")==true,"torch illuminates floating dust")
+	check(world._hero_light.enabled and world._hero_light.texture_scale>=2.4 and world._hero_light.energy>1.5,"bright, wide flame")
+	check(world._fog_material.get_shader_parameter("torchlit")==true,"torch clears fog")
+	check(is_equal_approx(float(world._fog_material.get_shader_parameter("torch_radius")),144.0),"nine tile visibility radius")
+	check(world._fog_material.get_shader_parameter("torch_origin").is_equal_approx(world._hero_light.position-world._camera),"torch origin aligns with flame")
 	check(world._fog_material.get_shader_parameter("sky_strength")==0.0,"no sunlight shafts inside mine")
 	check(world._fog_material.get_shader_parameter("cloud_pattern") is NoiseTexture2D,"cached cloud texture")
 	check(world._occluder_bounds.size()>0,"cave walls cast shadows")
-	p.torchTime=0.0
+	var fuel:float=p.torchTime
+	check(model.toggle_torch() and p.torchTime==fuel,"extinguishing preserves fuel")
+	world.update_world(model,0.0)
+	check(world._fog_material.get_shader_parameter("torchlit")==false and world._hero_light.texture_scale<1.0,"extinguish restores dim atmosphere")
+	check(model.toggle_torch() and p.torchTime==fuel,"relight uses remaining fuel")
+	p.torchTime=0.05
+	model.tick(0.1)
 	world.update_world(model,0.1)
-	check(world._fog_material.get_shader_parameter("torchlit")==false,"expired torch stops lighting dust")
+	check(not p.torchLit and p.torchTime==0.0,"fuel expiration extinguishes torch")
+	check(world._fog_material.get_shader_parameter("torchlit")==false,"expired torch stops clearing fog")
 	model.state.effects=[]
 	for branch in ["guardian","scout","mystic"]:
 		model.state.effects.append({"kind":"strike","classId":branch,"x":p.x+1,"y":p.y,"originX":p.x,"originY":p.y,"ttl":0.14})
@@ -92,11 +101,21 @@ func _run() -> void:
 	var mobile=World.new()
 	mobile._mobile_rendering=true
 	root.add_child(mobile)
+	model._add_item("torch",1)
+	check(model.toggle_torch(),"mobile torch action")
 	mobile.update_world(model,0.1)
 	await process_frame
 	check(mobile._scene_lights.size()==4 and mobile._gate_lights.size()==2,"mobile light budget")
 	check(mobile._occluders.size()<=28,"mobile shadow budget")
 	check(mobile._fog_material.get_shader_parameter("fine_wisps")==false,"mobile fog sample budget")
+	check(mobile._fog_material.get_shader_parameter("torchlit")==true and not mobile._hero_light.shadow_enabled,"Android soft torch visibility")
+	var old_origin:Vector2=mobile._hero_light.position
+	p.x+=1
+	mobile.update_world(model,0.2)
+	mobile.update_world(model,0.2)
+	check(mobile._hero_light.position.distance_to(old_origin)>1.0,"torch travels with hero")
+	check(mobile._fog_material.get_shader_parameter("torch_origin").is_equal_approx(mobile._hero_light.position-mobile._camera),"fog clearing follows hero")
+
 	mobile.queue_free()
 	world.queue_free()
 	await process_frame

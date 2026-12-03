@@ -58,7 +58,7 @@ jobs:
         run: |
           mkdir -p dist
           if command -v xvfb-run >/dev/null && command -v xauth >/dev/null; then
-            LIBGL_ALWAYS_SOFTWARE=1 timeout 60 xvfb-run -a -s "-screen 0 1280x800x24" godot --audio-driver Dummy --rendering-method gl_compatibility --script tests/render_visuals.gd
+            LIBGL_ALWAYS_SOFTWARE=1 timeout 90 xvfb-run -a -s "-screen 0 1280x800x24" godot --audio-driver Dummy --rendering-method gl_compatibility --script tests/render_visuals.gd
           else
             echo "Software display unavailable; headless visual tests passed."
           fi
@@ -123,5 +123,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           files=(dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk)
-          if [ -s dist/Brumavale-Mina.png ]; then files+=(dist/Brumavale-Mina.png); fi
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.9.2 • Bruma e Luz • conteúdo $REVISION" --notes "Arte pixel 2D da referência fornecida pelo criador: cinco atlas, sombras de contato, bruma em camadas, luz de tochas, reflexos da água, efeitos de combate e molduras metálicas. Versões móveis limitam luzes, sombras e partículas. Mantidos os 29 mapas, missões, aventuras emergentes, saves v10 e a faixa de ações separada. Atualização gratuita pelo jogo." --latest
+          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png; do
+            if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
+          done
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.9.3 • Luz da Tocha • conteúdo $REVISION" --notes "Tocha com raio de clareamento de cerca de nove quadrículas, iluminação mais forte e suave no Android e redução local de neblina e vinheta. A luz acompanha a chama e a escuridão volta ao apagar ou acabar o combustível. Ambiente noturno e cavernas um pouco mais legíveis. Comparações de renderização com e sem tocha no desktop e perfil móvel. Mantidos os mesmos gráficos, 29 mapas, missões, saves v10 e atualização gratuita." --latest

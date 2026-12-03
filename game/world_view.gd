@@ -1,6 +1,8 @@
 extends Node2D
 
 const TILE := 16
+const TORCH_RADIUS := 9.0 * TILE
+const TORCH_OFFSET := Vector2(-8, -20)
 const CHUNK := 24
 const MAX_CACHED_CHUNKS := 16
 const VILLAGE := preload("res://assets/world/vila_do_vale.tscn")
@@ -95,6 +97,10 @@ func _ready() -> void:
 	_lamp_halo = _radial_texture(64, PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.28), Color(1, 1, 1, 0)]))
 	_create_fog()
 	_hero_light = _new_light(140, Color("#ffe3b0"))
+	# The portable flame has a wider, brighter falloff than fixed lamps.
+	_hero_light.texture = _radial_texture(140, PackedColorArray([
+		Color(1, 1, 1, 1.0), Color(1, 1, 1, 0.70), Color(1, 1, 1, 0.0),
+	]))
 	_configure_light_shadow(_hero_light)
 	for i in (2 if _mobile_rendering else 4):
 		_gate_lights.append(_new_light(92, Color("#ffcb7a")))
@@ -530,7 +536,7 @@ func _draw_foreground() -> void:
 					_draw_pet(foot,actor.data,int(actor.frame))
 				_draw_hero(foot, appearance, str(actor.data.get("facing", "down")), int(actor.frame))
 				_draw_equipment(foot,actor.data)
-				if actor.data.get("torchLit",false): _draw_torch(foot)
+				if actor.data.get("torchLit",false) and float(actor.data.get("torchTime",0)) > 0: _draw_torch(foot)
 				_draw_afflictions(foot,actor.data)
 				if actor.kind == "guest":
 					_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-12,-28),str(appearance.get("name","Aliado")).left(12),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#87e2e2"))
@@ -814,6 +820,10 @@ func _create_fog() -> void:
 	_fog.z_index = 2
 	add_child(_fog)
 
+func _torch_active(player: Dictionary) -> bool:
+	return bool(player.get("torchLit", false)) and float(player.get("torchTime", 0)) > 0
+
+
 func _update_fog(foot: Vector2, weather: String) -> void:
 	var visible := _visible_playfield()
 	_fog.position = visible.position
@@ -825,7 +835,11 @@ func _update_fog(foot: Vector2, weather: String) -> void:
 	_fog_material.set_shader_parameter("fog_color", FOG_COLOR.get(weather, FOG_COLOR.clear))
 	_fog_material.set_shader_parameter("haze", maxf(density, 0.32) if _menu else density)
 	_fog_material.set_shader_parameter("tunnel", 1.0 if weather == "cave" else 0.0)
-	_fog_material.set_shader_parameter("torchlit", _hero_light.enabled and bool(_state.get("player", {}).get("torchLit", false)) and float(_state.get("player", {}).get("torchTime", 0)) > 0)
+	var lit := not _menu and _torch_active(_state.get("player", {}))
+	_fog_material.set_shader_parameter("torchlit", lit)
+	_fog_material.set_shader_parameter("torch_origin", foot + TORCH_OFFSET - _camera)
+	_fog_material.set_shader_parameter("torch_radius", TORCH_RADIUS)
+	_fog_material.set_shader_parameter("torch_strength", 1.0 if weather in ["cave", "ash", "storm"] else lerpf(1.0, 0.32, _daylight))
 	var sky_strength := 0.76 if _mobile_rendering else 1.0
 	if weather in ["ash", "cave", "sand", "storm"]:
 		sky_strength = 0.0
@@ -1237,10 +1251,10 @@ func _update_lighting(player: Dictionary, hero: Vector2, weather: String) -> voi
 	var sunlight := clampf((sin((minutes - 360.0) / 1440.0 * TAU) + 0.18) / 0.55, 0, 1)
 	_daylight = 0.3 if _menu else sunlight
 	var day := Color("#e4e8df")
-	var night := Color("#657699")
+	var night := Color("#7889a7")
 	var color := night.lerp(day, sunlight)
 	match weather:
-		"cave": color = Color("#7184a5")
+		"cave": color = Color("#8b9cb8")
 		"storm", "ash": color = color.lerp(Color("#92859d"), 0.55)
 		"mist", "rain": color = color.lerp(Color("#8ca8b4"), 0.46)
 		"snow": color = color.lerp(Color("#a6c3e3"), 0.3)
@@ -1248,14 +1262,16 @@ func _update_lighting(player: Dictionary, hero: Vector2, weather: String) -> voi
 	if _menu:
 		color = Color("#bdc6d5")
 	_ambient.color = color
-	var lit: bool = player.get("torchLit", false) and float(player.get("torchTime", 0)) > 0
+	var lit := not _menu and _torch_active(player)
 	var dark: bool = sunlight < 0.65 or weather in ["cave", "ash", "storm"]
-	_hero_light.enabled = not _menu and(dark or lit)
-	_hero_light.shadow_enabled = _hero_light.enabled
-	_hero_light.position = _foot(hero) - Vector2(0, 12)
-	_hero_light.texture_scale = 1.8 if lit else 0.65
-	_hero_light.energy = (1.28 + sin(_time * 10.0) * 0.06 + sin(_time * 7.7) * 0.07) if lit else 0.44
-	_hero_light.color = Color("#ffd190") if lit else Color("#a8bdd9")
+	_hero_light.enabled = not _menu and (dark or lit)
+	# Mobile's hard shadow filter used to obscure the illuminated path.
+	# Keep desktop shadows, but use a soft portable light on mobile.
+	_hero_light.shadow_enabled = _hero_light.enabled and not _mobile_rendering
+	_hero_light.position = _foot(hero) + (TORCH_OFFSET if lit else Vector2(0, -12))
+	_hero_light.texture_scale = 2.45 if lit else 0.65
+	_hero_light.energy = (1.62 + sin(_time * 10.0) * 0.045 + sin(_time * 7.7) * 0.045) if lit else 0.38
+	_hero_light.color = Color("#ffe1b4") if lit else Color("#a8bdd9")
 	for i in _gate_lights.size():
 		var light: PointLight2D = _gate_lights[i]
 		var gates: Array = CONTENT.MAPS[_map_id].exits

@@ -184,12 +184,14 @@ func _run() -> void:
 	model._add_item("rune_fragment",3)
 	var old_attack: int = model.state.player.attack
 	var weapon: String = model.state.player.equipment.weapon
+	# A prior random drop may already have improved the equipped weapon.
+	var previous_quality: int = int(model.state.player.quality.get(weapon,0))
 	check(model.refine(weapon),"refinement")
 	check(model.state.player.attack == old_attack+3,"refined attack")
 	var drop: Dictionary = {"id":"test-quality","x":model.state.player.x,"y":model.state.player.y,"items":{weapon:1},"gold":0,"rolls":{weapon:3}}
 	model.state.loot.append(drop)
 	model._pickup(drop)
-	check(model.state.player.quality[weapon]==3 and model.state.player.attack==old_attack+15,"loot quality")
+	check(model.state.player.quality[weapon]==3 and model.state.player.attack==old_attack+3+(3-previous_quality)*4,"loot quality")
 	model._add_item("herb",8)
 	check(model.contract("herbs"),"daily contract")
 	check(not model.contract("herbs"),"daily contract only once")

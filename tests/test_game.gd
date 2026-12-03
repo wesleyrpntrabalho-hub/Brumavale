@@ -1,0 +1,131 @@
+extends SceneTree
+const Model = preload("res://game/model.gd")
+const World = preload("res://game/world_view.gd")
+const Content = preload("res://game/content.gd")
+const UI = preload("res://game/game_ui.gd")
+const Launcher = preload("res://boot/launcher.gd")
+var failure := 0
+func check(condition: bool, message: String) -> void:
+	if not condition:
+		failure += 1
+		push_error(message)
+func _initialize() -> void:
+	call_deferred("_run")
+func _run() -> void:
+	var launcher = Launcher.new()
+	check(launcher._valid_manifest({"protocol":1,"revision":3,"sha256":"a".repeat(64),"size":1000}),"valid update manifest")
+	check(not launcher._valid_manifest({"protocol":1,"revision":2,"sha256":"a".repeat(64),"size":1000}),"reject old revision")
+	check(not launcher._valid_manifest({"protocol":1,"revision":3,"sha256":"bad","size":1000}),"reject invalid hash")
+	launcher.free()
+	var world = World.new()
+	root.add_child(world)
+	await process_frame
+	var model = Model.new()
+	model.terrain_override = world.is_walkable
+	model.start({"name":"Teste","classId":"guardian"})
+	check(model.state.player.level == 1,"new game")
+	check(model.state.player.points == 0,"starts at 0 points")
+	for id in Content.MAPS:
+		var map: Dictionary = Content.MAPS[id]
+		var layer = world._layer_for(id)
+		check(layer != null,"map layer "+id)
+		var visited: Dictionary = {}
+		var first := Vector2i(map.start.x,map.start.y)
+		var queue: Array[Vector2i] = [first]
+		visited[first] = true
+		var idx := 0
+		while idx < queue.size():
+			var point: Vector2i = queue[idx]
+			idx += 1
+			for offset in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
+				var next: Vector2i = point + offset
+				if not visited.has(next) and world.is_walkable(id,next.x,next.y):
+					visited[next] = true
+					queue.append(next)
+		for exit in map.exits:
+			check(visited.has(Vector2i(exit.x,exit.y)),"exit reachable "+id)
+			check(world.is_walkable(id,exit.x,exit.y),"exit walkable "+id)
+			check(world.is_walkable(exit.to,exit.spawn.x,exit.spawn.y),"spawn walkable "+exit.to)
+		for e in map.enemies:
+			check(world.is_walkable(id,e.x,e.y),"enemy walkable "+e.id)
+			check(visited.has(Vector2i(e.x,e.y)),"enemy reachable "+e.id)
+		for npc in map.npcs:
+			check(world.is_walkable(id,npc.x,npc.y),"npc walkable "+npc.id)
+	model._award_xp(44)
+	check(model.state.player.level == 2 and model.state.player.points == 3,"level grants 3 points")
+	var attack: int = model.state.player.attack
+	check(model.train("sword"),"train sword")
+	check(model.state.player.attack==attack+2,"mastery increases attack")
+	check(not model.upgrade_skill("sword"),"level gate")
+	model._award_xp(2000)
+	check(model.state.player.level >= 10,"reach level 10")
+	for i in range(4): check(model.train("sword"),"train sword to 5")
+	check(model.upgrade_skill("sword"),"unlock level 10")
+	check(model.state.player.ability.name=="Golpe devastador","unlocked ability active")
+	check(model.upgrade_skill("sword"),"rank up")
+	check(model.state.player.ability.rank==2,"rank 2")
+	model._add_item("bow",1)
+	check(model.use_item("bow"),"cross-class weapon")
+	check(model.state.player.range==3 and model.state.player.selectedSkill=="basic","weapon changes range and ability")
+	for branch in ["bow","staff","shield"]:
+		for i in range(5):
+			check(model.train(branch),"train " + branch)
+		check(model.upgrade_skill(branch),"unlock "+branch)
+	check(model.state.player.skills.bow == 1,"bow skill")
+	check(model.state.player.skills.staff == 1,"staff skill")
+	check(model.state.player.skills.shield == 1,"shield skill")
+	model._add_item("woodshield",1)
+	model.use_item("sword")
+	check(model.use_item("woodshield"),"equip shield")
+	check(model.select_skill("shield"),"activate shield skill")
+	model._add_item("sword_4",1)
+	check(not model.use_item("sword_4"),"high-tier mastery restriction")
+	model._destination("forest",{"x":3,"y":12})
+	world.update_world(model)
+	model._open_expedition(Content.MAPS.forest.npcs[0])
+	check(model.state.quest.expeditions.forest.stage=="hunt","new quest accepted")
+	model.dismiss_notice()
+	for i in range(5):
+		var e: Dictionary = model.state.enemies[i]
+		model._damage_enemy(e,e.hp,"skill")
+	check(model.state.quest.expeditions.forest.kills==5,"hunt progression")
+	var boss: Dictionary=model.state.enemies.back()
+	model._damage_enemy(boss,boss.hp,"skill")
+	var loot: Dictionary = model.state.loot.back()
+	check(loot.items.has("forest_token") and loot.items.size() >= 2,"boss trophy plus gear")
+	model._pickup(loot)
+	model._open_expedition(Content.MAPS.forest.npcs[0])
+	check(model.state.quest.expeditions.forest.stage=="complete","quest redeemed")
+	model.dismiss_notice()
+	var restored = Model.new()
+	restored.terrain_override = world.is_walkable
+	check(restored.restore(JSON.stringify(model.save())),"new save round trip")
+	if restored.state.is_empty():
+		quit(1)
+		return
+	check(restored.state.player.skills.sword==2,"skills persisted")
+	var old = model.save()
+	old.version=1
+	old.mapId="village"
+	old.player.x=14
+	old.player.y=14
+	old.player.equipment.weapon="sword"
+	for k in ["points","mastery","skills","selectedSkill"]:old.player.erase(k)
+	old.quest.erase("expeditions")
+	for id in ["forest","ruins","crypt"]:old.worlds.erase(id)
+	var migrated = Model.new()
+	migrated.terrain_override = world.is_walkable
+	check(migrated.restore(JSON.stringify(old)),"old save migration")
+	check(migrated.state.player.points == (migrated.state.player.level-1)*3,"retroactive points")
+	var ui = UI.new()
+	ui.avatar_texture_provider = world.avatar_texture
+	root.add_child(ui)
+	await process_frame
+	ui.show_play()
+	ui.update_state(model.state)
+	ui.toggle_panel("skills")
+	ui.update_state(model.state)
+	ui.toggle_panel("journal")
+	ui.update_state(model.state)
+	print("BRUMAVALE TESTS: ", "OK" if failure == 0 else str(failure)+" failures")
+	quit(failure)

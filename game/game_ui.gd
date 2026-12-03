@@ -12,7 +12,7 @@ const BORDER := Color("505a46")
 const PANEL := Color("1c251e")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
-const TITLES := {"inventory": "Mochila", "journal": "Diário", "settings": "Menu da aventura"}
+const TITLES := {"inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura"}
 const PALETTES := [
 	["skin", "PELE", [["#f0bd97", "Clara"], ["#c78662", "Dourada"], ["#955938", "Morena"], ["#633e32", "Escura"]]],
 	["hair", "CABELO", [["#382a29", "Castanho"], ["#95533a", "Ruivo"], ["#c8a462", "Loiro"], ["#ded4bf", "Grisalho"]]],
@@ -207,7 +207,7 @@ func update_state(state: Dictionary) -> void:
 	if map_id == "village" and heading_to_mine:
 		objective += " A mina fica a nordeste."
 	_objective_label.text = objective
-	_money.text = "%d moedas" % player.get("gold", 0)
+	_money.text = "%d moedas · %d pts" % [player.get("gold", 0), player.get("points", 0)]
 	var found_target := false
 	var target_id: Variant = state.get("targetId")
 	if target_id != null and target_id != "":
@@ -218,11 +218,12 @@ func update_state(state: Dictionary) -> void:
 				found_target = true
 				break
 	_target.visible = found_target
-	var skill_name: String = spec.get("skillName", "Habilidade")
-	var skill_cost := int(spec.get("skillCost", 0))
+	var ability: Dictionary = player.get("ability", {})
+	var skill_name: String = ability.get("name", "Habilidade")
+	var skill_cost := int(ability.get("cost", 0))
 	var cooldown := float(state.get("cooldowns", {}).get("skill", 0.0))
-	_ability_button.tooltip_text = "%s · %d de mana · %s" % [skill_name, skill_cost, spec.get("skillDescription", "")]
-	var button_skill: String = SHORT_SKILLS.get(avatar.get("classId"), skill_name) if size.x < 620.0 else skill_name
+	_ability_button.tooltip_text = "%s · %d de mana · %s" % [skill_name, skill_cost, ability.get("description", "")]
+	var button_skill: String = ability.get("short", skill_name) if size.x < 620.0 else skill_name
 	var skill_label := "✦\n" + button_skill
 	if cooldown > 0.01:
 		skill_label = "%.1f s\n%s" % [cooldown, button_skill]
@@ -518,7 +519,7 @@ func _build_play() -> void:
 		_meter_labels[meter[0]] = caption
 	_tab_row = _box_row(3)
 	_play.add_child(_tab_row)
-	for tab in [["inventory", "▣\nMochila"], ["journal", "☷\nDiário"], ["settings", "⚙\nMenu"]]:
+	for tab in [["inventory", "▣\nMochila"], ["journal", "☷\nDiário"], ["skills", "✦\nTalentos"], ["settings", "⚙\nMenu"]]:
 		var control := _button(tab[1], toggle_panel.bind(tab[0]), 48)
 		control.toggle_mode = true
 		control.add_theme_font_size_override("font_size", 13)
@@ -701,6 +702,10 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 		tags.append("+%d ataque" % item.attack)
 	if item.has("defense"):
 		tags.append("+%d defesa" % item.defense)
+	if item.has("rarity"):
+		tags.append(item.rarity)
+	if item.has("level"):
+		tags.append("Nv. %d · Maestria %d" % [item.level,item.mastery])
 	if not tags.is_empty():
 		body.add_child(_label(" · ".join(tags), 12, GOLD))
 	body.add_child(_wrap(str(item.get("description", "")), 13, QUIET))
@@ -715,7 +720,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 		choice = _button("Usar", _command.bind("use_item", id), 34)
 	elif kind == "use" and item.kind == "equipment" and not worn:
 		choice = _button("Equipar", _command.bind("use_item", id), 34)
-		choice.disabled = item.has("classId") and item.classId != player.get("avatar", {}).get("classId")
+		choice.disabled = int(player.get("level", 1)) < int(item.get("level",1)) or int(player.get("mastery",{}).get(item.get("branch",""),0)) < int(item.get("mastery",0))
 	if is_instance_valid(choice):
 		choice.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		body.add_child(choice)
@@ -733,7 +738,9 @@ func _refresh_panel() -> void:
 		"inventory":
 			signature += str([player.get("inventory"), player.get("equipment"), player.get("gold")])
 		"journal":
-			signature += str([quest, log])
+			signature += str([quest, log, _state.get("mapId"), player.get("inventory")])
+		"skills":
+			signature += str([player.get("level"),player.get("points"),player.get("mastery"),player.get("skills"),player.get("equipment"),player.get("selectedSkill")])
 	if signature == _pane_signature:
 		return
 	_pane_signature = signature
@@ -746,9 +753,21 @@ func _refresh_panel() -> void:
 			for id in inventory:
 				if Content.ITEMS.has(id) and int(inventory[id]) > 0:
 					_panel_body.add_child(_item_card(id, inventory[id], player, "use"))
+		"skills":
+			_render_skills(player)
 		"journal":
-			_panel_body.add_child(_label(str(quest.get("title", "O selo da bruma")), 18, GOLD, true))
+			var region: String = _state.get("mapId","village")
+			_panel_body.add_child(_label(str(Content.QUESTS[region].title if Content.QUESTS.has(region) else quest.get("title", "O selo da bruma")), 18, GOLD, true))
 			_panel_body.add_child(_wrap(str(quest.get("objective", "")), 15))
+			_panel_body.add_child(_label("Expedições", 17, GOLD, true))
+			for id in Content.QUESTS:
+				var task: Dictionary = Content.QUESTS[id]
+				var progress: Dictionary = quest.get("expeditions",{}).get(id,{})
+				var status: String = "Concluída" if progress.get("stage") == "complete" else ("%d/%d | troféu %s" % [progress.get("kills",0),task.count,"obtido" if player.get("inventory",{}).has(task.token) else "pendente"] if not progress.is_empty() else "Disponível no nível %d" % task.level)
+				_panel_body.add_child(_wrap("%s · %s\n%s" % [Content.MAPS[id].name,task.title,status],13,QUIET))
+			_panel_body.add_child(_label("Rotas de exploração",17,GOLD,true))
+			for gate in Content.MAPS[_state.get("mapId","village")].exits:
+				_panel_body.add_child(_wrap("→ %s (%d, %d)" % [Content.MAPS[gate.to].name,gate.x+1,gate.y+1],13,QUIET))
 			_panel_body.add_child(_label("Últimos acontecimentos", 17, GOLD, true))
 			for entry in log.slice(0, 18):
 				_panel_body.add_child(_wrap(str(entry.get("text", "")), 13, QUIET))
@@ -759,6 +778,45 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
 			_panel_body.add_child(_button("Salvar e voltar ao início", _command.bind("return_menu")))
 	_panel_scroll.set_deferred("scroll_vertical", scroll)
+
+
+func _render_skills(player: Dictionary) -> void:
+	var points: int = int(player.get("points",0))
+	var level: int = int(player.get("level",1))
+	var mastery: Dictionary = player.get("mastery",{})
+	var skills: Dictionary = player.get("skills",{})
+	var selected: String = player.get("selectedSkill","basic")
+	var weapon: String = Content.ITEMS[player.equipment.weapon].get("branch","sword")
+	_panel_body.add_child(_label("%d pontos disponíveis" % points,20,GOLD,true))
+	_panel_body.add_child(_wrap("Ganhe 3 pontos a cada nível. Maestrias fortalecem equipamentos e ataques. A partir do nível 10 e maestria 5, desbloqueie uma técnica e melhore seu dano.",13,QUIET))
+	var basic := _button("✓ Habilidade inicial" if selected == "basic" else "Usar habilidade inicial",_command.bind("select_skill","basic"),34)
+	basic.disabled = selected == "basic"
+	_panel_body.add_child(basic)
+	for id in Content.BRANCHES:
+		var spec: Dictionary = Content.BRANCHES[id]
+		var rank: int = int(skills.get(id,0))
+		var m: int = int(mastery.get(id,0))
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel",_box(Color("273329"),BORDER,1,3,8))
+		_panel_body.add_child(card)
+		var body := _box_column(5)
+		card.add_child(body)
+		body.add_child(_label("%s · Maestria %d" % [spec.name,m],16,GOLD,true))
+		body.add_child(_wrap("+%d %s" % [m if id == "shield" else m*2,"defesa com escudo" if id == "shield" else "ataque com arma"],13,QUIET))
+		var train := _button("Treinar +1 · 1 ponto",_command.bind("train",id),34)
+		train.disabled = points < 1
+		body.add_child(train)
+		body.add_child(_wrap("%s · %s" % [spec.skill,"Graduação %d/10" % rank if rank else "Bloqueada"],14))
+		body.add_child(_wrap(spec.description,12,QUIET))
+		var cost: int = 2+rank
+		var improve := _button(("Desbloquear" if rank == 0 else "Melhorar +6 de dano") + " · %d pts" % cost,_command.bind("upgrade_skill",id),34)
+		improve.disabled = level < 10 or m < 5 or points < cost or rank >= 10
+		body.add_child(improve)
+		if rank:
+			var compatible: bool = id == weapon or (id == "shield" and weapon == "sword" and player.equipment.has("shield"))
+			var equip := _button("✓ Técnica ativa" if selected == id else "Ativar técnica",_command.bind("select_skill",id),34)
+			equip.disabled = not compatible or selected == id
+			body.add_child(equip)
 
 
 func _refresh_dialog() -> void:
@@ -813,7 +871,7 @@ func _layout() -> void:
 	_set_menu_shade(portrait)
 	_player_portrait.visible = not narrow
 	for id in _tabs:
-		_tabs[id].custom_minimum_size.x = 51 if narrow else 69
+		_tabs[id].custom_minimum_size.x = 47 if narrow else 69
 	var tab_width := _tab_row.get_combined_minimum_size().x
 	var player_width := minf(screen.x * 0.5, 248.0)
 	if narrow:

@@ -76,7 +76,7 @@ func interaction_tile(point: Vector2) -> Vector2i:
 			"loot":
 				hitbox = Rect2(foot - Vector2(6, 10), Vector2(12, 13))
 			"enemy":
-				var boss: bool = actor.data.get("type") == "warden"
+				var boss: bool = actor.data.get("type") in ["warden","treant","colossus","eclipse_lord"]
 				var half_width := 15.0 if boss else 8.0
 				var height := 36.0 if boss else 23.0
 				hitbox = Rect2(foot - Vector2(half_width, height), Vector2(half_width * 2.0, height + 2.0))
@@ -106,8 +106,31 @@ func _layer_for(map_id: String) -> TileMapLayer:
 	match map_id:
 		"village": scene = VILLAGE
 		"cave": scene = CAVE
-		_: return null
+		_:
+			if not CONTENT.MAPS.has(map_id):
+				return null
+			scene = VILLAGE if CONTENT.MAPS[map_id].get("theme") == "village" else CAVE
 	var layer := scene.instantiate() as TileMapLayer
+	if map_id not in ["village", "cave"]:
+		var map: Dictionary = CONTENT.MAPS[map_id]
+		var by_token: Dictionary = {}
+		for cell in layer.get_used_cells():
+			var td := layer.get_cell_tile_data(cell)
+			var token := str(td.get_custom_data("token"))
+			var entry := [layer.get_cell_source_id(cell), layer.get_cell_atlas_coords(cell), layer.get_cell_alternative_tile(cell)]
+			if not by_token.has(token):
+				by_token[token] = []
+			if not entry in by_token[token]:
+				by_token[token].append(entry)
+		layer.clear()
+		for y in range(map.height):
+			for x in range(map.width):
+				var token: String = map.tiles[y][x]
+				var choices: Array = by_token.get(token, by_token.get(".", []))
+				if not choices.is_empty():
+					var entry: Array = choices[posmod(x * 13 + y * 7, choices.size())]
+					layer.set_cell(Vector2i(x,y),entry[0],entry[1],entry[2])
+		layer.modulate = Color(map.tint)
 	# The grid simulation uses the editable walkable property of each tile.
 	layer.collision_enabled = false
 	layer.visible = false
@@ -279,11 +302,17 @@ func _tint(pigment: Color, channel: float) -> Color:
 
 
 func _draw() -> void:
-	var base := Color("#19232a") if _map_id == "cave" else Color("#2a3d30")
+	var base := Color("#19232a") if _map_id in ["cave","ruins","crypt"] else Color("#2a3d30")
 	draw_rect(get_viewport_rect(), base)
 
 
 func _draw_foreground() -> void:
+	if not _map_id.is_empty():
+		for gate in CONTENT.MAPS[_map_id].exits:
+			var position := _foot(Vector2(gate.x, gate.y))
+			_overlay.draw_rect(Rect2(position - Vector2(5, 10), Vector2(10, 7)), Color("#f1d79c99"))
+			_overlay.draw_line(position - Vector2(5, 10), position + Vector2(0, -15), Color("#f4e8ce"), 1.5)
+			_overlay.draw_line(position + Vector2(0, -15), position + Vector2(5, -10), Color("#f4e8ce"), 1.5)
 	if _map_id.is_empty():
 		return
 	_draw_water()
@@ -292,7 +321,10 @@ func _draw_foreground() -> void:
 		var foot: Vector2 = actor.foot
 		match actor.kind:
 			"prop": _draw_prop(foot, actor.token, int(actor.seed))
-			"hero": _draw_hero(foot, actor.data.avatar, str(actor.data.get("facing", "down")), int(actor.frame))
+			"hero":
+				var appearance: Dictionary = actor.data.avatar.duplicate()
+				appearance.classId = actor.data.get("combatClass",appearance.classId)
+				_draw_hero(foot, appearance, str(actor.data.get("facing", "down")), int(actor.frame))
 			"npc": _draw_npc(foot, actor.data)
 			"loot": _draw_loot(foot)
 			"enemy": _draw_enemy(foot, actor.data, int(actor.frame))
@@ -354,7 +386,9 @@ func _draw_npc(foot: Vector2, npc: Dictionary) -> void:
 	var merchant: bool = npc.get("kind", "") == "merchant"
 	_draw_hero(foot, MERCHANT if merchant else ELDER, "down", 0)
 	var stage: String = _state.get("quest", {}).get("stage", "available")
-	if stage == "complete" and not merchant:
+	if npc.id == "elder" and stage == "complete":
+		return
+	if _state.get("quest",{}).get("expeditions",{}).get(_map_id,{}).get("stage") == "complete" and not merchant and npc.id != "elder":
 		return
 	var position := foot - Vector2(0, 27 + int(_time * 2.5) % 2)
 	_overlay.draw_rect(Rect2(position - Vector2(5, 6), Vector2(10, 10)), Color("#151e24df"))
@@ -379,7 +413,7 @@ func _draw_loot(foot: Vector2) -> void:
 func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var enemy_kind := str(enemy.get("type", "mushling"))
 	var targeted: bool = enemy.get("id") == _state.get("targetId")
-	var boss := enemy_kind == "warden"
+	var boss: bool = enemy_kind in ["warden", "treant", "colossus", "eclipse_lord"]
 	if targeted:
 		var radius := 12.0 if boss else 7.5
 		var arc := PackedVector2Array()
@@ -389,7 +423,8 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 		_overlay.draw_polyline(arc, Color("#f29d72"), 1.0)
 	var idle := (int(_time * 3.6) + int(foot.x)) % 2
 	var frame := idle if stride == 0 else 1 + stride
-	_draw_atlas(ENEMIES, foot, frame, int(ACTOR_IDS.get(enemy_kind, 0)))
+	var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
+	_draw_atlas(ENEMIES, foot, frame, int(spec.get("sprite", ACTOR_IDS.get(enemy_kind, 0))), Color(spec.get("tint", "#ffffff")))
 	if targeted or enemy.hp < enemy.maxHp:
 		var width := 22.0 if boss else 15.0
 		var bar := Rect2(foot - Vector2(width / 2, 40.0 if boss else 24.0), Vector2(width, 3))

@@ -1,0 +1,84 @@
+name: Build Brumavale
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'original/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: brumavale-release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: '4.7.2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Download matching Godot editor and templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          curl -fL --retry 3 "$ROOT/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install -m755 /tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+          curl -fL --retry 3 "$ROOT/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o /tmp/templates.zip
+          unzip -q /tmp/templates.zip -d /tmp/godot
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          cp -a /tmp/godot/templates/. "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
+          godot --version
+      - name: Import and verify gameplay
+        run: |
+          godot --headless --editor --import --quit
+          timeout 90 godot --headless --script tests/test_game.gd
+      - name: Build content pack and manifest
+        run: |
+          mkdir -p dist
+          godot --headless --export-pack Android dist/brumavale.pck
+          REVISION=$((GITHUB_RUN_NUMBER + 2))
+          python3 tools/release_manifest.py "$REVISION" dist/brumavale.pck
+          echo "REVISION=$REVISION" >> "$GITHUB_ENV"
+      - name: Configure Android SDK and signing
+        shell: bash
+        env:
+          SIGNING_KEY_B64: ${{ secrets.BRUMAVALE_KEYSTORE_BASE64 }}
+          SIGNING_ALIAS: ${{ secrets.BRUMAVALE_KEY_ALIAS }}
+          SIGNING_PASS: ${{ secrets.BRUMAVALE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${ANDROID_HOME:?Android SDK unavailable}"
+          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "build-tools;35.0.1" "platforms;android-35"
+          mkdir -p "$HOME/.config/godot"
+          # The headless editor uses these settings for Android export.
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\nexport/android/debug_keystore_user = "%s"\nexport/android/debug_keystore_pass = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" "$RUNNER_TEMP/brumavale.keystore" androiddebugkey android > "$HOME/.config/godot/editor_settings-4.7.tres"
+          if [ -n "$SIGNING_KEY_B64" ]; then
+            printf '%s' "$SIGNING_KEY_B64" | base64 -d > "$RUNNER_TEMP/brumavale.keystore"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$RUNNER_TEMP/brumavale.keystore" >> "$GITHUB_ENV"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$SIGNING_ALIAS" >> "$GITHUB_ENV"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$SIGNING_PASS" >> "$GITHUB_ENV"
+            echo "APK_MODE=release" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/brumavale.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$RUNNER_TEMP/brumavale.keystore" >> "$GITHUB_ENV"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "APK_MODE=debug" >> "$GITHUB_ENV"
+          fi
+      - name: Export Android installer
+        run: |
+          sed -i "s/^version\/code=.*/version\/code=$REVISION/" export_presets.cfg
+          godot --headless "--export-$APK_MODE" Android dist/Brumavale.apk
+          test -s dist/Brumavale.apk
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify dist/Brumavale.apk
+      - name: Publish versioned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale • conteúdo $REVISION" --notes "Instale o APK uma vez. As atualizações de conteúdo serão baixadas ao abrir o jogo. Exportações nativas futuras exigem a mesma chave de assinatura para instalar por cima." --latest

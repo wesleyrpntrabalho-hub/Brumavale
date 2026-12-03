@@ -118,6 +118,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_E: handle_action("interact")
 			KEY_B: ui.toggle_panel("inventory")
 			KEY_J: ui.toggle_panel("journal")
+			KEY_K: ui.toggle_panel("skills")
 			KEY_ESCAPE:
 				if not ui.cancel_top():
 					ui.toggle_panel("settings")
@@ -157,6 +158,15 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"interact": _run_action(model.interact, "Aproxime-se de algo para interagir.")
 		"use_item":
 			model.use_item(payload)
+			_save_game()
+		"train":
+			model.train(payload)
+			_save_game()
+		"upgrade_skill":
+			model.upgrade_skill(payload)
+			_save_game()
+		"select_skill":
+			model.select_skill(payload)
 			_save_game()
 		"buy":
 			model.buy(payload)

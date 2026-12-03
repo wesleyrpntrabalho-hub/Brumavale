@@ -4,7 +4,7 @@ extends RefCounted
 const Content = preload("res://game/content.gd")
 const DIRECTIONS = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT]
 const NO_TILE = Vector2i(-1, -1)
-const SAVE_VERSION = 1
+const SAVE_VERSION = 2
 const GRID_STEP = 0.15
 const QUEST_TITLE = "O selo da bruma"
 
@@ -31,13 +31,14 @@ func start(avatar: Dictionary) -> void:
 		"level": 1, "xp": 0, "nextXp": _level_threshold(1), "gold": 14,
 		"inventory": {spec.weapon: 1, "vest": 1, "health": 3, "mana": 1},
 		"equipment": {"weapon": spec.weapon, "armor": "vest"},
+		"points": 0, "mastery": {"sword": 0, "bow": 0, "staff": 0, "shield": 0}, "skills": {}, "selectedSkill": "basic",
 	}
 	var worlds: Dictionary = {}
 	for id in Content.MAPS:
 		worlds[id] = {"enemies": _map_spawns(Content.MAPS[id]), "loot": []}
 	_load_state({
 		"mapId": "village", "player": player, "worlds": worlds, "nextLootId": 1,
-		"quest": {"title": QUEST_TITLE, "stage": "available", "kills": 0, "bossDefeated": false},
+		"quest": {"title": QUEST_TITLE, "stage": "available", "kills": 0, "bossDefeated": false, "expeditions": {}},
 		"log": [{"text": "Você chegou a Brumavale.", "kind": "info"}],
 	})
 
@@ -141,33 +142,82 @@ func attack() -> bool:
 func skill() -> bool:
 	if state.is_empty() or state.notice != null or state.cooldowns.skill > 0:
 		return false
-	var spec: Dictionary = Content.CLASSES[_player.avatar.classId]
-	if _player.mana < spec.skillCost:
+	var ability: Dictionary = _player.ability
+	if _player.mana < ability.cost:
 		_record("Mana insuficiente.")
 		return false
 	var enemy: Dictionary = _target_or_nearest()
-	var reach: int = 1 if spec.range == 1 else 5
-	if enemy.is_empty() or not _within_range(_point(_player), _point(enemy), reach):
+	if enemy.is_empty() or not _within_range(_point(_player), _point(enemy), ability.reach):
 		_record("Aproxime-se de um alvo para usar a habilidade.")
 		return false
 	_face(_player, _point(enemy))
-	_player.mana -= spec.skillCost
-	state.cooldowns.skill = spec.skillDelay
+	_player.mana -= ability.cost
+	state.cooldowns.skill = ability.delay
 	state.cooldowns.attack = maxf(state.cooldowns.attack, 0.25)
-	match _player.avatar.classId:
-		"guardian":
-			enemy.stun = 2.0
-		"scout":
+	var rank: int = ability.rank
+	var damage: int = _player.attack * 2 + 4 + rank * 6
+	match ability.branch:
+		"sword", "shield":
+			enemy.stun = 2.0 + rank * 0.12
+		"bow":
 			enemy.slow = 3.0
-		"mystic":
-			for other in state.enemies:
-				if other.id != enemy.id and other.alive and _within_range(_point(enemy), _point(other), 2):
-					_damage_enemy(other, _player.attack + 4, "skill")
+		"staff":
+			pass
+	if ability.branch == "staff" or (ability.branch == "bow" and rank > 0):
+		for other in state.enemies:
+			if other.id != enemy.id and other.alive and _within_range(_point(enemy), _point(other), 2):
+				_damage_enemy(other, _player.attack + 4 + rank * 4, "skill")
 	_strike_effect(enemy, "ability")
-	_damage_enemy(enemy, _player.attack * 2 + 4, "skill")
+	_damage_enemy(enemy, damage, "skill")
 	if enemy.alive:
 		_target_enemy(enemy)
 	return true
+
+
+func train(branch: String) -> bool:
+	if state.is_empty() or not Content.BRANCHES.has(branch) or _player.points < 1:
+		return false
+	_player.points -= 1
+	_player.mastery[branch] += 1
+	_update_stats()
+	_record("Maestria em %s: %d." % [Content.BRANCHES[branch].name, _player.mastery[branch]], "reward")
+	return true
+
+
+func upgrade_skill(branch: String) -> bool:
+	if state.is_empty() or not Content.BRANCHES.has(branch) or _player.level < 10 or _player.mastery[branch] < 5:
+		return false
+	var rank: int = int(_player.skills.get(branch, 0))
+	var cost: int = 2 + rank
+	if _player.points < cost or rank >= 10:
+		return false
+	_player.points -= cost
+	_player.skills[branch] = rank + 1
+	if _skill_compatible(branch):
+		_player.selectedSkill = branch
+	_update_stats()
+	_record("%s · graduação %d." % [Content.BRANCHES[branch].skill, rank + 1], "reward")
+	return true
+
+
+func select_skill(branch: String) -> bool:
+	if state.is_empty() or (branch != "basic" and (int(_player.skills.get(branch, 0)) == 0 or not _skill_compatible(branch))):
+		return false
+	_player.selectedSkill = branch
+	_update_stats()
+	return true
+
+
+func _weapon_branch() -> String:
+	return Content.ITEMS[_player.equipment.weapon].get("branch", "sword")
+
+
+func _skill_compatible(branch: String) -> bool:
+	return branch == _weapon_branch() or (branch == "shield" and _weapon_branch() == "sword" and _player.equipment.has("shield"))
+
+
+func _can_equip(item: Dictionary) -> bool:
+	return _player.level >= item.get("level", 1) and int(_player.mastery.get(item.get("branch", ""), 0)) >= item.get("mastery", 0)
 
 
 func use_item(id: String) -> bool:
@@ -175,10 +225,10 @@ func use_item(id: String) -> bool:
 		return false
 	var item: Dictionary = Content.ITEMS[id]
 	if item.kind == "equipment":
-		if item.has("classId") and item.classId != _player.avatar.classId:
-			_record("Equipamento de %s." % Content.CLASSES[item.classId].name.to_lower())
+		if not _can_equip(item):
+			_record("É preciso atingir o nível e a maestria exigidos.")
 			return false
-		if _player.equipment[item.slot] == id:
+		if _player.equipment.get(item.slot) == id:
 			return false
 		_player.equipment[item.slot] = id
 		_update_stats()
@@ -204,8 +254,6 @@ func buy(id: String) -> bool:
 	if state.is_empty() or state.notice == null or state.notice.kind != "shop" or not id in Content.SHOP_ITEMS:
 		return false
 	var item: Dictionary = Content.ITEMS[id]
-	if item.has("classId") and item.classId != _player.avatar.classId:
-		return false
 	if _player.gold < item.buy:
 		_record("Você precisa de mais moedas.")
 		return false
@@ -248,8 +296,21 @@ func restore(value: Variant) -> bool:
 		if json.parse(value) != OK:
 			return false
 		saved = json.data
-	if not saved is Dictionary or saved.get("version") != SAVE_VERSION:
+	if not saved is Dictionary or (saved.get("version") != 1 and saved.get("version") != SAVE_VERSION):
 		return false
+	saved = saved.duplicate(true)
+	# Preserve original characters and award unspent points for all prior levels.
+	if saved.get("version") == 1 and saved.get("player") is Dictionary and saved.get("worlds") is Dictionary and saved.get("quest") is Dictionary:
+		var old_player: Dictionary = saved.player
+		old_player.points = maxi(0, (int(old_player.get("level", 1)) - 1) * 3)
+		old_player.mastery = {"sword": 0, "bow": 0, "staff": 0, "shield": 0}
+		old_player.skills = {}
+		old_player.selectedSkill = "basic"
+		saved.quest.expeditions = {}
+		for id in Content.MAPS:
+			if not saved.worlds.has(id):
+				saved.worlds[id] = {"enemies": _map_spawns(Content.MAPS[id]), "loot": []}
+		saved.version = SAVE_VERSION
 	var map_id = saved.get("mapId")
 	if not Content.MAPS.has(map_id) or not _valid_player(Content.MAPS[map_id], saved.get("player")):
 		return false
@@ -258,6 +319,12 @@ func restore(value: Variant) -> bool:
 		return false
 	if not _nonnegative_integer(quest.get("kills")) or quest.kills > 3 or not quest.get("bossDefeated") is bool:
 		return false
+	if not quest.get("expeditions") is Dictionary:
+		return false
+	for id in quest.expeditions:
+		var progress = quest.expeditions[id]
+		if not Content.QUESTS.has(id) or not progress is Dictionary or not progress.get("stage") in ["hunt", "complete"] or not _nonnegative_integer(progress.get("kills")) or progress.kills > Content.QUESTS[id].count:
+			return false
 	var log = saved.get("log")
 	if not log is Array or log.size() > 10 or not _nonnegative_integer(saved.get("nextLootId")) or saved.nextLootId < 1:
 		return false
@@ -379,15 +446,32 @@ func _effect(kind: String, position: Dictionary, value: Variant = "") -> void:
 func _strike_effect(enemy: Dictionary, kind: String) -> void:
 	state.effects.append({
 		"kind": kind, "x": enemy.x, "y": enemy.y, "text": "", "ttl": 0.25,
-		"originX": _player.x, "originY": _player.y, "classId": _player.avatar.classId,
+		"originX": _player.x, "originY": _player.y, "classId": _player.combatClass,
 	})
 
 
 func _update_stats() -> void:
 	var spec: Dictionary = Content.CLASSES[_player.avatar.classId]
-	_player.attack = spec.damage + (int(_player.level) - 1) * 2 + Content.ITEMS[_player.equipment.weapon].attack
+	var branch: String = _weapon_branch()
+	var mastery: int = int(_player.mastery[branch])
+	var combat_class: String = {"sword": "guardian", "bow": "scout", "staff": "mystic"}[branch]
+	var combat: Dictionary = Content.CLASSES[combat_class]
+	_player.attack = combat.damage + (int(_player.level) - 1) * 2 + Content.ITEMS[_player.equipment.weapon].attack + mastery * 2
 	_player.defense = spec.armor + floori((int(_player.level) - 1) * 0.5) + Content.ITEMS[_player.equipment.armor].defense
-	_player.range = spec.range
+	if branch == "sword" and _player.equipment.has("shield"):
+		_player.defense += Content.ITEMS[_player.equipment.shield].defense + int(_player.mastery.shield)
+	_player.range = combat.range
+	_player.attackDelay = combat.attackDelay
+	_player.combatClass = combat_class
+	var selected: String = _player.selectedSkill
+	if selected != "basic" and (not _skill_compatible(selected) or int(_player.skills.get(selected, 0)) < 1):
+		selected = "basic"
+		_player.selectedSkill = selected
+	if selected == "basic":
+		_player.ability = {"name":combat.skillName,"short":{"sword":"Escudo","bow":"Tiro","staff":"Pulso"}[branch],"description":combat.skillDescription,"branch":branch,"cost":combat.skillCost,"delay":combat.skillDelay,"reach":1 if combat.range == 1 else 5,"rank":0}
+	else:
+		var ability: Dictionary = Content.BRANCHES[selected]
+		_player.ability = {"name":ability.skill,"short":ability.short,"description":ability.description,"branch":selected,"cost":ability.cost,"delay":ability.delay,"reach":ability.reach,"rank":int(_player.skills[selected])}
 
 
 func _update_quest() -> void:
@@ -409,7 +493,16 @@ func _update_quest() -> void:
 			else:
 				_quest.objective = "Encontre o Guardião da Bruma na Mina do Breu."
 		"complete":
-			_quest.objective = "O selo está a salvo em Brumavale."
+			_quest.objective = "O selo está a salvo. Explore o Bosque da Névoa ao sul da vila."
+	if Content.QUESTS.has(state.mapId):
+		var task: Dictionary = Content.QUESTS[state.mapId]
+		var progress: Dictionary = _quest.expeditions.get(state.mapId, {})
+		if progress.is_empty():
+			_quest.objective = "Encontre %s e aceite a missão." % Content.MAPS[state.mapId].npcs[0].name
+		elif progress.stage == "complete":
+			_quest.objective = "Missão concluída: %s." % task.title
+		else:
+			_quest.objective = "%s · %d/%d derrotados · Troféu %s" % [task.title, progress.kills, task.count, "obtido" if _player.inventory.has(task.token) else "pendente"]
 
 
 func _add_item(id: String, amount: int) -> void:
@@ -431,6 +524,7 @@ func _award_xp(amount: int) -> void:
 	while _player.xp >= _player.nextXp:
 		_player.xp -= _player.nextXp
 		_player.level += 1
+		_player.points += 3
 		_player.nextXp = _level_threshold(_player.level)
 		_player.maxHp += 13
 		_player.maxMana += 7
@@ -438,7 +532,7 @@ func _award_xp(amount: int) -> void:
 		_player.mana = _player.maxMana
 		_update_stats()
 		_effect("level", _player, "Nível %d" % _player.level)
-		_record("Você alcançou o nível %d. Vida e mana recuperadas." % _player.level, "reward")
+		_record("Você alcançou o nível %d. +3 pontos de habilidade." % _player.level, "reward")
 
 
 func _clear_action() -> void:
@@ -470,6 +564,9 @@ func _open_npc(npc: Dictionary) -> void:
 		_open_notice("shop", npc.name, "Escolha o que comprar ou vender com suas moedas.")
 		return
 	if npc.id != "elder":
+		if Content.QUESTS.has(state.mapId) and Content.QUESTS[state.mapId].npc == npc.id:
+			_open_expedition(npc)
+			return
 		_open_notice("dialog", npc.name, npc.get("dialogue", "Tome cuidado com as criaturas, viajante."))
 		return
 	var dialogue: String
@@ -500,6 +597,32 @@ func _open_npc(npc: Dictionary) -> void:
 				dialogue = "Siga pela trilha até a Mina do Breu. O selo está com o Guardião da Bruma."
 		"complete":
 			dialogue = "Brumavale se lembra de quem trouxe o selo de volta."
+	_update_quest()
+	_open_notice("quest", npc.name, dialogue)
+
+
+func _open_expedition(npc: Dictionary) -> void:
+	var task: Dictionary = Content.QUESTS[state.mapId]
+	var progress: Dictionary = _quest.expeditions.get(state.mapId, {})
+	var dialogue: String
+	if progress.is_empty():
+		if _player.level < task.level:
+			dialogue = "Volte ao atingir o nível %d. Explore com cautela." % task.level
+		else:
+			_quest.expeditions[state.mapId] = {"stage":"hunt","kills":0}
+			dialogue = task.description
+			_record("Missão aceita · " + task.title, "quest")
+	elif progress.stage == "complete":
+		dialogue = "Sua bravura será lembrada nesta região."
+	elif progress.kills >= task.count and _player.inventory.has(task.token):
+		progress.stage = "complete"
+		_remove_item(task.token)
+		_player.gold += task.gold
+		_award_xp(task.xp)
+		dialogue = "Você cumpriu a missão! Recompensa: %d XP e %d moedas." % [task.xp, task.gold]
+		_record("Missão concluída · " + task.title, "reward")
+	else:
+		dialogue = "%s (%d/%d). %s" % [task.description, progress.kills, task.count, "Troféu obtido." if _player.inventory.has(task.token) else "Derrote o chefe e recolha o troféu."]
 	_update_quest()
 	_open_notice("quest", npc.name, dialogue)
 
@@ -613,14 +736,28 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		items.health = 1
 	if enemy.type == "warden":
 		items.shard = 2
+	var tier: int = {"cave": 1, "forest": 1, "ruins": 2, "crypt": 3}.get(state.mapId, 1)
+	var boss: bool = enemy.type in ["warden", "treant", "colossus", "eclipse_lord"]
+	if boss or randf() < 0.17:
+		if boss and state.mapId == "crypt" and randf() < 0.25:
+			tier = 4
+		var branch: String = ["sword", "bow", "staff", "shield"].pick_random()
+		items["%s_%d" % [branch, tier]] = 1
 	state.loot.append({"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "gold": spec.gold})
 	_next_loot_id += 1
 	_record("%s derrotado · +%d XP." % [spec.name, spec.xp], "combat")
 	_award_xp(spec.xp)
-	if _quest.stage == "hunt" and _quest.kills < 3:
+	if state.mapId == "cave" and _quest.stage == "hunt" and _quest.kills < 3:
 		_quest.kills += 1
 		if _quest.kills == 3:
 			_record("Caçada concluída. Fale com a anciã.", "quest")
+	if Content.QUESTS.has(state.mapId) and _quest.expeditions.has(state.mapId):
+		var task: Dictionary = Content.QUESTS[state.mapId]
+		var progress: Dictionary = _quest.expeditions[state.mapId]
+		if progress.stage == "hunt" and enemy.type == task.kill_type:
+			progress.kills = mini(task.count, int(progress.kills) + 1)
+			if progress.kills == task.count:
+				_record("Caçada concluída. Reúna o troféu e volte ao guia.", "quest")
 	if enemy.type == "warden":
 		_quest.bossDefeated = true
 		_record("Recolha o selo no espólio do guardião e volte à vila.", "quest")
@@ -641,7 +778,7 @@ func _basic_attack(enemy: Dictionary) -> void:
 	if state.cooldowns.attack > 0:
 		return
 	_face(_player, _point(enemy))
-	state.cooldowns.attack = Content.CLASSES[_player.avatar.classId].attackDelay
+	state.cooldowns.attack = _player.attackDelay
 	_strike_effect(enemy, "strike")
 	_damage_enemy(enemy, _player.attack + randi_range(0, 3), "damage")
 
@@ -832,7 +969,16 @@ func _valid_player(map: Dictionary, player: Variant) -> bool:
 		var id = player.equipment.get(slot)
 		if not player.inventory.has(id) or Content.ITEMS[id].get("slot") != slot:
 			return false
-	return true
+	if player.equipment.has("shield"):
+		var shield = player.equipment.shield
+		if not player.inventory.has(shield) or Content.ITEMS[shield].get("slot") != "shield":
+			return false
+	if not _nonnegative_integer(player.get("points")) or not player.get("mastery") is Dictionary or not player.get("skills") is Dictionary:
+		return false
+	for branch in Content.BRANCHES:
+		if not _nonnegative_integer(player.mastery.get(branch)) or not _nonnegative_integer(player.skills.get(branch, 0)) or player.skills.get(branch, 0) > 10:
+			return false
+	return player.get("selectedSkill") == "basic" or Content.BRANCHES.has(player.get("selectedSkill"))
 
 
 func _valid_world(map: Dictionary, world: Variant) -> bool:

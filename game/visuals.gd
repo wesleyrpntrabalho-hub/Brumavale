@@ -14,7 +14,7 @@ const MONSTER_ROWS = [
 	"winter_titan","echo_sprite","echo_guard","echo_keeper","ember_lizard","ember_golem","ember_empress","amber_beetle","root_lurker",
 	"root_keeper","archive_wisp","star_sentry","tide_crawler","bone_sentinel","sepulcher_lord","glacial_spider","glacial_colossus","relic_guard","veil_serpent"
 ]
-const ICON_KEYS = ["sword","bow","staff","dagger","axe","spear","crossbow","greatsword","shield","armor","head","legs","boots","ring","accessory","health","mana","torch","rope","shovel","key","ore","herb","wood","fish","material","quest"]
+const ICON_KEYS = ["sword","bow","staff","dagger","axe","spear","crossbow","greatsword","shield","armor","head","legs","boots","ring","accessory","health","mana","torch","rope","shovel","key","ore","herb","wood","fish","material","quest","rune_fire","rune_ice","rune_lightning","rune_poison","rune_light","rune_shadow","rune_ward","antidote"]
 const STONE_REGIONS = ["ruins","crypt","eclipse","citadel","frosthold","valdren_library","valdren_observatory","aurora_cistern","eclipse_ossuary","eclipse_vault","citadel_reliquary"]
 
 static func token(map: Dictionary, x: int, y: int) -> String:
@@ -118,7 +118,8 @@ static func monster_row(id: String) -> int:
 
 static func icon_key(id: String, item: Dictionary) -> String:
 	if item.kind=="equipment": return str(item.get("branch","sword")) if item.slot=="weapon" else str(item.slot)
-	if item.kind=="consumable": return "health" if item.has("heal") else "mana"
+	if item.kind=="rune": return id
+	if item.kind=="consumable": return "antidote" if item.get("cleanse",false) else ("health" if item.has("heal") else "mana")
 	if item.kind=="tool": return id if id in ICON_KEYS else "torch"
 	if item.kind=="quest": return "key" if id.ends_with("_key") else "quest"
 	if id.contains("ore") or id=="copper" or id=="shard" or id=="rune_fragment": return "ore"

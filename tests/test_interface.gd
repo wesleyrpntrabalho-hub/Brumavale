@@ -41,8 +41,8 @@ func _run() -> void:
 	main._process(0.12)
 	check(ui.is_inventory_open() and ui._inventory_shade.visible,"inventory overlay")
 	check(model.state.paused and model.state.time==time and p.torchTime==fuel,"solo inventory pauses simulation and torch")
-	check(ui._inventory_buttons.size()==9,"nine categories")
-	var expected := {"weapon":1,"armor":1,"shield":1,"potion":2,"tool":1,"quest":1,"material":0,"all":7,"equipped":8}
+	check(ui._inventory_buttons.size()==10,"ten categories")
+	var expected := {"weapon":1,"armor":1,"shield":1,"potion":2,"rune":0,"tool":1,"quest":1,"material":0,"all":7,"equipped":8}
 	for category in expected:
 		ui._select_inventory_category(category)
 		check(cards(ui)==expected[category],"filter "+category)
@@ -57,7 +57,7 @@ func _run() -> void:
 		check(ui._extra_combat.position.y+ui._extra_combat.size.y<=ui._combat.position.y,"hotbar rows don't overlap")
 		check(ui._panel.position.x>=0 and ui._panel.position.x+ui._panel.size.x<=dimensions.x+1,"inventory horizontal bounds "+str(dimensions))
 		check(ui._panel.position.y>=0 and ui._panel.position.y+ui._panel.size.y<=dimensions.y+1,"inventory vertical bounds "+str(dimensions))
-	check(ui._hotbar.size()==11,"eleven action slots")
+	check(ui._hotbar.size()==12,"twelve action slots")
 	check(ui._hotbar.shield.visible and ui._hotbar.shieldAdvanced.visible,"shield has independent buttons")
 	check(ui._hotbar.weapon.disabled and ui._hotbar.advanced.disabled,"locked techniques at level 1")
 	ui._close_panel()
@@ -102,6 +102,20 @@ func _run() -> void:
 	p.mana=p.maxMana
 	main._process(0.12)
 	check(not ui._hotbar.weapon.disabled,"equipped sword skill available on bottom bar")
+	check(p.inventory.rune_fire==2 and p.inventory.rune_ice==2,"learner kit available")
+	ui.toggle_panel("inventory")
+	ui._select_inventory_category("rune")
+	check(cards(ui)==2,"rune-only inventory category")
+	main.handle_action("select_rune","rune_ice")
+	main._process(0.12)
+	check(p.selectedRune=="rune_ice" and ui._hotbar.rune.text.contains("Gelo"),"prepared rune shown in hotbar")
+	ui._close_panel()
+	ui.toggle_panel("combat")
+	check(cards(ui)>=13,"elemental guide and protection cards")
+	ui._close_panel()
+	model._set_status(p,"chill",3.0)
+	main._process(0.12)
+	check(ui._status.visible and ui._status_label.text.contains("Congelamento"),"affliction shown in HUD")
 	main.queue_free()
 	await process_frame
 	for suffix in ["",".bak",".tmp"]:

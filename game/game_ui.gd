@@ -4,6 +4,7 @@ signal action(name: String, payload: Variant)
 
 const Content = preload("res://game/content.gd")
 const Model = preload("res://game/model.gd")
+const Rules = preload("res://game/combat_rules.gd")
 
 const INK := Color("101711")
 const PAPER := Color("f4e8ce")
@@ -13,7 +14,7 @@ const BORDER := Color("505a46")
 const PANEL := Color("1c251e")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
-const TITLES := {"inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada"}
+const TITLES := {"inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
 const MapView = preload("res://game/map_view.gd")
 const FeedScroll = preload("res://game/feed_scroll.gd")
 const Visuals = preload("res://game/visuals.gd")
@@ -33,13 +34,14 @@ const ICONS = {
 	"material":preload("res://assets/ui/icons/material.svg"),
 	"quest":preload("res://assets/ui/icons/quest.svg"),
 	"power":preload("res://assets/ui/icons/power.svg"),
+	"rune":preload("res://assets/ui/icons/advanced.svg"),
 	"advanced":preload("res://assets/ui/icons/advanced.svg"),
 	"dodge":preload("res://assets/ui/icons/dodge.svg"),
 	"interact":preload("res://assets/ui/icons/interact.svg")
 }
 const INVENTORY_CATEGORIES = [
 	["all","Tudo"],["equipped","Em uso"],["weapon","Armas"],["armor","Armaduras"],["shield","Escudos/joias"],
-	["potion","Poções"],["tool","Ferramentas"],["material","Materiais"],["quest","Missões"]
+	["potion","Poções"],["rune","Runas"],["tool","Ferramentas"],["material","Materiais"],["quest","Missões"]
 ]
 const PALETTES := [
 	["skin", "PELE", [["#f0bd97", "Clara"], ["#c78662", "Dourada"], ["#955938", "Morena"], ["#633e32", "Escura"]]],
@@ -85,6 +87,8 @@ var _location: PanelContainer
 var _location_label: Label
 var _target: PanelContainer
 var _target_label: Label
+var _status: PanelContainer
+var _status_label: Label
 var _toast: PanelContainer
 var _toast_label: Label
 var _objective: PanelContainer
@@ -264,10 +268,18 @@ func update_state(state: Dictionary) -> void:
 		for enemy in state.get("enemies", []):
 			if enemy.get("id") == target_id and enemy.get("alive", false):
 				var enemy_spec: Dictionary = Content.ENEMY_TYPES.get(enemy.get("type"), {})
-				_target_label.text = "%s · %d/%d PV" % [enemy_spec.get("name", "Alvo"), enemy.get("hp", 0), enemy.get("maxHp", 0)]
+				_target_label.text = "%s · %d/%d PV\n%s" % [enemy_spec.get("name", "Alvo"), enemy.get("hp", 0), enemy.get("maxHp", 0), Rules.weakness_brief(str(enemy.type))]
+				_target_label.tooltip_text = "Fraquezas: "+Rules.affinity_text(enemy.type,true)+"\nResistências: "+Rules.affinity_text(enemy.type,false)+"\nAtaque: "+Rules.element_name(Rules.attack_element(enemy.type))
 				found_target = true
 				break
 	_target.visible = found_target
+	var statuses := PackedStringArray()
+	for code in player.get("afflictions",{}):
+		if Rules.STATUS.has(code):
+			statuses.append("%s %ds" % [Rules.STATUS[code].name,ceili(float(player.afflictions[code].left))])
+	if float(player.get("wardTime",0))>0: statuses.append("Proteção %ds" % ceili(float(player.wardTime)))
+	_status_label.text = " · ".join(statuses)
+	_status.visible = not statuses.is_empty()
 	_update_hotbar(player,state)
 	if _panel.visible:
 		_refresh_panel()
@@ -573,9 +585,20 @@ func _build_play() -> void:
 	_target = _placard(Color("382820ef"), 6)
 	_target_label = _label("", 13, Color("f4c38c"))
 	_target_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_target_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_target_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_target_label.max_lines_visible=2
 	_target.add_child(_target_label)
 	_play.add_child(_target)
 	_target.hide()
+	_status = _placard(Color("#392e2eee"),5)
+	_status_label = _wrap("",11,Color("#f2d2a9"))
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.max_lines_visible=3
+	_status_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	_status.add_child(_status_label)
+	_play.add_child(_status)
+	_status.hide()
 	_objective = _placard(Color("182018ef"), 6)
 	var objective_stack := _box_column(3)
 	_objective.add_child(objective_stack)
@@ -636,7 +659,7 @@ func _build_controls() -> void:
 		_extra_combat.add_child(button)
 	_combat = _box_row(4)
 	_play.add_child(_combat)
-	for spec in [["attack","Atacar","weapon"],["health","Vida","potion"],["mana","Mana","mana"],["torch","Tocha","tool"],["interact","Interagir","interact"]]:
+	for spec in [["attack","Atacar","weapon"],["health","Vida","potion"],["mana","Mana","mana"],["rune","Runa","rune"],["torch","Tocha","tool"],["interact","Interagir","interact"]]:
 		var button := _icon_button(spec[1],spec[2],_hotbar_action.bind(spec[0]),54)
 		_hotbar[spec[0]] = button
 		_combat.add_child(button)
@@ -658,6 +681,12 @@ func _hotbar_action(slot: String) -> void:
 		"shieldAdvanced": _command("cast_advanced","shield")
 		"health": _command("quick_potion",true)
 		"mana": _command("quick_potion",false)
+		"rune":
+			var selected: String = player.get("selectedRune","rune_fire")
+			if not player.get("inventory",{}).has(selected) or int(player.get("level",1))<int(Content.ITEMS.get(selected,{}).get("level",1)):
+				toggle_panel("inventory")
+				_select_inventory_category("rune")
+			else: _command("cast_rune")
 		_: _command(slot)
 
 
@@ -681,7 +710,7 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 		if cooldown>0 and not locked: label = "%.1fs %s" % [cooldown,label]
 		if button.text!=label: button.text=label
 		button.tooltip_text = ("Técnica liberada automaticamente por nível e prática; consulte Habilidades." if locked else "%s · %d mana · %s · recarga compartilhada por grupo" % [ability.get("name","Poder"),ability.get("cost",0),ability.get("description",ability.get("desc",""))])
-		button.disabled = locked or cooldown>0 or player.get("mana",0)<ability.get("cost",0)
+		button.disabled = locked or cooldown>0 or player.get("mana",0)<ability.get("cost",0) or player.get("afflictions",{}).has("shock")
 	var dodge_cd: float = float(cds.get("dodge",0))
 	_hotbar.dodge.text = "Esquiva %.1fs" % dodge_cd if dodge_cd>0 else "Esquiva %d" % int(player.get("stamina",100))
 	_hotbar.dodge.disabled = guest or dodge_cd>0 or player.get("stamina",100)<25
@@ -693,6 +722,19 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 		var label: String = ("Vida" if slot=="health" else "Mana")+" ×%d" % num
 		_hotbar[slot].text = "%.1fs" % cd if cd>0 else label
 		_hotbar[slot].disabled = guest or cd>0 or num<=0 or player.get("hp" if slot=="health" else "mana",0)>=player.get("maxHp" if slot=="health" else "maxMana",1)
+	var rune_id: String = player.get("selectedRune","rune_fire")
+	var rune: Dictionary = Content.ITEMS.get(rune_id,{})
+	var count: int = int(inv.get(rune_id,0))
+	var rune_cd: float = float(cds.get("rune",0))
+	var eligible: bool = count>0 and int(player.get("level",1))>=int(rune.get("level",1))
+	var element: String = str(rune.get("rune_element","fire"))
+	var short: String = "Prot." if element=="ward" else str(Rules.ELEMENTS.get(element,Rules.ELEMENTS.fire).short)
+	_hotbar.rune.text = ("%.1fs" % rune_cd if rune_cd>0 else "%s ×%d" % [short,count]) if eligible else "Runas +"
+	if _hotbar.rune.get_meta("rune_id","")!=rune_id:
+		_hotbar.rune.set_meta("rune_id",rune_id)
+		_hotbar.rune.icon = Visuals.item_texture(rune_id,rune) if not rune.is_empty() else ICONS.rune
+	_hotbar.rune.disabled = guest or (eligible and (rune_cd>0 or int(player.get("mana",0))<int(rune.get("mana_cost",0)) or player.get("afflictions",{}).has("shock")))
+	_hotbar.rune.tooltip_text = str(rune.get("name","Runas"))+" · "+str(rune.get("description","Selecione uma runa na mochila."))
 	var left: float = float(player.get("torchTime",0))
 	_hotbar.torch.text = "Tocha %ds" % ceili(left) if player.get("torchLit",false) else ("Acender" if left>0 else "Tocha ×%d" % int(inv.get("torch",0)))
 	_hotbar.torch.disabled = guest or (left<=0 and int(inv.get("torch",0))<=0)
@@ -829,6 +871,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	var body := _box_column(6)
 	card.add_child(body)
 	var title := str(item.name)
+	if kind=="guide" and item.kind=="rune": title += " · Não possui"
 	var quality: int = int(player.get("quality",{}).get(id,0))
 	var refinement: int = int(player.get("refinements",{}).get(id,0))
 	if kind != "buy" and item.kind == "equipment":
@@ -863,7 +906,13 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 		tags.append(item.rarity)
 	if item.kind=="equipment": tags.append(str(Content.GEAR_SLOTS.get(item.slot,item.slot)))
 	if item.has("level"):
-		tags.append("Nv. %d · Maestria %d" % [item.level,item.get("mastery",0)])
+		if item.kind=="rune": tags.append("Nv. %d · %d mana · 5,5s" % [item.level,item.mana_cost])
+		else: tags.append("Nv. %d · Maestria %d" % [item.level,item.get("mastery",0)])
+	if item.has("element"): tags.append("Elemento: "+Rules.element_name(Rules.weapon_element(item.element)))
+	for species in Rules.RESIST_LOOT:
+		if Rules.RESIST_LOOT[species]==id: body.add_child(_wrap("Espólio raro: "+Content.ENEMY_TYPES[species].name,12,GOLD))
+	for element in item.get("resists",{}):
+		tags.append("Resiste %s %d%%" % [Rules.element_name(element),roundi(float(item.resists[element])*100)])
 	if not tags.is_empty():
 		body.add_child(_wrap(" · ".join(tags), 12, GOLD))
 	body.add_child(_wrap(str(item.get("description", "")), 13, QUIET))
@@ -880,7 +929,11 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 		if _quest_reserved(id): choice.text="Reservado à missão"
 	elif kind == "use" and item.kind == "consumable":
 		choice = _button("Usar", _command.bind("use_item", id), 34)
-		choice.disabled = float(_state.get("cooldowns",{}).get("healthPotion" if item.has("heal") else "manaPotion",0))>0
+		choice.disabled = float(_state.get("cooldowns",{}).get("antidote" if item.get("cleanse",false) else ("healthPotion" if item.has("heal") else "manaPotion"),0))>0
+	elif kind=="use" and item.kind=="rune":
+		choice = _button("✓ Runa preparada" if player.get("selectedRune")==id else "Preparar no atalho",_command.bind("select_rune",id),34)
+		choice.disabled=player.get("selectedRune")==id or int(player.level)<int(item.level)
+		if int(player.level)<int(item.level): choice.text="Requer nível %d" % item.level
 	elif kind == "use" and id == "torch":
 		choice = _button("Acender tocha",_command.bind("torch"),34)
 		choice.disabled = bool(player.get("torchLit",false))
@@ -910,7 +963,7 @@ func _refresh_panel() -> void:
 	var signature := _active_panel
 	match _active_panel:
 		"inventory":
-			signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"),player.get("refinements"),player.get("quality"),_state.mapId,_inventory_filter,player.get("torchLit"),ceili(float(player.get("torchTime",0))),ceili(float(_state.get("cooldowns",{}).get("healthPotion",0))),ceili(float(_state.get("cooldowns",{}).get("manaPotion",0)))])
+			signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"),player.get("refinements"),player.get("quality"),_state.mapId,_inventory_filter,player.get("selectedRune"),player.get("afflictions"),player.get("torchLit"),ceili(float(player.get("torchTime",0))),ceili(float(_state.get("cooldowns",{}).get("healthPotion",0))),ceili(float(_state.get("cooldowns",{}).get("manaPotion",0)))])
 		"journal":
 			signature += str([quest, log, _state.get("mapId"), player.get("inventory"),player.get("exploration")])
 		"skills":
@@ -931,6 +984,8 @@ func _refresh_panel() -> void:
 			signature += str([player.get("gold"),player.get("house"),player.get("farm"),player.get("inventory"),_state.mapId,floori(Time.get_unix_time_from_system()) if not player.get("farm",{}).is_empty() else 0])
 		"bestiary":
 			signature += str([player.get("bestiary"),player.get("achievements"),player.get("level"),player.get("discovered"),player.get("refinements"),quest.get("expeditions")])
+		"combat":
+			signature += str([player.get("level"),player.get("equipment"),player.get("inventory"),player.get("selectedRune"),ceili(float(player.get("wardTime",0)))])
 		"hunt":
 			var report: Dictionary=player.get("huntReport",{}).duplicate(true)
 			report.seconds=floori(float(report.get("seconds",0)))
@@ -988,6 +1043,8 @@ func _refresh_panel() -> void:
 			_render_property(player)
 		"bestiary":
 			_render_bestiary(player)
+		"combat":
+			_render_combat(player)
 		"hunt":
 			_render_hunt(player)
 		"settings":
@@ -998,11 +1055,12 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("⚔ Registro de caçada",toggle_panel.bind("hunt")))
 			_panel_body.add_child(_button("♞ Companheiros e montarias",toggle_panel.bind("companions")))
 			_panel_body.add_child(_button("⌂ Propriedade e cultivo",toggle_panel.bind("property")))
+			_panel_body.add_child(_button("✦ Combate elemental",toggle_panel.bind("combat")))
 			_panel_body.add_child(_button("☷ Bestiário",toggle_panel.bind("bestiary")))
 			_panel_body.add_child(_button("◎ Grupo online",toggle_panel.bind("coop")))
 			_panel_body.add_child(_button("Ativar som" if _state.get("muted",false) else "Silenciar som",_command.bind("sound")))
 			_panel_body.add_child(_wrap("Toque no chão para andar. Toque em alguém para conversar, num monstro para atacar ou num prêmio para coletar."))
-			_panel_body.add_child(_wrap("Teclado · WASD ou setas para andar, Espaço para atacar, Q para a habilidade, E para interagir, B para a mochila e J para o diário.", 13, QUIET))
+			_panel_body.add_child(_wrap("Teclado · WASD ou setas para andar, Espaço para atacar, Q para a habilidade, E para interagir, B para a mochila, J para o diário e 3 para a runa.", 13, QUIET))
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
 			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
 			_panel_body.add_child(_button("Salvar e voltar ao início", _command.bind("return_menu")))
@@ -1265,7 +1323,9 @@ func _layout() -> void:
 	_place(_tab_row, Vector2(screen.x - tab_width - margin, margin), Vector2(tab_width, 48))
 	var location_top := 105.0 if narrow else margin
 	_center_top(_location, 204, location_top)
-	_center_top(_target, minf(272, screen.x - margin * 2), location_top + 40)
+	_center_top(_target, minf(300, screen.x - margin * 2), location_top + 40)
+	var status_width: float = minf(tab_width,220.0)
+	_place(_status, Vector2(screen.x-margin-status_width,margin+51),Vector2(status_width,0))
 	var bars_width := minf(screen.x-margin*2.0,640.0)
 	var bars_left := (screen.x-bars_width)*0.5
 	for row in [_extra_combat,_combat]:
@@ -1470,12 +1530,16 @@ func _render_bestiary(p: Dictionary) -> void:
 		button.disabled = claimed or amount<goal.count
 		entry.add_child(button)
 	_panel_body.add_child(_label("%d/%d criaturas registradas" % [bestiary.size(),Content.ENEMY_TYPES.size()],18,GOLD,true))
-	_panel_body.add_child(_wrap("Derrote criaturas para registrar seus nomes e informações. O chefe em fúria exige uma esquiva a tempo.",13,QUIET))
+	_panel_body.add_child(_wrap("Derrote criaturas para registrar seus nomes, fraquezas, resistências e tipo de ataque. Evite círculos e disparos telegrafados.",13,QUIET))
 	for id in Content.ENEMY_TYPES:
 		var spec: Dictionary = Content.ENEMY_TYPES[id]
 		if bestiary.has(id):
 			var entry:=_entry_body(_panel_body)
 			entry.add_child(_wrap("%s · %d derrotado(s) · %d PV · %d XP" % [spec.name,bestiary[id],spec.hp,spec.xp],14,GOLD if spec.get("boss",false) else PAPER))
+			entry.add_child(_wrap("Fraquezas: "+Rules.affinity_text(id,true),13,Color("#afe0a3")))
+			entry.add_child(_wrap("Resistências: "+Rules.affinity_text(id,false),13,Color("#b7c4d9")))
+			entry.add_child(_wrap("Ataque: "+Rules.element_name(Rules.attack_element(id))+(" · À distância (%d passos)" % Rules.reach(id) if Rules.reach(id)>1 else " · Corpo a corpo"),12,QUIET))
+			if Rules.RESIST_LOOT.has(id): entry.add_child(_wrap("Joia rara: "+Content.ITEMS[Rules.RESIST_LOOT[id]].name,12,QUIET))
 			if Content.HUNT_DROPS.has(id): entry.add_child(_wrap("Espólio raro: "+Content.ITEMS[Content.HUNT_DROPS[id].item].name,12,QUIET))
 		else:
 			_entry_body(_panel_body,Color("546252")).add_child(_wrap("??? · não encontrada",13,QUIET))
@@ -1488,6 +1552,7 @@ func _category_for(item: Dictionary) -> String:
 				"armor","head","legs","boots": return "armor"
 				_: return "shield"
 		"consumable": return "potion"
+		"rune": return "rune"
 		"quest": return "quest"
 		"tool": return "tool"
 		_: return "material"
@@ -1552,3 +1617,22 @@ func _render_inventory(player: Dictionary) -> void:
 		shown+=1
 	if shown==0:
 		_panel_body.add_child(_wrap("Nenhum item nesta categoria.",15,QUIET))
+
+
+func _render_combat(player: Dictionary) -> void:
+	_panel_body.add_child(_wrap("Escolha o elemento adequado ao inimigo: ↑ indica fraqueza; ↓ indica resistência. Nenhuma criatura é imune. O ataque básico usa o elemento da arma. Runas podem ser usadas com qualquer arma.",14,QUIET))
+	_panel_body.add_child(_label("Sua proteção",18,GOLD,true))
+	for element in Rules.ELEMENTS:
+		if element=="physical": continue
+		var amount: int = roundi(Rules.resistance(player,element,Content.ITEMS)*100)
+		_entry_body(_panel_body).add_child(_wrap("%s · %d%%" % [Rules.element_name(element),amount],14,Color(Rules.ELEMENTS[element].color)))
+	_panel_body.add_child(_label("Runas de combate",18,GOLD,true))
+	_panel_body.add_child(_wrap("Compre nas lojas, fabrique em Alquimia ou recolha espólios. Prepare uma runa na Mochila → Runas e use o botão Runa (tecla 3). Cada uso consome 1 runa e mana; a recarga do grupo é de 5,5s. Nível e arcanismo fortalecem as runas, e maestria de cajado também.",13,QUIET))
+	for id in Content.SHOP_ITEMS:
+		var item: Dictionary = Content.ITEMS[id]
+		if item.kind!="rune": continue
+		_panel_body.add_child(_item_card(id,int(player.inventory.get(id,0)),player,"use" if player.inventory.has(id) else "guide"))
+	_panel_body.add_child(_label("Efeitos de estado",18,GOLD,true))
+	for text in ["Queimadura e veneno: dano periódico; antídoto remove ambos.","Congelamento: intervalo entre passos 50% maior.","Choque: bloqueia técnicas e runas temporariamente.","Proteção elemental: 30% de redução por 12s; máximo acumulado de 60%."]:
+		_entry_body(_panel_body).add_child(_wrap(text,13,QUIET))
+	_panel_body.add_child(_button("Consultar bestiário",toggle_panel.bind("bestiary")))

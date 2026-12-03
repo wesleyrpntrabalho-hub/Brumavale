@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.5.0: Renascimento Visual
+# BRUMAVALE — 1.6.0: Combate Elemental
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades da 1.6.0 — Combate Elemental
+
+- **53 espécies com afinidades**: dano físico e seis elementos (fogo, gelo, raio, veneno, sombra e luz). Conheça as fraquezas, resistências e alcance dos monstros registrados no bestiário. Indicadores ↑/↓ mostram dano aumentado/reduzido no combate.
+- **Sete runas consumíveis**: Brasas, Inverno, Trovão, veneno, luz, sombra e proteção. Compre com ouro, fabrique em Alquimia (oito receitas novas, incluindo antídoto) ou encontre no espólio. A partir do nível 3, receba um kit único de aprendiz. Prepare na Mochila → Runas e use o novo atalho inferior (tecla 3 no PC). Cada conjuração consome uma runa e mana; recarga de 5,5 segundos. A evolução por uso permanece.
+- **Efeitos de estado**: queimadura e veneno causam dano ao longo do tempo; gelo aumenta o intervalo de movimento; choque impede temporariamente técnicas e runas. O antídoto remove queimadura e veneno. Runas de proteção conferem 30% de resistência elemental por 12s. Armaduras e três novas joias raras contribuem para proteção de até 60%.
+- **Monstros mais estratégicos**: disparos telegrafados de criaturas à distância podem ser evitados saindo da casa marcada; chefes continuam usando ataques de área. Novos efeitos e ícones originais acompanham as magias.
+- **Menu → Combate elemental** mostra proteção atual e guia das runas; bestiário lista afinidades após derrotar a criatura. Save v7 aceita v1–v6, preservando campanha, missões, mapas, inventário e maestrias. Mantém a arte 2D da 1.5.0 e o cooperativo experimental existente.
 
 ## Novidades da 1.5.0 — Renascimento Visual
 
@@ -71,7 +79,7 @@ A prioridade é a experiência solo. O grupo cooperativo existente permanece dis
 - **Arte 2D original ampliada**: clima, partículas, água animada, detalhes de solo, novos monstros, recursos visíveis, armas equipadas e ataques de área telegrafados.
 - **Atlas**: mapa local com exploração em neblina, rotas, regiões e nível recomendado.
 - **Grupo online experimental gratuito**: até 4 jogadores, LAN ou conexão direta por UDP 24520. Não é um MMO com servidor persistente. A campanha, XP e loot são do anfitrião; visitantes usam avatares temporários e acompanham o anfitrião entre mapas. Para jogar pela internet, o anfitrião pode precisar habilitar encaminhamento de porta e firewall. Sem matchmaking, conta ou custo de servidor.
-- **Saves**: versão 6, com migração de versões 1 a 5. Exporte um backup antes de reinstalar.
+- **Saves**: versão 7, com migração de versões 1 a 6. Exporte um backup antes de reinstalar.
 
 ## Abrir no PC
 
@@ -79,8 +87,8 @@ Godot 4.7.2 → importar project.godot → F5. Primeiro fale com a Anciã Amara.
 
 ### Controles
 
-- WASD/setas: movimento; Espaço: ataque; Q: técnica; R: técnica avançada; Shift: esquiva; E: interagir; B: mochila; J: diário; K: habilidades; M: atlas; P: profissões; F: facções; Esc: menu/fechar mochila; 1/2: poções; T: tocha.
-- Celular: toque no terreno para se mover; toque no NPC, inimigo, recurso ou loot para interagir. Use a barra inferior para poderes e consumíveis. Menu abre atlas, profissões, facções, banco e contratos, companheiros, propriedade, bestiário, registro de caçada e grupo online.
+- WASD/setas: movimento; Espaço: ataque; Q: técnica; R: técnica avançada; Shift: esquiva; E: interagir; B: mochila; J: diário; K: habilidades; M: atlas; P: profissões; F: facções; Esc: menu/fechar mochila; 1/2: poções; 3: runa preparada; T: tocha.
+- Celular: toque no terreno para se mover; toque no NPC, inimigo, recurso ou loot para interagir. Use a barra inferior para poderes e consumíveis. Menu abre atlas, profissões, facções, banco e contratos, companheiros, propriedade, bestiário, registro de caçada, combate elemental e grupo online.
 - Coop: anfitrião abre Menu → Grupo online → Hospedar aventura. Visitantes digitam o IP apresentado e entram. O visitante não altera nem substitui seu save local.
 
 ## Atualizações gratuitas via GitHub

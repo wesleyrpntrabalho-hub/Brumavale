@@ -44,6 +44,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_progression.gd
           timeout 90 godot --headless --script tests/test_exploration.gd
           timeout 90 godot --headless --script tests/test_visuals.gd
+          timeout 90 godot --headless --script tests/test_combat.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -109,4 +110,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.5.0 • Renascimento Visual • conteúdo $REVISION" --notes "Renascimento Visual: pixel art original 2D em resolução interna dobrada, 192 variantes de terreno, 36 frames de herói, 53 espécies redesenhadas com 212 frames, novos cenários, detalhes, lanternas, sombras e ícones de equipamento. Preserva os 29 mapas, as 14 missões, o save v6 e a evolução por uso. O APK permanece gratuito e o conteúdo se atualiza ao abrir." --latest
+          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.6.0 • Combate Elemental • conteúdo $REVISION" --notes "Combate Elemental: 53 espécies com afinidades, dano físico e seis elementos, sete runas consumíveis, antídoto, três joias raras e oito receitas. Queimadura, veneno, congelamento e choque, proteção elemental e ataques à distância telegrafados. Novos ícones, guia e bestiário ampliado. Mantém pixel art 2D, os 29 mapas, 14 missões, evolução por uso e grupo cooperativo experimental. Save v7 migra v1-v6. APK gratuito, atualização de conteúdo ao iniciar." --latest

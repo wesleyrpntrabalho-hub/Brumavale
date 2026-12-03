@@ -10,6 +10,7 @@ var _last_log: Dictionary = {}
 var _last_attack := 0.0
 var _last_skill := 0.0
 var _last_advanced := 0.0
+var _last_rune := 0.0
 
 func _ready() -> void:
 	var config := ConfigFile.new()
@@ -26,6 +27,7 @@ func _ready() -> void:
 	add_child(_sfx)
 	_sounds.attack = _tone(0.13,290,70,true)
 	_sounds.skill = _tone(0.32,310,720,false)
+	_sounds.rune = _tone(0.4,790,280,false)
 	_sounds.reward = _tone(0.38,600,1100,false)
 	_sounds.loot = _tone(0.18,900,625,false)
 
@@ -47,13 +49,17 @@ func tick(state: Dictionary) -> void:
 	var attack: float = float(cds.get("attack",0))
 	var skill: float = float(cds.get("skill",0))
 	var advanced: float = float(cds.get("advanced",0))
-	if skill > _last_skill+0.1 or advanced > _last_advanced+0.1:
+	var rune: float = float(cds.get("rune",0))
+	if rune > _last_rune+0.1:
+		_play("rune")
+	elif skill > _last_skill+0.1 or advanced > _last_advanced+0.1:
 		_play("skill")
 	elif attack > _last_attack+0.1:
 		_play("attack")
 	_last_attack = attack
 	_last_skill = skill
 	_last_advanced = advanced
+	_last_rune = rune
 	var log: Array = state.get("log",[])
 	if not log.is_empty() and log[0] != _last_log:
 		_last_log = log[0].duplicate()

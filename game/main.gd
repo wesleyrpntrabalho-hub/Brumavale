@@ -166,6 +166,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					ui.toggle_panel("settings")
 			KEY_1: handle_action("quick_potion", true)
 			KEY_2: handle_action("quick_potion", false)
+			KEY_3: handle_action("cast_rune")
 			KEY_T: handle_action("torch")
 			_: return
 	get_viewport().set_input_as_handled()
@@ -231,6 +232,13 @@ func handle_action(name: String, payload: Variant = null) -> void:
 			if not ui.is_inventory_open(): model.cast_skill(str(payload))
 		"cast_advanced":
 			if not ui.is_inventory_open(): model.cast_advanced(str(payload))
+		"cast_rune":
+			if _playing and not _blocking_input() and not ui.is_inventory_open():
+				model.cast_rune()
+				_save_game()
+		"select_rune":
+			model.select_rune(str(payload))
+			_save_game()
 		"torch":
 			model.toggle_torch()
 			_save_game()

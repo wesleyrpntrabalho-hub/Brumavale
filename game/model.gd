@@ -2,9 +2,10 @@ extends RefCounted
 ## Simulação do RPG em quadrículas. A interface cuida dos controles e dos arquivos de save.
 
 const Content = preload("res://game/content.gd")
+const Rules = preload("res://game/combat_rules.gd")
 const DIRECTIONS = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT]
 const NO_TILE = Vector2i(-1, -1)
-const SAVE_VERSION = 6
+const SAVE_VERSION = 7
 const MASTERY_CAP = 60
 const TECHNIQUE_CAP = 10
 const ADVANCED_CAP = 5
@@ -60,7 +61,7 @@ func tick(seconds: float) -> void:
 		if _player.torchTime<=0:
 			_player.torchLit = false
 			_record("Sua tocha apagou. Acenda outra para iluminar o caminho.")
-	for key in ["healthPotion","manaPotion","combat"]:
+	for key in ["healthPotion","manaPotion","combat","rune","antidote"]:
 		state.cooldowns[key] = maxf(0,float(state.cooldowns.get(key,0))-dt)
 	_player.worldMinutes = fposmod(float(_player.worldMinutes) + dt*2.4,1440.0)
 	_player.stamina = minf(100.0,float(_player.stamina)+dt*(8.0 if _nearest_enemy(4).is_empty() else 4.0))
@@ -74,6 +75,9 @@ func tick(seconds: float) -> void:
 		state.effects = state.effects.filter(func(visual): return visual.ttl > 0)
 	if state.notice != null:
 		return
+	var map_before: String = state.mapId
+	_tick_player_afflictions(dt)
+	if map_before!=state.mapId or state.notice!=null: return
 	_movement_wait = maxf(0, _movement_wait - dt)
 	_route_wait = maxf(0, _route_wait - dt)
 	state.cooldowns.attack = maxf(0, state.cooldowns.attack - dt)
@@ -192,6 +196,9 @@ func skill_data(branch: String) -> Dictionary:
 func cast_skill(branch: String) -> bool:
 	if state.is_empty() or state.notice != null or state.cooldowns.skill > 0:
 		return false
+	if _has_status(_player,"shock"):
+		_record("Choque: aguarde o efeito passar para usar técnicas.")
+		return false
 	var ability: Dictionary = skill_data(branch)
 	if ability.is_empty():
 		return false
@@ -225,9 +232,9 @@ func cast_skill(branch: String) -> bool:
 	if ability.branch in ["staff", "greatsword", "axe"] or (ability.branch in ["bow", "crossbow", "dagger"] and rank > 0):
 		for other in state.enemies:
 			if other.id != enemy.id and other.alive and _within_range(_point(enemy), _point(other), 2):
-				_damage_enemy(other, _player.attack + 4 + rank * 4, "skill")
+				_element_hit(other, _player.attack + 4 + rank * 4, "skill", Rules.weapon_element(_player.element), false)
 	_strike_effect(enemy, "ability")
-	_damage_enemy(enemy, damage, "skill")
+	_element_hit(enemy, damage, "skill", Rules.weapon_element(_player.element), true)
 	_practice_weapon_hit(str(ability.branch),3)
 	if ability.branch!="staff": _practice_passive("arcane")
 	if branch!="basic": _practice_technique(branch)
@@ -348,8 +355,12 @@ func use_item(id: String) -> bool:
 		_update_stats()
 		_record("%s equipado." % item.name, "loot")
 		return true
+	if item.kind == "rune":
+		return select_rune(id)
 	if item.kind != "consumable":
 		return false
+	if item.get("cleanse",false):
+		return _use_antidote(id)
 	var heals: bool = item.has("heal")
 	var cooldown: String = "healthPotion" if heals else "manaPotion"
 	if float(state.cooldowns.get(cooldown,0))>0:
@@ -424,7 +435,7 @@ func restore(value: Variant) -> bool:
 		if json.parse(value) != OK:
 			return false
 		saved = json.data
-	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == SAVE_VERSION):
+	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == 6 or saved.get("version") == SAVE_VERSION):
 		return false
 	saved = saved.duplicate(true)
 	# Old saves keep their invested ranks. The retired pool is archived, never spent.
@@ -494,12 +505,15 @@ func _load_state(saved: Dictionary) -> void:
 	_terrain = Content.MAPS[saved.mapId]
 	_player = saved.player
 	_prepare_player(_player)
+	for map_id in _worlds:
+		for enemy in _worlds[map_id].enemies:
+			_prepare_enemy_combat(enemy)
 	_quest = saved.quest
 	_next_loot_id = saved.nextLootId
 	state = {
 		"mapId": saved.mapId, "player": _player, "quest": _quest,
 		"time": 0.0, "effects": [], "notice": null, "path": [], "targetId": null,
-		"log": saved.log, "cooldowns": {"attack": 0.0, "skill": 0.0,"advanced":0.0,"dodge":0.0,"guard":0.0,"evade":0.0,"healthPotion":0.0,"manaPotion":0.0,"combat":0.0},
+		"log": saved.log, "cooldowns": {"attack": 0.0, "skill": 0.0,"advanced":0.0,"dodge":0.0,"guard":0.0,"evade":0.0,"healthPotion":0.0,"manaPotion":0.0,"combat":0.0,"rune":0.0,"antidote":0.0},
 		"enemies": _worlds[saved.mapId].enemies, "loot": _worlds[saved.mapId].loot,
 	}
 	_movement_wait = 0
@@ -508,6 +522,7 @@ func _load_state(saved: Dictionary) -> void:
 	_repair_quests()
 	_sync_unlocks(true)
 	_update_stats()
+	_grant_rune_starter()
 	_discover()
 	_update_quest()
 
@@ -539,7 +554,7 @@ func _map_spawns(map: Dictionary) -> Array:
 		enemies.append({
 			"id": spawn.id, "type": spawn.type, "x": spawn.x, "y": spawn.y, "homeX": spawn.x, "homeY": spawn.y,
 			"hp": spec.hp, "maxHp": spec.hp, "alive": true, "facing": "down",
-			"moveWait": 0.25 + (enemies.size() % 3) * 0.13, "attackWait": 0.8, "stun": 0.0, "slow": 0.0, "respawn": 0.0,
+			"moveWait": 0.25 + (enemies.size() % 3) * 0.13, "attackWait": 0.8, "stun": 0.0, "slow": 0.0, "respawn": 0.0, "afflictions":{},"shotTimer":0.0,"elementHits":0,
 		})
 	return enemies
 
@@ -736,6 +751,7 @@ func _award_xp(amount: int) -> void:
 		_update_stats()
 		_effect("level", _player, "Nível %d" % _player.level)
 		_record("Você alcançou o nível %d." % _player.level, "reward")
+		_grant_rune_starter()
 		_update_quest()
 
 
@@ -1002,6 +1018,14 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		items.torch = 1
 	if boss or randf() < 0.10:
 		items.rune_fragment = 2 if boss else 1
+	# Loot supplies for future hunts, with a greater chance from bosses.
+	if boss or randf()<0.08:
+		var rune_id: String = ["rune_fire","rune_ice","rune_poison","rune_lightning"].pick_random()
+		if tier>=3: rune_id=["rune_light","rune_shadow","rune_ward","rune_lightning"].pick_random()
+		items[rune_id] = 2 if boss else 1
+	if Rules.attack_element(enemy.type)=="poison" and randf()<0.12: items.antidote=1
+	var jewel: String = Rules.RESIST_LOOT.get(enemy.type,"")
+	if not jewel.is_empty() and randf()<(0.12 if boss else 0.04): items[jewel]=1
 	_player.bestiary[enemy.type] = int(_player.bestiary.get(enemy.type,0))+1
 	_reputation("wardens", 8 if boss else 1)
 	state.loot.append({"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "rolls":rolls, "corpseType":enemy.type,"gold": spec.gold + (int(spec.gold * 0.15) if _player.faction == "traders" and _player.reputation >= 100 else 0)})
@@ -1037,11 +1061,17 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		_clear_action()
 
 
-func _damage_enemy(enemy: Dictionary, amount: int, kind: String) -> void:
+func _damage_enemy(enemy: Dictionary, amount: int, kind: String, element: String = "", multiplier: float = 1.0) -> void:
 	if not enemy.alive:
 		return
 	enemy.hp = maxi(0, enemy.hp - amount)
-	_effect(kind, enemy, amount)
+	if element.is_empty() or element=="physical" and is_equal_approx(multiplier,1.0):
+		_effect(kind, enemy, amount)
+	else:
+		var label: String = "%d" % amount
+		if multiplier>1.05: label += " ↑"
+		elif multiplier<0.95: label += " ↓"
+		state.effects.append({"kind":kind,"element":element,"x":enemy.x,"y":enemy.y,"text":label,"ttl":0.84})
 	enemy.attackWait = minf(enemy.attackWait, 0.8)
 	if enemy.hp == 0:
 		_defeat_enemy(enemy)
@@ -1056,18 +1086,12 @@ func _basic_attack(enemy: Dictionary) -> void:
 	var damage: int = _player.attack + randi_range(0, 3)
 	if randf() < 0.05 + int(_player.passives.get("precision",0)) * 0.03:
 		damage *= 2
-	_damage_enemy(enemy, damage, "damage")
+	var dealt: int = _element_hit(enemy,damage,"damage",Rules.weapon_element(_player.element),true)
 	_practice_weapon_hit(_weapon_branch())
-	if enemy.alive:
-		match _player.element:
-			"ice": enemy.slow = 2.0
-			"fire": _apply_dot(enemy,3.0,maxi(2,int(damage*0.15)))
-			"lightning":
-				if randf()<0.18: enemy.stun = 0.9
-			"shadow":
-				_player.hp = mini(_player.maxHp,_player.hp+maxi(1,int(damage*0.08)))
-			"heal":
-				_player.hp = mini(_player.maxHp,_player.hp+maxi(1,int(damage*0.05)))
+	if dealt>0 and _player.element=="shadow":
+		_player.hp = mini(_player.maxHp,_player.hp+maxi(1,int(dealt*0.08)))
+	elif dealt>0 and _player.element=="heal":
+		_player.hp = mini(_player.maxHp,_player.hp+maxi(1,int(dealt*0.05)))
 
 
 func _nearest_enemy(radius: int = 8) -> Dictionary:
@@ -1166,6 +1190,8 @@ func _lose_fight() -> void:
 	state.cooldowns.guard = 0.0
 	state.cooldowns.evade = 0.0
 	_player.stamina = 100.0
+	_player.afflictions.clear()
+	_player.wardTime = 0.0
 	_destination("village", Content.MAPS.village.start)
 	_record("Você desmaiou e perdeu %d moedas." % loss if loss > 0 else "Você desmaiou e voltou à vila.")
 	var message = "Você recuperou vida e mana. Perdeu %d moedas na fuga." % loss if loss > 0 else "Você recuperou vida e mana ao voltar à vila."
@@ -1189,10 +1215,15 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			enemy.stun = 0.0
 			enemy.slow = 0.0
 			enemy.dot = 0.0
+			enemy.afflictions = {}
+			enemy.shotTimer = 0.0
+			enemy.elementHits = 0
 			enemy.enraged = false
 			enemy.warning = 0.0
 			enemy.specialWait = 5.0
 		return
+	_tick_enemy_afflictions(enemy,dt)
+	if not enemy.alive: return
 	if float(enemy.get("dot",0)) > 0:
 		enemy.dot = maxf(0,float(enemy.dot)-dt)
 		enemy.dotWait = float(enemy.get("dotWait",1))-dt
@@ -1220,23 +1251,39 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 				var impact := Vector2i(int(enemy.warningX), int(enemy.warningY))
 				_effect("blast", {"x":impact.x,"y":impact.y})
 				if _distance(player_pos, impact) <= int(enemy.get("warningRadius",2)):
-					_hurt(_mitigated_damage(int(spec.damage*(2.15 if enemy.get("enraged",false) else 1.8)),true))
+					_enemy_hit(enemy,int(spec.damage*(2.15 if enemy.get("enraged",false) else 1.8)),true)
 				enemy.specialWait = 3.6 if enemy.get("enraged",false) else 6.0
 			return
-		if distance <= 5 and enemy.specialWait <= 0:
+		if distance <= 5 and enemy.specialWait <= 0 and float(enemy.get("shotTimer",0))<=0:
 			enemy.warning = 1.4
 			enemy.warningRadius = 3 if enemy.get("enraged",false) else 2
 			enemy.warningX = _player.x
 			enemy.warningY = _player.y
 			_record("Ataque do chefe! Saia do círculo vermelho.", "combat")
 			return
+	var reach: int = Rules.reach(enemy.type)
+	if float(enemy.get("shotTimer",0))>0:
+		enemy.shotTimer = maxf(0,float(enemy.shotTimer)-dt)
+		if enemy.shotTimer<=0:
+			var hit_tile := Vector2i(int(enemy.shotX),int(enemy.shotY))
+			state.effects.append({"kind":"enemy_bolt","element":Rules.attack_element(enemy.type),"x":hit_tile.x,"y":hit_tile.y,"originX":enemy.x,"originY":enemy.y,"ttl":0.30,"text":""})
+			if player_pos==hit_tile and _distance(origin,player_pos)<=reach+1 and _line_of_sight(origin,player_pos):
+				_enemy_hit(enemy,int(spec.damage),false)
+			enemy.attackWait = 2.2
+		return
+	if reach>1 and distance>1 and distance<=reach and _line_of_sight(origin,player_pos) and enemy.attackWait<=0:
+		enemy.shotTimer = 0.85
+		enemy.shotX = player_pos.x
+		enemy.shotY = player_pos.y
+		_face(enemy,player_pos)
+		return
 	if distance == 1:
 		if enemy.attackWait <= 0:
 			enemy.attackWait = 1.12
 			_face(enemy, player_pos)
-			var damage: int = _mitigated_damage(spec.damage+randi_range(0,2))
-			_hurt(damage)
+			_enemy_hit(enemy,spec.damage+randi_range(0,2),false)
 		return
+	if reach>1 and distance<=reach and _line_of_sight(origin,player_pos): return
 	if enemy.moveWait > 0:
 		return
 	enemy.moveWait = spec.speed * (1.8 if enemy.slow > 0 else 1.0)
@@ -1358,6 +1405,11 @@ func _hunt_supply(id: String) -> void:
 
 
 func _prepare_player(player: Dictionary) -> void:
+	player.afflictions = _normalized_status(player.get("afflictions",{}))
+	player.wardTime = _finite_bounded(player.get("wardTime",0),0,12)
+	player.runeStarterClaimed = bool(player.get("runeStarterClaimed",false))
+	var selected: String = str(player.get("selectedRune","rune_fire"))
+	player.selectedRune = selected if Content.ITEMS.get(selected,{}).get("kind","")=="rune" else "rune_fire"
 	if not player.get("exploration") is Dictionary: player.exploration = {}
 	var exploration: Dictionary = player.exploration
 	if not exploration.get("flags") is Dictionary: exploration.flags = {}
@@ -1528,23 +1580,23 @@ func claim_faction() -> bool:
 	return true
 
 func _step_delay() -> float:
-	if Content.MOUNTS.has(_player.mount) and _nearest_enemy(5).is_empty():
-		return Content.MOUNTS[_player.mount].speed
-	return GRID_STEP
+	var delay: float = Content.MOUNTS[_player.mount].speed if Content.MOUNTS.has(_player.mount) and _nearest_enemy(5).is_empty() else GRID_STEP
+	return delay * (1.5 if _has_status(_player,"chill") else 1.0)
 
 
-func _hurt(damage: int) -> void:
+func _hurt(damage: int, periodic: bool = false, element: String = "") -> void:
 	state.cooldowns.combat = 5.0
-	if state.cooldowns.evade > 0:
+	if state.cooldowns.evade > 0 and not periodic:
 		_effect("heal",_player,"Esquivou")
 		return
-	if state.cooldowns.guard > 0:
+	if state.cooldowns.guard > 0 and not periodic:
 		damage = maxi(1,int(damage*0.45))
-	if damage>0:
+	if damage>0 and not periodic:
 		_practice_passive("vigor")
 		if _weapon_branch()=="sword" and _player.equipment.has("shield"): _practice_mastery("shield")
 	_player.hp = maxi(0,_player.hp-damage)
-	_effect("hurt",_player,-damage)
+	if element.is_empty(): _effect("hurt",_player,-damage)
+	else: state.effects.append({"kind":"hurt","element":element,"x":_player.x,"y":_player.y,"text":"-%d" % damage,"ttl":0.84})
 	if _player.hp == 0:
 		_lose_fight()
 
@@ -1569,6 +1621,7 @@ func dodge() -> bool:
 				delta = Vector2i(0,signi(away.y))
 	_clear_action()
 	var origin: String = state.mapId
+	state.cooldowns.evade = 0.65
 	for i in 3:
 		if not _take_step(_point(_player)+delta) or state.mapId != origin:
 			break
@@ -1604,6 +1657,9 @@ func cast_advanced(branch: String) -> bool:
 	var skill_data: Dictionary = advanced_data(branch)
 	if state.notice != null or skill_data.is_empty() or state.cooldowns.advanced > 0 or _player.mana < skill_data.cost:
 		return false
+	if _has_status(_player,"shock"):
+		_record("Choque: aguarde para usar técnicas.")
+		return false
 	var enemy: Dictionary = _target_or_nearest()
 	var defensive: bool = skill_data.style == "barrier"
 	if not defensive and (enemy.is_empty() or not _within_range(_point(_player),_point(enemy),skill_data.reach)):
@@ -1628,7 +1684,7 @@ func cast_advanced(branch: String) -> bool:
 	if skill_data.style in ["guard","burn","stun"] or skill_data.branch == "crossbow":
 		for other in state.enemies:
 			if other.id != enemy.id and other.alive and _within_range(_point(enemy),_point(other),2):
-				_damage_enemy(other,int(damage*0.5),"skill")
+				_element_hit(other,int(damage*0.5),"skill",Rules.weapon_element(_player.element),false)
 				if other.alive and skill_data.style == "stun":
 					other.stun = 1.4
 	if skill_data.style == "guard":
@@ -1636,10 +1692,11 @@ func cast_advanced(branch: String) -> bool:
 	if skill_data.branch == "dagger":
 		state.cooldowns.evade = 0.8
 	match skill_data.style:
-		"burn","bleed": _apply_dot(enemy,4.0,8+rank*4+int(damage*0.12))
+		"bleed": _apply_dot(enemy,4.0,8+rank*4+int(damage*0.12))
+		"burn": _apply_enemy_affliction(enemy,"burn",4.0,8+rank*4+int(damage*0.12))
 		"stun": enemy.stun = 2.0
 		"slow": enemy.slow = 5.0
-	_damage_enemy(enemy,damage,"skill")
+	_element_hit(enemy,damage,"skill",Rules.weapon_element(_player.element),true)
 	_practice_weapon_hit(branch,3)
 	if branch!="staff": _practice_passive("arcane")
 	_practice_technique(branch,true)
@@ -1989,3 +2046,205 @@ func _activate_feature(feature: Dictionary) -> bool:
 			_record("Placa desarmada." if _explored_flag(feature.disabled_by) else "Placa de pressão: contorne-a ou procure uma alavanca.")
 			return true
 	return false
+
+
+# Elemental combat, independent of the permanent weapon-practice system.
+func _finite_bounded(value: Variant, low: float, high: float) -> float:
+	if not (value is int or value is float) or not is_finite(float(value)): return low
+	return clampf(float(value),low,high)
+
+
+func _normalized_status(value: Variant) -> Dictionary:
+	var data: Dictionary = {}
+	if not value is Dictionary: return data
+	for code in Rules.STATUS:
+		if not value.get(code) is Dictionary: continue
+		var entry: Dictionary = value[code]
+		var left: float = _finite_bounded(entry.get("left",0),0,12)
+		if left<=0: continue
+		data[code] = {"left":left,"wait":_finite_bounded(entry.get("wait",1),0,1),"damage":int(_finite_bounded(entry.get("damage",0),0,100000))}
+	return data
+
+
+func _prepare_enemy_combat(enemy: Dictionary) -> void:
+	enemy.afflictions = _normalized_status(enemy.get("afflictions",{}))
+	enemy.elementHits = int(_finite_bounded(enemy.get("elementHits",0),0,1000000))
+	# Telegraphs are transient; restarting does not leave a dead warning behind.
+	enemy.shotTimer = 0.0
+
+
+func _has_status(actor: Dictionary, code: String) -> bool:
+	return float(actor.get("afflictions",{}).get(code,{}).get("left",0))>0
+
+
+func _set_status(actor: Dictionary, code: String, seconds: float, damage: int = 0) -> void:
+	if not actor.get("afflictions") is Dictionary: actor.afflictions = {}
+	var old: Dictionary = actor.afflictions.get(code,{})
+	# Refresh duration and keep the stronger effect. Do not restart its tick
+	# timer on every attack or continuous weapon fire would prevent damage.
+	actor.afflictions[code] = {"left":maxf(seconds,float(old.get("left",0))),"wait":float(old.get("wait",1.0)),"damage":maxi(damage,int(old.get("damage",0)))}
+
+
+func _apply_enemy_affliction(enemy: Dictionary, code: String, duration: float, raw: int) -> void:
+	if not enemy.alive: return
+	var element: String = Rules.STATUS_ELEMENT[code]
+	var damage: int = Rules.adjusted_damage(enemy.type,raw,element)
+	_set_status(enemy,code,duration,damage)
+
+
+func _tick_enemy_afflictions(enemy: Dictionary, dt: float) -> void:
+	var statuses: Dictionary = enemy.get("afflictions",{})
+	for code in statuses.keys():
+		var entry: Dictionary = statuses[code]
+		var elapsed: float = minf(dt,float(entry.left))
+		entry.left = maxf(0,float(entry.left)-dt)
+		if code in ["burn","venom"] and elapsed>0:
+			entry.wait = float(entry.wait)-elapsed
+			if entry.wait<=0.0001:
+				entry.wait += 1.0
+				_damage_enemy(enemy,int(entry.damage),"skill",Rules.STATUS_ELEMENT[code])
+				if not enemy.alive: return
+		if entry.left<=0: statuses.erase(code)
+
+
+func _tick_player_afflictions(dt: float) -> void:
+	_player.wardTime = maxf(0,float(_player.wardTime)-dt)
+	for code in _player.afflictions.keys():
+		var entry: Dictionary = _player.afflictions[code]
+		var elapsed: float = minf(dt,float(entry.left))
+		entry.left = maxf(0,float(entry.left)-dt)
+		if code in ["burn","venom"] and elapsed>0:
+			entry.wait = float(entry.wait)-elapsed
+			if entry.wait<=0.0001:
+				entry.wait += 1.0
+				var element: String = Rules.STATUS_ELEMENT[code]
+				var damage: int = maxi(1,roundi(int(entry.damage)*(1.0-Rules.resistance(_player,element,Content.ITEMS))))
+				var map_before: String = state.mapId
+				_hurt(damage,true,element)
+				if state.mapId!=map_before or state.notice!=null: return
+		if entry.left<=0: _player.afflictions.erase(code)
+
+
+func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false) -> void:
+	var element: String = Rules.attack_element(enemy.type)
+	var resist: float = Rules.resistance(_player,element,Content.ITEMS)
+	var damage: int = maxi(1,roundi(_mitigated_damage(raw,boss)*(1.0-resist)))
+	var avoided: bool = state.cooldowns.evade>0
+	var map_before: String = state.mapId
+	_hurt(damage,false,element)
+	if avoided or state.mapId!=map_before or state.notice!=null or element=="physical": return
+	enemy.elementHits = int(enemy.get("elementHits",0))+1
+	# Repeated contact or a special attack creates a predictable threat.
+	if not boss and int(enemy.elementHits)%3!=0: return
+	match element:
+		"fire": _set_status(_player,"burn",4.0,maxi(1,mini(ceili(_player.maxHp*0.045),ceili(raw*0.14))))
+		"poison": _set_status(_player,"venom",5.0,maxi(1,mini(ceili(_player.maxHp*0.04),ceili(raw*0.12))))
+		"ice": _set_status(_player,"chill",3.0)
+		"lightning": _set_status(_player,"shock",1.8)
+		_: return
+	_record("%s aplicou %s." % [Content.ENEMY_TYPES[enemy.type].name,{"fire":"queimadura","poison":"veneno","ice":"congelamento","lightning":"choque"}[element]],"combat")
+
+
+func _element_hit(enemy: Dictionary, raw: int, kind: String, element: String, status: bool) -> int:
+	if not enemy.alive: return 0
+	var damage: int = Rules.adjusted_damage(enemy.type,raw,element)
+	var actual: int = mini(damage,int(enemy.hp))
+	_damage_enemy(enemy,damage,kind,element,Rules.multiplier(enemy.type,element))
+	if not status or not enemy.alive: return actual
+	match element:
+		"fire": _apply_enemy_affliction(enemy,"burn",3.0,maxi(2,roundi(raw*0.14)))
+		"poison": _apply_enemy_affliction(enemy,"venom",5.0,maxi(2,roundi(raw*0.10)))
+		"ice":
+			enemy.slow = maxf(float(enemy.slow),3.0)
+			_set_status(enemy,"chill",3.0)
+		"lightning":
+			if kind=="rune" or randf()<0.18:
+				enemy.stun = maxf(float(enemy.stun),0.9)
+				_set_status(enemy,"shock",0.9)
+	return actual
+
+
+func _grant_rune_starter() -> void:
+	if _player.level<3 or _player.runeStarterClaimed: return
+	_player.runeStarterClaimed = true
+	_add_item("rune_fire",2)
+	_add_item("rune_ice",2)
+	_add_item("antidote",1)
+	_record("Kit de aprendiz: 2 runas de brasas, 2 de gelo e 1 antídoto. Escolha uma na Mochila → Runas.","reward")
+
+
+func select_rune(id: String) -> bool:
+	var item: Dictionary = Content.ITEMS.get(id,{})
+	if item.get("kind")!="rune" or not _player.inventory.has(id): return false
+	_player.selectedRune = id
+	_record("%s preparada no atalho Runa." % item.name,"info")
+	return true
+
+
+func cast_rune(id: String = "") -> bool:
+	if state.is_empty() or state.notice!=null: return false
+	if id.is_empty(): id = _player.selectedRune
+	var item: Dictionary = Content.ITEMS.get(id,{})
+	if item.get("kind")!="rune" or not _player.inventory.has(id):
+		_record("Equipe uma runa na Mochila → Runas. Compre ou fabrique novas.")
+		return false
+	if _player.level<int(item.level):
+		_record("Runa exige nível %d." % item.level)
+		return false
+	if float(state.cooldowns.rune)>0 or _player.mana<int(item.mana_cost):
+		_record("Runa recarregando ou mana insuficiente.")
+		return false
+	if _has_status(_player,"shock"):
+		_record("Choque: aguarde para conjurar uma runa.")
+		return false
+	var element: String = item.rune_element
+	var enemy: Dictionary = {}
+	if element!="ward":
+		enemy = _target_or_nearest()
+		if enemy.is_empty() or not _within_range(_point(_player),_point(enemy),int(item.reach)):
+			_record("Escolha um alvo visível a até %d passos." % item.reach)
+			return false
+	# Consume only after all checks; shared rune cooldown independent of techniques.
+	_remove_item(id)
+	_hunt_supply(id)
+	_player.mana -= int(item.mana_cost)
+	state.cooldowns.rune = 5.5
+	state.cooldowns.attack = maxf(float(state.cooldowns.attack),0.25)
+	if element=="ward":
+		_player.wardTime = 12.0
+		_effect("heal",_player,"Proteção elemental")
+		_record("Proteção elemental ativa por 12 segundos.","combat")
+		return true
+	_face(_player,_point(enemy))
+	var raw: int = roundi((12.0+_player.level*2.0+int(_player.mastery.staff)*1.2+int(_player.passives.get("arcane",0))*2.0)*float(item.power))+6
+	var position := _point(enemy)
+	state.effects.append({"kind":"rune_burst","element":element,"x":enemy.x,"y":enemy.y,"originX":_player.x,"originY":_player.y,"ttl":0.5,"area":int(item.area),"text":""})
+	var hit: int = _element_hit(enemy,raw,"rune",element,true)
+	if int(item.area)>0:
+		for other in state.enemies:
+			if other.id!=enemy.id and other.alive and _within_range(position,_point(other),int(item.area)):
+				_element_hit(other,roundi(raw*0.62),"rune",element,true)
+	if element=="shadow" and hit>0:
+		var recovered: int = maxi(1,roundi(hit*0.20))
+		_player.hp = mini(_player.maxHp,_player.hp+recovered)
+		_effect("heal",_player,"+%d" % recovered)
+	# Runes train Arcanismo on actual offensive casts, not the equipped weapon.
+	_practice_passive("arcane")
+	return true
+
+
+func _use_antidote(id: String) -> bool:
+	if float(state.cooldowns.antidote)>0:
+		_record("Antídoto recarregando.")
+		return false
+	if not _has_status(_player,"burn") and not _has_status(_player,"venom"):
+		_record("Você não está envenenado nem queimando.")
+		return false
+	_remove_item(id)
+	_hunt_supply(id)
+	_player.afflictions.erase("burn")
+	_player.afflictions.erase("venom")
+	state.cooldowns.antidote = 8.0
+	_effect("heal",_player,"Purificado")
+	_record("Queimadura e veneno removidos.","combat")
+	return true

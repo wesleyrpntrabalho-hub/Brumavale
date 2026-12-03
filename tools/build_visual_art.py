@@ -519,7 +519,7 @@ monsters=pack('monsters.png',[creature(k,v,j,f) for j,(k,v) in enumerate(C.items
 
 # Inventory icon atlas. Crisp silhouettes: every weapon family and tool is
 # recognizable without reading the label. Used also for equipped world weapons.
-ICON_KEYS=['sword','bow','staff','dagger','axe','spear','crossbow','greatsword','shield','armor','head','legs','boots','ring','accessory','health','mana','torch','rope','shovel','key','ore','herb','wood','fish','material','quest']
+ICON_KEYS=['sword','bow','staff','dagger','axe','spear','crossbow','greatsword','shield','armor','head','legs','boots','ring','accessory','health','mana','torch','rope','shovel','key','ore','herb','wood','fish','material','quest','rune_fire','rune_ice','rune_lightning','rune_poison','rune_light','rune_shadow','rune_ward','antidote']
 def icon(id):
     im=rgba(48,48);d=ImageDraw.Draw(im);gold='#bc9b61';lo='#30313a';steel='#9bafb3';hi='#e0e0c8';wood='#8d6245';dark='#523e36'
     def blade(a,b,w=5):
@@ -566,6 +566,40 @@ def icon(id):
         box(d,(19,5,29,13),wood,lo);box(d,(17,12,31,16),steel,lo)
         pol(d,[(18,16),(30,16),(31,22),(39,31),(36,42),(12,42),(9,31),(17,22)],'#56727a',lo)
         pol(d,[(13,30),(18,24),(30,24),(35,30),(33,39),(15,39)],color);line(d,[(14,29),(18,23),(18,17)],hi,2);dot(d,(16,32),'#f5e2c7')
+    elif id.startswith('rune_'):
+        element=id.removeprefix('rune_')
+        hues={'fire':'#f39a65','ice':'#a4deec','lightning':'#f2d176','poison':'#91cd7d','light':'#f6e7b1','shadow':'#c8a0f1','ward':'#88c9b3'}
+        color=hues[element]
+        pol(d,[(7,16),(13,7),(29,5),(40,14),(43,28),(36,40),(19,44),(8,34)],'#5a6670','#252b37')
+        pol(d,[(12,16),(16,10),(29,8),(36,14),(39,28),(32,38),(19,40),(12,32)],'#353c4a','#82919a')
+        line(d,[(12,16),(16,10),(29,8)],'#9eb4b6',2)
+        if element=='fire':
+            pol(d,[(21,34),(15,26),(20,16),(23,24),(30,12),(33,26),(28,34)],color)
+            pol(d,[(23,32),(22,25),(27,20),(29,29)],'#ffe5a5')
+        elif element=='ice':
+            for a in [0,math.pi/3,2*math.pi/3]:
+                dx,dy=math.cos(a)*11,math.sin(a)*11;line(d,[(24-dx,24-dy),(24+dx,24+dy)],color,3)
+            for a in range(6):
+                theta=a*math.pi/3; x=24+math.cos(theta)*8;y=24+math.sin(theta)*8
+                dot(d,(round(x),round(y)),'#e1f4f7')
+        elif element=='lightning':
+            pol(d,[(27,11),(14,27),(23,27),(20,39),(35,20),(25,20)],color)
+        elif element=='poison':
+            for x,y in [(17,17),(31,20),(22,31)]:ellipse(d,(x-5,y-5,x+5,y+5),color,'#334c40');dot(d,(x-2,y-2),'#daefaf')
+        elif element=='light':
+            ellipse(d,(19,19,29,29),color)
+            for a in range(8):
+                theta=a*math.pi/4;line(d,[(24+math.cos(theta)*8,24+math.sin(theta)*8),(24+math.cos(theta)*13,24+math.sin(theta)*13)],color,2)
+        elif element=='shadow':
+            ellipse(d,(13,13,36,36),color);ellipse(d,(20,10,38,30),'#353c4a')
+            dot(d,(20,17),'#e7d0f9')
+        else:
+            pol(d,[(15,13),(33,13),(33,26),(24,37),(15,26)],color,'#344b4e');pol(d,[(19,17),(29,17),(29,25),(24,31),(19,25)],'#4e7f7b')
+    elif id=='antidote':
+        box(d,(19,5,29,13),wood,lo);box(d,(17,12,31,16),steel,lo)
+        pol(d,[(18,16),(30,16),(31,22),(39,31),(36,42),(12,42),(9,31),(17,22)],'#56727a',lo)
+        pol(d,[(13,30),(18,24),(30,24),(35,30),(33,39),(15,39)],'#7ab073')
+        line(d,[(14,29),(18,23),(18,17)],hi,2);line(d,[(19,30),(29,30)],'#e4eac6',2);line(d,[(24,25),(24,35)],'#e4eac6',2)
     elif id=='torch':
         line(d,[(13,42),(25,18)],lo,9);line(d,[(13,42),(25,18)],wood,6);line(d,[(14,40),(24,19)],gold,2)
         pol(d,[(16,21),(18,9),(24,12),(29,3),(33,11),(37,17),(31,27),(20,28)],'#d58146',lo);pol(d,[(21,22),(24,14),(29,11),(32,21),(27,25)],'#fff1ae')

@@ -271,4 +271,4 @@ func _guest_attack(guest: Dictionary, enemy: Dictionary, skill: bool) -> void:
 		hero.mana -= ability.cost
 		damage = damage*2+4+ability.rank*6
 	_model.state.effects.append({"kind":"ability" if skill else "strike","x":enemy.x,"y":enemy.y,"originX":hero.x,"originY":hero.y,"classId":hero.combatClass,"ttl":0.25,"text":""})
-	_model._damage_enemy(enemy,damage,"skill" if skill else "damage")
+	_model._element_hit(enemy,damage,"skill" if skill else "damage","physical",false)

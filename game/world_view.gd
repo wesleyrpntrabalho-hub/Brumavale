@@ -4,6 +4,7 @@ const TILE := 16
 const VILLAGE := preload("res://assets/world/vila_do_vale.tscn")
 const CAVE := preload("res://assets/world/mina_do_breu.tscn")
 const Visuals := preload("res://game/visuals.gd")
+const Rules := preload("res://game/combat_rules.gd")
 const SCENERY := Visuals.SCENERY
 const ENEMIES := Visuals.MONSTERS
 const HERO_PALETTE := Visuals.HEROES
@@ -398,6 +399,7 @@ func _draw_foreground() -> void:
 				_draw_hero(foot, appearance, str(actor.data.get("facing", "down")), int(actor.frame))
 				_draw_equipment(foot,actor.data)
 				if actor.data.get("torchLit",false): _draw_torch(foot)
+				_draw_afflictions(foot,actor.data)
 				if actor.kind == "guest":
 					_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-12,-28),str(appearance.get("name","Aliado")).left(12),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#87e2e2"))
 			"npc": _draw_npc(foot, actor.data)
@@ -557,6 +559,13 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 		for i in 4:
 			var spark := foot+Vector2(sin(_time*5+i)*12,-8-fposmod(_time*25+i*8,30))
 			_overlay.draw_rect(Rect2(spark.floor(),Vector2(2,2)),Color("#ffb067"))
+	_draw_afflictions(foot,enemy)
+	if float(enemy.get("shotTimer",0))>0:
+		var aim := _foot(Vector2(enemy.shotX,enemy.shotY))-Vector2(0,3)
+		var hue := Color(Rules.ELEMENTS[Rules.attack_element(enemy_kind)].color)
+		_overlay.draw_circle(aim,7,Color(hue,0.19))
+		_overlay.draw_arc(aim,9,0,TAU,24,hue,1.5)
+		_overlay.draw_line(foot-Vector2(0,10),aim,Color(hue,0.60),1)
 	if enemy.get("dot",0.0)>0:
 		_overlay.draw_rect(Rect2(foot+Vector2(-3,-28),Vector2(6,3)),Color("#f5ae65"))
 	if enemy.get("warning",0.0) > 0:
@@ -604,6 +613,22 @@ func _draw_atmosphere() -> void:
 
 func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 	var kind := str(effect.get("kind", ""))
+	if kind in ["rune_burst","enemy_bolt"]:
+		var hue := Color(Rules.ELEMENTS.get(effect.get("element","physical"),Rules.ELEMENTS.physical).color)
+		var ttl: float = float(effect.get("ttl",0.5))
+		var age: float = 1.0-clampf(ttl/(0.5 if kind=="rune_burst" else 0.3),0,1)
+		var source := _foot(Vector2(effect.originX,effect.originY))-Vector2(0,12)
+		var target := foot-Vector2(0,9)
+		var orb := source.lerp(target,minf(1.0,age*2.5))
+		_overlay.draw_line(source,orb,Color(hue,0.55*(1-age)),2)
+		_overlay.draw_circle(orb,3,Color(hue,1-age*0.4))
+		if age>0.28:
+			var radius: float = (22.0 if int(effect.get("area",0))>0 else 13.0)*age
+			_overlay.draw_arc(target,radius,0,TAU,24,Color(hue,1-age),2)
+			for i in 10:
+				var p := target+Vector2.from_angle(float(i)/10*TAU)*radius
+				_overlay.draw_rect(Rect2(p.round(),Vector2(2,2)),Color(hue,1-age))
+		return
 	if kind=="blast":
 		var age: float = 1.0-clampf(float(effect.get("ttl",0.84))/0.84,0,1)
 		_overlay.draw_arc(foot,8+age*45,0,TAU,32,Color("#ffad71")*Color(1,1,1,1-age),2)
@@ -620,7 +645,9 @@ func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 		tint = Color("#bce5e9")
 	elif kind == "hurt":
 		tint = Color("#fa8183")
-	if age < 0.5 and kind in ["damage", "hurt", "skill", "heal"]:
+	if Rules.ELEMENTS.has(effect.get("element","")) and not (kind=="hurt" and effect.element=="physical"):
+		tint=Color(Rules.ELEMENTS[effect.element].color)
+	if age < 0.5 and kind in ["damage", "hurt", "skill", "heal","rune"]:
 		var strength := 5.0 if kind == "skill" else 3.0
 		for index in 7:
 			var angle := float(index) / 7.0 * TAU
@@ -989,3 +1016,21 @@ func _update_scene_lights(hero: Vector2, dark: bool) -> void:
 			light.color = Color("#7cc7cf") if lamp.cold else Color("#ffcb7a")
 			light.energy = 0.42 if lamp.cold else 0.74+sin(_time*7+i)*0.06
 			light.texture_scale = 0.75 if lamp.cold else 1.0
+
+
+func _draw_afflictions(foot: Vector2, actor: Dictionary) -> void:
+	var status: Dictionary=actor.get("afflictions",{})
+	if float(actor.get("wardTime",0))>0:
+		_overlay.draw_arc(foot-Vector2(0,7),13,0,TAU,24,Color("#a7e4cd99"),1.2)
+	var index := 0
+	for code in status:
+		if not Rules.STATUS.has(code): continue
+		var color := Color(Rules.STATUS[code].color)
+		var center := foot+Vector2(-7+index*5,-20)
+		_overlay.draw_rect(Rect2(center,Vector2(4,4)),Color("#202330"))
+		_overlay.draw_rect(Rect2(center+Vector2.ONE,Vector2(2,2)),color)
+		if code in ["burn","venom"]:
+			for i in 2:
+				var spark := foot+Vector2(sin(_time*5+i*3)*7,-4-fposmod(_time*17+i*7,17))
+				_overlay.draw_rect(Rect2(spark.floor(),Vector2(2,2)),Color(color,0.86))
+		index += 1

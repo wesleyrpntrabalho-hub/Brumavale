@@ -9175,6 +9175,155 @@ const ITEMS = {
 		"name": "Chave de Osso",
 		"kind": "quest",
 		"description": "Abre o sepulcro profundo do Eclipse."
+	},
+	"rune_fire": {
+		"name": "Runa de Brasas",
+		"kind": "rune",
+		"rune_element": "fire",
+		"level": 3,
+		"mana_cost": 8,
+		"buy": 10,
+		"sell": 5,
+		"power": 1.3,
+		"area": 1,
+		"reach": 5,
+		"description": "Explode na criatura e nos alvos adjacentes; aplica queimadura.",
+		"rarity": "Mágica"
+	},
+	"rune_ice": {
+		"name": "Runa do Inverno",
+		"kind": "rune",
+		"rune_element": "ice",
+		"level": 3,
+		"mana_cost": 8,
+		"buy": 10,
+		"sell": 5,
+		"power": 1.45,
+		"area": 0,
+		"reach": 5,
+		"description": "Dano de gelo e lentidão no alvo.",
+		"rarity": "Mágica"
+	},
+	"rune_lightning": {
+		"name": "Runa do Trovão",
+		"kind": "rune",
+		"rune_element": "lightning",
+		"level": 5,
+		"mana_cost": 10,
+		"buy": 14,
+		"sell": 7,
+		"power": 1.85,
+		"area": 0,
+		"reach": 5,
+		"description": "Descarga concentrada que interrompe o alvo brevemente.",
+		"rarity": "Mágica"
+	},
+	"rune_poison": {
+		"name": "Runa de Víbora",
+		"kind": "rune",
+		"rune_element": "poison",
+		"level": 5,
+		"mana_cost": 9,
+		"buy": 12,
+		"sell": 6,
+		"power": 1.15,
+		"area": 0,
+		"reach": 5,
+		"description": "Veneno persistente, eficaz contra criaturas vulneráveis.",
+		"rarity": "Mágica"
+	},
+	"rune_light": {
+		"name": "Runa da Aurora",
+		"kind": "rune",
+		"rune_element": "light",
+		"level": 8,
+		"mana_cost": 12,
+		"buy": 18,
+		"sell": 9,
+		"power": 1.65,
+		"area": 1,
+		"reach": 5,
+		"description": "Rajada de luz contra o alvo e inimigos adjacentes.",
+		"rarity": "Mágica"
+	},
+	"rune_shadow": {
+		"name": "Runa do Véu",
+		"kind": "rune",
+		"rune_element": "shadow",
+		"level": 10,
+		"mana_cost": 14,
+		"buy": 21,
+		"sell": 10,
+		"power": 1.85,
+		"area": 0,
+		"reach": 5,
+		"description": "Drena parte do dano recebido pelo alvo para recuperar vida.",
+		"rarity": "Mágica"
+	},
+	"rune_ward": {
+		"name": "Runa de Proteção",
+		"kind": "rune",
+		"rune_element": "ward",
+		"level": 6,
+		"mana_cost": 10,
+		"buy": 16,
+		"sell": 8,
+		"power": 0,
+		"area": 0,
+		"reach": 5,
+		"description": "Reduz dano elemental recebido em 30% por 12 segundos, sem alvo.",
+		"rarity": "Mágica"
+	},
+	"antidote": {
+		"name": "Antídoto de ervas",
+		"kind": "consumable",
+		"cleanse": true,
+		"buy": 8,
+		"sell": 4,
+		"description": "Remove queimadura e veneno imediatamente. Não consome a recarga das poções de vida ou mana."
+	},
+	"emberward_ring": {
+		"name": "Anel da Brasa Fria",
+		"kind": "equipment",
+		"slot": "ring",
+		"level": 12,
+		"defense": 1,
+		"resists": {
+			"fire": 0.18
+		},
+		"sell": 45,
+		"rarity": "Raro",
+		"icon": "ring",
+		"description": "Reduz dano de fogo em 18%."
+	},
+	"stormward_ring": {
+		"name": "Anel do Céu Partido",
+		"kind": "equipment",
+		"slot": "ring",
+		"level": 17,
+		"defense": 2,
+		"resists": {
+			"lightning": 0.2
+		},
+		"sell": 60,
+		"rarity": "Raro",
+		"icon": "ring",
+		"description": "Reduz dano de raio em 20%."
+	},
+	"shadeguard_amulet": {
+		"name": "Talismã de Sal Lunar",
+		"kind": "equipment",
+		"slot": "accessory",
+		"level": 22,
+		"defense": 2,
+		"resists": {
+			"shadow": 0.18,
+			"poison": 0.12
+		},
+		"sell": 80,
+		"rarity": "Raro",
+		"icon": "ring",
+		"description": "Protege contra sombra (18%) e veneno (12%)."
 	}
 }
 
@@ -9963,7 +10112,15 @@ const SHOP_ITEMS = [
 	"crossbow_starter",
 	"greatsword_starter",
 	"greater_health",
-	"greater_mana"
+	"greater_mana",
+	"rune_fire",
+	"rune_ice",
+	"rune_lightning",
+	"rune_poison",
+	"rune_light",
+	"rune_shadow",
+	"rune_ward",
+	"antidote"
 ]
 
 const QUESTS = {
@@ -10897,6 +11054,93 @@ const RECIPES = {
 			"herb": 1
 		},
 		"gold": 1
+	},
+	"rune_fire": {
+		"item": "rune_fire",
+		"quantity": 3,
+		"profession": "alchemy",
+		"level": 1,
+		"materials": {
+			"rune_fragment": 1,
+			"herb": 1
+		},
+		"gold": 3
+	},
+	"rune_ice": {
+		"item": "rune_ice",
+		"quantity": 3,
+		"profession": "alchemy",
+		"level": 1,
+		"materials": {
+			"rune_fragment": 1,
+			"herb": 1
+		},
+		"gold": 3
+	},
+	"rune_lightning": {
+		"item": "rune_lightning",
+		"quantity": 3,
+		"profession": "alchemy",
+		"level": 2,
+		"materials": {
+			"rune_fragment": 1,
+			"herb": 1
+		},
+		"gold": 4
+	},
+	"rune_poison": {
+		"item": "rune_poison",
+		"quantity": 3,
+		"profession": "alchemy",
+		"level": 2,
+		"materials": {
+			"rune_fragment": 1,
+			"fang": 1
+		},
+		"gold": 4
+	},
+	"rune_light": {
+		"item": "rune_light",
+		"quantity": 3,
+		"profession": "alchemy",
+		"level": 3,
+		"materials": {
+			"rune_fragment": 1,
+			"sage": 1
+		},
+		"gold": 6
+	},
+	"rune_shadow": {
+		"item": "rune_shadow",
+		"quantity": 3,
+		"profession": "alchemy",
+		"level": 4,
+		"materials": {
+			"rune_fragment": 1,
+			"sage": 1
+		},
+		"gold": 7
+	},
+	"rune_ward": {
+		"item": "rune_ward",
+		"quantity": 3,
+		"profession": "alchemy",
+		"level": 2,
+		"materials": {
+			"rune_fragment": 1,
+			"herb": 1
+		},
+		"gold": 5
+	},
+	"antidote": {
+		"item": "antidote",
+		"quantity": 2,
+		"profession": "alchemy",
+		"level": 1,
+		"materials": {
+			"herb": 2
+		},
+		"gold": 2
 	}
 }
 

@@ -1,26 +1,29 @@
-# BRUMAVALE — versão 0.2.0: Expedições
+# BRUMAVALE — 1.0.0: A Cidadela da Bruma
 
-RPG 2D offline original, desenvolvido com Godot 4.7.2. Esta expansão preserva a interface, a criação de personagem, a arte, a Vila do Vale, a Mina do Breu e a primeira missão originais. O protótipo HTML original encontra-se em `original/Brumavale.html` (arquivo histórico; as novidades estão no projeto Godot).
+RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
 
-## Novidades
+## O que a versão 1.0.0 traz
 
-- **5 mapas**: Vila do Vale, Mina do Breu, Bosque da Névoa (níveis 4–8), Ruínas de Valdren (8–13) e Cripta do Eclipse (13–20). Saída para o bosque ao sul da vila. As setas douradas marcam as saídas e o Diário lista as rotas.
-- **3 novas expedições**: cada região possui um guia, uma caçada, um chefe com troféu e uma recompensa de XP e moedas. São missões adicionais à campanha original.
-- **9 novas espécies/variantes de monstros**, incluindo três chefes. Utilizam variações cromáticas dos sprites originais. Os chefes das expedições reaparecem e permitem continuar a caçada.
-- **17 novos equipamentos** (quatro patamares de espadas, arcos, cajados e escudos, mais escudo de madeira). Incomum, raro, épico, lendário. Monstros comuns têm 17% de chance de dropar equipamento; chefes sempre dropam uma peça. O chefe da cripta tem 25% de chance de gerar o patamar lendário.
-- **Maestrias**: a cada nível, 3 pontos de talento. Treine Espadas, Arcos, Cajados ou Escudos a qualquer momento. Cada ponto de arma dá +2 de ataque com aquela arma; escudo dá +1 defesa quando usado com uma espada. Requisitos de nível e maestria variam conforme o equipamento. As armas não são presas à classe escolhida no início.
-- **Técnicas**: nível 10 + 5 de maestria na trilha + 2 pontos desbloqueiam Golpe devastador, Saraivada, Rajada de energia ou Baluarte. Habilidades podem evoluir até graduação 10, com custo crescente (3, 4, 5... pontos) e bônus de dano. Selecione a técnica no menu Talentos; o botão Habilidade / tecla Q executa a técnica escolhida.
-- **Saves**: importação de saves do Godot v0.1.0 / formato 1 preservada; 3 pontos concedidos retroativamente a cada nível conquistado. Exporte um backup antes de instalar qualquer APK novo. O progresso reside no aparelho, não no GitHub.
+- **15 regiões conectadas**, incluindo Pântano dos Esquecidos, Porto da Maré, Deserto das Cinzas, Reino Subterrâneo, Ilhas Perdidas, Montanhas de Valdren, Vigília de Aurora, Terras do Eclipse, Cripta do Inverno e Cidadela da Bruma.
+- **11 expedições** além da história do selo: caçadas, guia, chefes, troféus e recompensas. A Cidadela é a expedição final (nível recomendado 55–70).
+- **132 itens**, oito graus de equipamento, nove maestrias (espada, escudo, arco, cajado, adaga, machado, lança, besta e espada grande), cajados elementais e três conjuntos de armadura/amuleto. Loot de equipamento, chance crítica e bônus de conjunto.
+- **Talentos**: 3 pontos por nível; técnicas desbloqueadas no nível 10 com 5 de maestria e 2 pontos; graduação até 10. Cinco passivos adicionais.
+- **Seis profissões**: mineração, lenhador, pesca, herbalismo, forja e alquimia. 54 receitas. Toque nos recursos para coletar; os recursos regeneram e patamares maiores exigem experiência. Fabrique em cidades seguras.
+- **Três facções** na capital, reputação por atividade, recompensa única e benefício no grau 3. Adesão permanente.
+- **Arte 2D original ampliada**: clima, partículas, água animada, detalhes de solo, novos monstros, recursos visíveis, armas equipadas e ataques de área telegrafados.
+- **Atlas**: mapa local com exploração em neblina, rotas, regiões e nível recomendado.
+- **Grupo online experimental gratuito**: até 4 jogadores, LAN ou conexão direta por UDP 24520. Não é um MMO com servidor persistente. A campanha, XP e loot são do anfitrião; visitantes usam avatares temporários e acompanham o anfitrião entre mapas. Para jogar pela internet, o anfitrião pode precisar habilitar encaminhamento de porta e firewall. Sem matchmaking, conta ou custo de servidor.
+- **Saves**: versão 3, com migração de versões 1 e 2. Exporte um backup antes de reinstalar.
 
 ## Abrir no PC
 
-1. Instale / abra o Godot **4.7.2** padrão.
-2. Importe o arquivo `project.godot` e pressione **F5**.
-3. Converse com Anciã Amara para iniciar a história. Explore as áreas novas quando tiver força suficiente.
+Godot 4.7.2 → importar project.godot → F5. Primeiro fale com a Anciã Amara.
 
 ### Controles
-- WASD ou setas: movimento; Espaço: ataque; Q: habilidade; E: interagir; B: mochila; J: diário; K: talentos; Esc: menu; 1: poção de vida e 2: poção de mana.
-- Celular: toque no terreno, NPC, inimigo ou loot; use os controles e abas na tela.
+
+- WASD/setas: movimento; Espaço: ataque; Q: técnica; E: interagir; B: mochila; J: diário; K: talentos; M: atlas; P: profissões; F: facções; Esc: menu; 1/2: poções.
+- Celular: toque no terreno, NPC, inimigo, recurso ou loot. Menu abre atlas, profissões, facções e grupo online.
+- Coop: anfitrião abre Menu → Grupo online → Hospedar aventura. Visitantes digitam o IP apresentado e entram. O visitante não altera nem substitui seu save local.
 
 ## Atualizações gratuitas via GitHub
 
@@ -43,15 +46,18 @@ O workflow suporta os secrets `BRUMAVALE_KEYSTORE_BASE64`, `BRUMAVALE_KEY_ALIAS`
 ```sh
 godot --headless --editor --import --quit
 godot --headless --script tests/test_game.gd
+godot --headless --script tests/test_coop.gd -- --host &
+godot --headless --script tests/test_coop.gd
 ```
 
-Verificam formato de manifesto, caminhos e spawns dos 5 mapas, progressão, desbloqueio de técnicas, restrições de equipamentos, loot do chefe, entrega de missão e carregamento de save antigo e novo. A compilação Android exige SDK, Java 17, modelos de exportação e apksigner; não foi executada no aparelho neste ambiente.
+Teste automatizado de mapas, passagens, spawns, recursos, loot, missões, equipamentos, XP, talentos, profissões, facções, interface, migração de saves e comunicação cooperativa entre dois processos. A compilação Android verifica a assinatura. Testes de visualização e desempenho em aparelho físico ainda são necessários.
 
 ## Estrutura
 
-- `game/content.gd`: mapas, inimigos, equipamentos, maestrias, missões.
-- `game/model.gd`: regras, combate, progressão, loot, saves.
-- `game/world_view.gd`: renderização e quadrículas.
-- `game/game_ui.gd`: interface e aba Talentos.
-- `boot/launcher.gd`: verificação de conteúdo, cache, fallback.
-- `.github/workflows/build.yml`: testes, build e lançamento.
+- game/content.gd: mundo, itens, receitas, facções e missões.
+- game/model.gd: simulação e saves.
+- game/world_view.gd: arte, clima e renderização.
+- game/map_view.gd: atlas.
+- game/game_ui.gd: interface.
+- game/network.gd: cooperação direta.
+- boot/launcher.gd: atualizações, cache e fallback offline.

@@ -12,7 +12,8 @@ const BORDER := Color("505a46")
 const PANEL := Color("1c251e")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
-const TITLES := {"inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura"}
+const TITLES := {"inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online"}
+const MapView = preload("res://game/map_view.gd")
 const PALETTES := [
 	["skin", "PELE", [["#f0bd97", "Clara"], ["#c78662", "Dourada"], ["#955938", "Morena"], ["#633e32", "Escura"]]],
 	["hair", "CABELO", [["#382a29", "Castanho"], ["#95533a", "Ruivo"], ["#c8a462", "Loiro"], ["#ded4bf", "Grisalho"]]],
@@ -705,7 +706,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	if item.has("rarity"):
 		tags.append(item.rarity)
 	if item.has("level"):
-		tags.append("Nv. %d · Maestria %d" % [item.level,item.mastery])
+		tags.append("Nv. %d · Maestria %d" % [item.level,item.get("mastery",0)])
 	if not tags.is_empty():
 		body.add_child(_label(" · ".join(tags), 12, GOLD))
 	body.add_child(_wrap(str(item.get("description", "")), 13, QUIET))
@@ -740,7 +741,15 @@ func _refresh_panel() -> void:
 		"journal":
 			signature += str([quest, log, _state.get("mapId"), player.get("inventory")])
 		"skills":
-			signature += str([player.get("level"),player.get("points"),player.get("mastery"),player.get("skills"),player.get("equipment"),player.get("selectedSkill")])
+			signature += str([player.get("level"),player.get("points"),player.get("mastery"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives")])
+		"map":
+			signature += str([_state.mapId,player.x,player.y])
+		"professions":
+			signature += str([_state.mapId,player.get("professions"),player.get("inventory"),player.get("gold")])
+		"factions":
+			signature += str([player.get("faction"),player.get("reputation"),player.get("factionReward"),_state.mapId])
+		"coop":
+			signature += str(_state.get("network",{}))
 	if signature == _pane_signature:
 		return
 	_pane_signature = signature
@@ -771,7 +780,19 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_label("Últimos acontecimentos", 17, GOLD, true))
 			for entry in log.slice(0, 18):
 				_panel_body.add_child(_wrap(str(entry.get("text", "")), 13, QUIET))
+		"map":
+			_render_map(player)
+		"professions":
+			_render_professions(player)
+		"factions":
+			_render_factions(player)
+		"coop":
+			_render_coop()
 		"settings":
+			_panel_body.add_child(_button("◇ Atlas e mapa local",toggle_panel.bind("map")))
+			_panel_body.add_child(_button("◆ Profissões e fabricação",toggle_panel.bind("professions")))
+			_panel_body.add_child(_button("⚑ Facções e reputação",toggle_panel.bind("factions")))
+			_panel_body.add_child(_button("◎ Grupo online",toggle_panel.bind("coop")))
 			_panel_body.add_child(_wrap("Toque no chão para andar. Toque em alguém para conversar, num monstro para atacar ou num prêmio para coletar."))
 			_panel_body.add_child(_wrap("Teclado · WASD ou setas para andar, Espaço para atacar, Q para a habilidade, E para interagir, B para a mochila e J para o diário.", 13, QUIET))
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
@@ -817,6 +838,91 @@ func _render_skills(player: Dictionary) -> void:
 			var equip := _button("✓ Técnica ativa" if selected == id else "Ativar técnica",_command.bind("select_skill",id),34)
 			equip.disabled = not compatible or selected == id
 			body.add_child(equip)
+
+	_panel_body.add_child(_label("Talentos passivos",18,GOLD,true))
+	for id in Content.PASSIVES:
+		var spec: Dictionary = Content.PASSIVES[id]
+		var rank: int = int(player.passives.get(id,0))
+		_panel_body.add_child(_wrap("%s · %d/%d — %s" % [spec.name,rank,spec.max,spec.description],14))
+		var button := _button("Treinar · 1 ponto",_command.bind("train_passive",id),33)
+		button.disabled = points < 1 or rank >= spec.max
+		_panel_body.add_child(button)
+
+
+func _render_map(player: Dictionary) -> void:
+	_panel_body.add_child(_label(Content.MAPS[_state.mapId].name,18,GOLD,true))
+	var local := MapView.new()
+	local.setup(_state)
+	_panel_body.add_child(local)
+	_panel_body.add_child(_wrap("Branco: você · Dourado: passagem · Escuro: área não explorada",12,QUIET))
+	for gate in Content.MAPS[_state.mapId].exits:
+		_panel_body.add_child(_wrap("→ %s · %d, %d" % [Content.MAPS[gate.to].name,gate.x+1,gate.y+1],13,QUIET))
+	var atlas := MapView.new()
+	atlas.setup(_state,true)
+	_panel_body.add_child(atlas)
+	var index := 0
+	for id in Content.MAPS:
+		index += 1
+		var m: Dictionary = Content.MAPS[id]
+		_panel_body.add_child(_wrap("%02d · %s · Nv. %d–%d · %s" % [index,m.name,m.min_level,m.max_level,"explorada" if player.discovered.has(id) else "desconhecida"],13,GOLD if id == _state.mapId else QUIET))
+
+
+func _render_professions(player: Dictionary) -> void:
+	_panel_body.add_child(_wrap("Toque em árvores, minérios, ervas e pontos de pesca para coletar. Recursos renascem; os graus superiores exigem experiência.",13,QUIET))
+	for id in Content.PROFESSIONS:
+		var spec: Dictionary = Content.PROFESSIONS[id]
+		var progress: Dictionary = player.professions[id]
+		_panel_body.add_child(_wrap("%s  %s · Nv. %d · %d/%d XP" % [spec.icon,spec.name,progress.level,progress.xp,progress.level*24],14,Color(spec.color)))
+	_panel_body.add_child(_label("Receitas",18,GOLD,true))
+	var town: bool = Content.MAPS[_state.mapId].get("town",_state.mapId=="village")
+	if not town:
+		_panel_body.add_child(_wrap("A fabricação está disponível na Vila, no Porto ou na Vigília de Aurora.",13,QUIET))
+	for id in Content.RECIPES:
+		var recipe: Dictionary = Content.RECIPES[id]
+		var spec: Dictionary = Content.ITEMS[recipe.item]
+		var can: bool = town and player.professions[recipe.profession].level >= recipe.level and player.gold >= recipe.gold
+		var materials := PackedStringArray()
+		for material in recipe.materials:
+			var own: int = player.inventory.get(material,0)
+			materials.append("%s %d/%d" % [Content.ITEMS[material].name,own,recipe.materials[material]])
+			can = can and own >= recipe.materials[material]
+		_panel_body.add_child(_wrap("%s ×%d · %s Nv. %d
+%s · %d moedas" % [spec.name,recipe.quantity,Content.PROFESSIONS[recipe.profession].name,recipe.level,", ".join(materials),recipe.gold],13,QUIET))
+		var button := _button("Fabricar",_command.bind("craft",id),32)
+		button.disabled = not can
+		_panel_body.add_child(button)
+
+
+func _render_factions(player: Dictionary) -> void:
+	_panel_body.add_child(_wrap("Aliste-se na capital Vigília de Aurora. A escolha é permanente. Graus: 25, 50 e 100 de reputação.",14,QUIET))
+	for id in Content.FACTIONS:
+		var spec: Dictionary = Content.FACTIONS[id]
+		_panel_body.add_child(_label(spec.name,17,Color(spec.color),true))
+		_panel_body.add_child(_wrap(spec.description+"
+"+spec.benefit,13,QUIET))
+		if player.faction == id:
+			_panel_body.add_child(_wrap("Reputação %d · Recompensa: %s" % [player.reputation,Content.ITEMS[spec.reward].name],14,GOLD))
+			var claim := _button("Receber prêmio do grau 2",_command.bind("claim_faction"))
+			claim.disabled = player.factionReward or player.reputation < 50 or _state.mapId != "capital"
+			_panel_body.add_child(claim)
+		elif player.faction.is_empty():
+			var join := _button("Alistar-se",_command.bind("join_faction",id))
+			join.disabled = _state.mapId != "capital"
+			_panel_body.add_child(join)
+
+
+func _render_coop() -> void:
+	var net: Dictionary = _state.get("network",{})
+	_panel_body.add_child(_wrap("Grupo cooperativo gratuito para até 4 jogadores. Use a mesma rede Wi-Fi ou encaminhe UDP 24520 no roteador do anfitrião. A campanha do anfitrião é compartilhada; visitantes usam um personagem temporário.",14,QUIET))
+	_panel_body.add_child(_wrap(str(net.get("status","Desconectado")),14,GOLD))
+	if net.get("mode","offline") == "offline":
+		_panel_body.add_child(_button("Hospedar aventura",_command.bind("host")))
+		var ip := LineEdit.new()
+		ip.placeholder_text = "IP do anfitrião (ex.: 192.168.1.10)"
+		_panel_body.add_child(ip)
+		_panel_body.add_child(_button("Entrar no grupo",func(): _command("join",ip.text.strip_edges())))
+	else:
+		_panel_body.add_child(_button("Sair do grupo",_command.bind("disconnect")))
 
 
 func _refresh_dialog() -> void:

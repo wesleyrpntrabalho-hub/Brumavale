@@ -73,10 +73,10 @@ func interaction_tile(point: Vector2) -> Vector2i:
 		match actor.kind:
 			"npc":
 				hitbox = Rect2(foot - Vector2(9, 36), Vector2(18, 39))
-			"loot":
+			"loot", "resource":
 				hitbox = Rect2(foot - Vector2(6, 10), Vector2(12, 13))
 			"enemy":
-				var boss: bool = actor.data.get("type") in ["warden","treant","colossus","eclipse_lord"]
+				var boss: bool = _is_boss(actor.data.get("type",""))
 				var half_width := 15.0 if boss else 8.0
 				var height := 36.0 if boss else 23.0
 				hitbox = Rect2(foot - Vector2(half_width, height), Vector2(half_width * 2.0, height + 2.0))
@@ -88,6 +88,11 @@ func interaction_tile(point: Vector2) -> Vector2i:
 
 
 func is_walkable(map_id: String, x: int, y: int) -> bool:
+	if not CONTENT.MAPS.has(map_id):
+		return false
+	if map_id not in ["village","cave"]:
+		var m: Dictionary = CONTENT.MAPS[map_id]
+		return x >= 0 and y >= 0 and x < m.width and y < m.height and not CONTENT.BLOCKED_TILES.contains(m.tiles[y][x])
 	var layer := _layer_for(map_id)
 	if layer == null:
 		return false
@@ -214,6 +219,12 @@ func _rebuild_actors(player: Dictionary, hero_position: Vector2) -> void:
 			_actors.append(prop)
 	for npc in CONTENT.MAPS[_map_id].npcs:
 		_actors.append({"kind": "npc", "foot": _foot(_at(npc)), "data": npc})
+	for resource in CONTENT.MAPS[_map_id].get("resources",[]):
+		if view_rect.has_point(_foot(_at(resource))):
+			_actors.append({"kind":"resource","foot":_foot(_at(resource)),"data":resource})
+	for guest in _state.get("party",[]):
+		var key: String = "party:"+str(guest.get("peer",0))
+		_actors.append({"kind":"guest","foot":_foot(_position(key,guest)),"data":guest,"frame":_walk_phase(key)})
 	for loot in _state.get("loot", []):
 		_actors.append({"kind": "loot", "foot": _foot(_at(loot)) - Vector2(0, 1), "data": loot})
 	if not player.is_empty():
@@ -315,17 +326,22 @@ func _draw_foreground() -> void:
 			_overlay.draw_line(position + Vector2(0, -15), position + Vector2(5, -10), Color("#f4e8ce"), 1.5)
 	if _map_id.is_empty():
 		return
+	_draw_ground_details()
 	_draw_water()
 	_draw_path()
 	for actor in _actors:
 		var foot: Vector2 = actor.foot
 		match actor.kind:
 			"prop": _draw_prop(foot, actor.token, int(actor.seed))
-			"hero":
+			"hero", "guest":
 				var appearance: Dictionary = actor.data.avatar.duplicate()
 				appearance.classId = actor.data.get("combatClass",appearance.classId)
 				_draw_hero(foot, appearance, str(actor.data.get("facing", "down")), int(actor.frame))
+				_draw_equipment(foot,actor.data)
+				if actor.kind == "guest":
+					_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-12,-28),str(appearance.get("name","Aliado")).left(12),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#87e2e2"))
 			"npc": _draw_npc(foot, actor.data)
+			"resource": _draw_resource(foot,actor.data)
 			"loot": _draw_loot(foot)
 			"enemy": _draw_enemy(foot, actor.data, int(actor.frame))
 	_draw_atmosphere()
@@ -413,7 +429,7 @@ func _draw_loot(foot: Vector2) -> void:
 func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var enemy_kind := str(enemy.get("type", "mushling"))
 	var targeted: bool = enemy.get("id") == _state.get("targetId")
-	var boss: bool = enemy_kind in ["warden", "treant", "colossus", "eclipse_lord"]
+	var boss: bool = _is_boss(enemy_kind)
 	if targeted:
 		var radius := 12.0 if boss else 7.5
 		var arc := PackedVector2Array()
@@ -424,7 +440,15 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var idle := (int(_time * 3.6) + int(foot.x)) % 2
 	var frame := idle if stride == 0 else 1 + stride
 	var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
-	_draw_atlas(ENEMIES, foot, frame, int(spec.get("sprite", ACTOR_IDS.get(enemy_kind, 0))), Color(spec.get("tint", "#ffffff")))
+	if spec.has("art"):
+		_draw_new_monster(foot,spec,boss,frame)
+	else:
+		_draw_atlas(ENEMIES, foot, frame, int(spec.get("sprite", ACTOR_IDS.get(enemy_kind, 0))), Color(spec.get("tint", "#ffffff")))
+	if enemy.get("warning",0.0) > 0:
+		var center := _foot(Vector2(enemy.warningX,enemy.warningY))
+		_overlay.draw_circle(center,32,Color(0.8,0.12,0.13,0.22))
+		_overlay.draw_arc(center,32,0,TAU,36,Color("#ff7268"),2)
+		_overlay.draw_arc(center,32*float(enemy.warning)/1.4,0,TAU,32,Color("#ffca75"),1)
 	if targeted or enemy.hp < enemy.maxHp:
 		var width := 22.0 if boss else 15.0
 		var bar := Rect2(foot - Vector2(width / 2, 40.0 if boss else 24.0), Vector2(width, 3))
@@ -442,7 +466,16 @@ func _shadow(foot: Vector2, radius: float) -> void:
 
 func _draw_atmosphere() -> void:
 	var dimensions := get_viewport_rect().size / _zoom
-	var cave := _map_id == "cave"
+	var weather: String = CONTENT.MAPS[_map_id].get("weather","clear")
+	if weather in ["snow","rain","storm","sand"]:
+		var tint := Color("#d8e9eea0") if weather == "snow" else (Color("#e0ad6b88") if weather == "sand" else Color("#93c9e588"))
+		for i in 64:
+			var pos := _camera + Vector2(fposmod(i*47.0+_time*(23.0 if weather == "sand" else 8.0),dimensions.x),fposmod(i*73.0+_time*(12.0 if weather in ["snow","sand"] else 125.0),dimensions.y))
+			if weather in ["rain","storm"]:
+				_overlay.draw_line(pos,pos+Vector2(-2,7),tint,0.65)
+			else:
+				_overlay.draw_rect(Rect2(pos.round(),Vector2.ONE*(2 if i%3==0 else 1)),tint)
+	var cave := weather == "cave"
 	for index in (15 if cave else 11):
 		var origin := Vector2(fmod(83.0 * index + 11.0, dimensions.x), fmod(index * 59.0 + 17.0, dimensions.y))
 		var motion := Vector2(sin(_time * 0.7 + index) * 10.0, cos(_time * 0.7 + index) * 5.0)
@@ -502,3 +535,117 @@ func _draw_strike(foot: Vector2, effect: Dictionary, ability: bool) -> void:
 	if ability and age > 0.7:
 		var radius := 3.0 + (age - 0.7) * 30.0
 		_overlay.draw_arc(target, radius, 0.0, TAU, 12, Color(shade, (1.0 - age) * 2.0), 1.0)
+
+
+func _is_boss(id: String) -> bool:
+	return CONTENT.ENEMY_TYPES.get(id,{}).get("boss",id in ["warden","treant","colossus","eclipse_lord"])
+
+
+func _draw_ground_details() -> void:
+	var map: Dictionary = CONTENT.MAPS[_map_id]
+	var view := Rect2(_camera,get_viewport_rect().size/_zoom).grow(16)
+	var start := Vector2i((view.position/TILE).floor())
+	var end := Vector2i((view.end/TILE).ceil())
+	var tint := Color(map.get("color","#789a70"))
+	for y in range(maxi(0,start.y),mini(map.height,end.y)):
+		for x in range(maxi(0,start.x),mini(map.width,end.x)):
+			var token: String = map.tiles[y][x]
+			var seed := _seed(Vector2i(x,y))
+			var pos := Vector2(x*TILE,y*TILE)
+			if token == "~":
+				if seed%4 == 0:
+					_overlay.draw_line(pos+Vector2(2,3),pos+Vector2(9,3),Color(0.5,0.8,0.9,0.24),1)
+			elif not CONTENT.BLOCKED_TILES.contains(token):
+				if seed % 4 == 0:
+					var hue := tint.lightened(0.25)
+					hue.a = 0.38
+					_overlay.draw_rect(Rect2(pos+Vector2(2+seed%9,3+seed%7),Vector2(2,1)),hue)
+					_overlay.draw_rect(Rect2(pos+Vector2(5+seed%8,10),Vector2(1,2)),hue)
+				if seed%17 == 0 and token != ".":
+					_overlay.draw_line(pos+Vector2(6,12),pos+Vector2(7,8),Color("#2f564c"),1)
+					_overlay.draw_rect(Rect2(pos+Vector2(6,7),Vector2(2,2)),tint.lightened(0.42))
+
+
+func _draw_resource(foot: Vector2, data: Dictionary) -> void:
+	var available: bool = _state.get("player",{}).get("resourceCooldowns",{}).get(data.id,0) <= Time.get_unix_time_from_system()
+	var color := Color(CONTENT.PROFESSIONS[data.kind].color)
+	if not available:
+		color = Color("#696f68")
+	_shadow(foot,5)
+	match data.kind:
+		"mining":
+			_overlay.draw_colored_polygon(PackedVector2Array([foot+Vector2(-6,0),foot+Vector2(-4,-7),foot+Vector2(1,-10),foot+Vector2(6,-4),foot+Vector2(5,0)]),Color("#414851"))
+			_overlay.draw_rect(Rect2(foot+Vector2(-2,-8),Vector2(3,4)),color)
+			_overlay.draw_rect(Rect2(foot+Vector2(2,-3),Vector2(3,2)),color.lightened(0.2))
+		"woodcutting":
+			_overlay.draw_rect(Rect2(foot+Vector2(-2,-10),Vector2(4,10)),Color("#795039"))
+			for off in [Vector2(-4,-12),Vector2(3,-13),Vector2(0,-16)]:
+				_overlay.draw_circle(foot+off,5,color.darkened(0.18))
+		"herbalism":
+			for i in 3:
+				_overlay.draw_line(foot,foot+Vector2(i*4-4,-6-i%2*3),color,2)
+				_overlay.draw_rect(Rect2(foot+Vector2(i*4-5,-8-i%2*3),Vector2(3,3)),color.lightened(0.4))
+		"fishing":
+			_overlay.draw_circle(foot+Vector2(0,-3),6,Color("#4197b9"))
+			_overlay.draw_arc(foot+Vector2(0,-3),4,0,TAU,12,color,1)
+			_overlay.draw_rect(Rect2(foot+Vector2(0,-6),Vector2(2,4)),Color("#f4dca3"))
+	if available:
+		_overlay.draw_rect(Rect2(foot+Vector2(5,-10-int(_time*2)%2),Vector2(2,2)),color.lightened(0.35))
+
+
+func _draw_equipment(foot: Vector2, actor: Dictionary) -> void:
+	var item: Dictionary = CONTENT.ITEMS.get(actor.get("equipment",{}).get("weapon","sword"),{})
+	var branch: String = item.get("branch","sword")
+	var color := Color("#cbd5d5") if not item.has("element") else Color({"fire":"#ff8746","ice":"#8ce9ff","lightning":"#eae96a","heal":"#9af7ba","shadow":"#c19bef"}.get(item.element,"#ffffff"))
+	var side: int = -1 if actor.get("facing") == "left" else 1
+	var base := foot+Vector2(6*side,-9)
+	if branch == "staff":
+		_overlay.draw_line(base+Vector2(1,7),base+Vector2(1,-10),Color("#b79460"),2)
+		_overlay.draw_circle(base+Vector2(1,-11),3,color)
+	elif branch in ["bow","crossbow"]:
+		_overlay.draw_arc(base,6,-PI/2,PI/2,8,Color("#ccaa78"),1.5)
+		_overlay.draw_line(base+Vector2(0,-6),base+Vector2(0,6),Color("#d2ddd3"),1)
+	else:
+		var length := 13 if branch in ["spear","greatsword"] else (6 if branch == "dagger" else 9)
+		_overlay.draw_line(base,base+Vector2(4*side,-length),color,2)
+		_overlay.draw_rect(Rect2(base-Vector2(2,1),Vector2(5,2)),Color("#cbb161"))
+
+
+func _draw_new_monster(foot: Vector2, spec: Dictionary, boss: bool, frame: int) -> void:
+	var scale_factor: float = 1.5 if boss else 1.0
+	var color := Color(spec.get("tint","#81948b"))
+	var origin := foot+Vector2(0,-9*scale_factor+frame%2)
+	var dark := color.darkened(0.65)
+	var light := color.lightened(0.32)
+	_shadow(foot,10 if boss else 7)
+	match spec.art:
+		"spider":
+			for side in [-1,1]:
+				for i in 3:
+					_overlay.draw_line(origin+Vector2(side*3,i*3-3)*scale_factor,origin+Vector2(side*(7+i),i*5-3)*scale_factor,dark,2)
+			_overlay.draw_circle(origin,6*scale_factor,dark)
+			_overlay.draw_circle(origin+Vector2(0,-2)*scale_factor,4*scale_factor,color)
+		"dragon", "serpent":
+			_overlay.draw_line(origin+Vector2(-11,4)*scale_factor,origin+Vector2(3,0)*scale_factor,dark,5*scale_factor)
+			_overlay.draw_colored_polygon(PackedVector2Array([origin+Vector2(-4,1)*scale_factor,origin+Vector2(-10,-13)*scale_factor,origin+Vector2(5,-4)*scale_factor]),color)
+			_overlay.draw_circle(origin+Vector2(4,-2)*scale_factor,6*scale_factor,color)
+			_overlay.draw_rect(Rect2(origin+Vector2(5,-7)*scale_factor,Vector2(5,6)*scale_factor),light)
+		"beast":
+			_overlay.draw_rect(Rect2(origin+Vector2(-7,-4)*scale_factor,Vector2(14,9)*scale_factor),dark)
+			_overlay.draw_rect(Rect2(origin+Vector2(-5,-6)*scale_factor,Vector2(10,10)*scale_factor),color)
+			for x in [-5,4]:
+				_overlay.draw_rect(Rect2(origin+Vector2(x,3)*scale_factor,Vector2(3,6)*scale_factor),dark)
+			_overlay.draw_rect(Rect2(origin+Vector2(-4,-9)*scale_factor,Vector2(8,5)*scale_factor),light)
+		_:
+			_overlay.draw_rect(Rect2(origin+Vector2(-6,-5)*scale_factor,Vector2(12,14)*scale_factor),dark)
+			_overlay.draw_rect(Rect2(origin+Vector2(-4,-8)*scale_factor,Vector2(8,13)*scale_factor),color)
+			_overlay.draw_rect(Rect2(origin+Vector2(-4,-13)*scale_factor,Vector2(8,7)*scale_factor),light)
+			for side in [-1,1]:
+				_overlay.draw_rect(Rect2(origin+Vector2(side*6-1,-5)*scale_factor,Vector2(3,7)*scale_factor),color)
+			if spec.art == "mage":
+				_overlay.draw_line(origin+Vector2(8,6)*scale_factor,origin+Vector2(8,-13)*scale_factor,light,2)
+				_overlay.draw_circle(origin+Vector2(8,-13)*scale_factor,3*scale_factor,Color("#ba88ff"))
+	for i in [-2,2]:
+		_overlay.draw_rect(Rect2(origin+Vector2(i,-5)*scale_factor,Vector2(2,2)*scale_factor),Color("#ffcf7b"))
+	if boss:
+		_overlay.draw_arc(origin+Vector2(0,-18),7,PI,TAU,10,Color("#efb963"),1.2)

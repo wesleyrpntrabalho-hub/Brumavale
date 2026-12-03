@@ -49,6 +49,9 @@ func _run() -> void:
 		for e in map.enemies:
 			check(world.is_walkable(id,e.x,e.y),"enemy walkable "+e.id)
 			check(visited.has(Vector2i(e.x,e.y)),"enemy reachable "+e.id)
+		for resource in map.resources:
+			check(world.is_walkable(id,resource.x,resource.y),"resource walkable "+resource.id)
+			check(visited.has(Vector2i(resource.x,resource.y)),"resource reachable "+resource.id)
 		for npc in map.npcs:
 			check(world.is_walkable(id,npc.x,npc.y),"npc walkable "+npc.id)
 	model._award_xp(44)
@@ -117,6 +120,48 @@ func _run() -> void:
 	migrated.terrain_override = world.is_walkable
 	check(migrated.restore(JSON.stringify(old)),"old save migration")
 	check(migrated.state.player.points == (migrated.state.player.level-1)*3,"retroactive points")
+	# v2 saves retain existing invested points and initialize new branches and zones.
+	var v2 = model.save()
+	v2.version = 2
+	for branch in ["dagger","axe","spear","crossbow","greatsword"]: v2.player.mastery.erase(branch)
+	for field in ["professions","passives","faction","factionReward","reputation","resourceCooldowns","discovered"]: v2.player.erase(field)
+	for id in Content.MAPS:
+		if not id in ["village","cave","forest","ruins","crypt"]: v2.worlds.erase(id)
+	var v2_model = Model.new()
+	v2_model.terrain_override = world.is_walkable
+	check(v2_model.restore(JSON.stringify(v2)),"v2 save migration")
+	check(v2_model.state.player.mastery.has("dagger") and v2_model.state.player.skills.sword == 2,"v2 skills retained")
+	var resource: Dictionary = Content.MAPS.village.resources[0]
+	model._destination("village",resource)
+	var material: String = Content.PROFESSIONS[resource.kind].materials[resource.tier-1]
+	check(model.gather(resource.id),"gather resource")
+	check(model.state.player.inventory.has(material),"resource received")
+	check(not model.gather(resource.id),"resource cooldown")
+	model._add_item("herb",2)
+	model.state.player.gold += 50
+	check(model.craft("health"),"craft potion")
+	check(model.state.player.professions.alchemy.xp > 0,"craft profession xp")
+	model.state.player.points += 2
+	var before_defense: int = model.state.player.defense
+	check(model.train_passive("vigor") and model.state.player.defense == before_defense+2,"passive talent")
+	model._award_xp(100000)
+	for branch in ["dagger","axe","spear","crossbow","greatsword"]:
+		var id: String = branch+"_1"
+		model._add_item(id,1)
+		check(model.use_item(id),"equip "+branch)
+		check(model.state.player.range == Content.BRANCHES[branch].range,"new weapon range")
+		for i in 5: check(model.train(branch),"new mastery "+branch)
+		check(model.upgrade_skill(branch),"new branch technique "+branch)
+	model._destination("capital",Content.MAPS.capital.start)
+	check(model.join_faction("wardens"),"join faction")
+	model._reputation("wardens",50)
+	check(model.claim_faction(),"faction reward")
+	check(not model.claim_faction(),"claim once")
+	check(model.state.player.discovered.has("capital"),"discovery")
+	for id in Content.MAPS:
+		model._destination(id,Content.MAPS[id].start)
+		world.update_world(model,0.1)
+		await process_frame
 	var ui = UI.new()
 	ui.avatar_texture_provider = world.avatar_texture
 	root.add_child(ui)
@@ -127,5 +172,9 @@ func _run() -> void:
 	ui.update_state(model.state)
 	ui.toggle_panel("journal")
 	ui.update_state(model.state)
+	for panel in ["inventory","map","professions","factions","coop","settings"]:
+		ui.toggle_panel(panel)
+		ui.update_state(model.state)
+		await process_frame
 	print("BRUMAVALE TESTS: ", "OK" if failure == 0 else str(failure)+" failures")
 	quit(failure)

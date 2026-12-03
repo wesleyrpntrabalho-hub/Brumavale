@@ -1,0 +1,52 @@
+extends SceneTree
+const Model = preload("res://game/model.gd")
+const Network = preload("res://game/network.gd")
+var model = Model.new()
+var network = Network.new()
+var host_mode := false
+var elapsed := 0.0
+var sent := false
+var initial := Vector2i.ZERO
+
+func _initialize() -> void:
+	call_deferred("_start")
+func _start() -> void:
+	host_mode = "--host" in OS.get_cmdline_user_args()
+	network.name = "Coop"
+	root.add_child(network)
+	model.start({"name":"Anfitrião" if host_mode else "Visitante","classId":"guardian"})
+	if host_mode:
+		if not network.host(model):
+			quit(1)
+			return
+		model.state.player.x = 14
+		model.state.player.y = 14
+	else:
+		if not network.join("127.0.0.1",model.state.player.avatar):
+			quit(1)
+			return
+	process_frame.connect(_step)
+func _step() -> void:
+	var dt := root.get_process_delta_time()
+	elapsed += dt
+	network.tick(model,dt)
+	if host_mode:
+		if elapsed > 7.0:
+			print("HOST OK")
+			network.stop()
+			quit()
+	else:
+		if not network.snapshot.is_empty():
+			var pos := Vector2i(network.snapshot.player.x,network.snapshot.player.y)
+			if not sent:
+				initial = pos
+				network.send("move",Vector2i.RIGHT)
+				sent = true
+			elif pos != initial and network.snapshot.party.size() == 1:
+				print("COOP OK: ",initial," → ",pos)
+				network.stop()
+				quit()
+		if elapsed > 6.0:
+			push_error("Coop movement not received: "+network.status)
+			network.stop()
+			quit(1)

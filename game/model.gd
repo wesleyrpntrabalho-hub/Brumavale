@@ -4,7 +4,7 @@ extends RefCounted
 const Content = preload("res://game/content.gd")
 const DIRECTIONS = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT]
 const NO_TILE = Vector2i(-1, -1)
-const SAVE_VERSION = 2
+const SAVE_VERSION = 3
 const GRID_STEP = 0.15
 const QUEST_TITLE = "O selo da bruma"
 
@@ -72,7 +72,7 @@ func tick(seconds: float) -> void:
 	if _ambient_time >= 1:
 		_ambient_time -= 1
 		var danger: bool = not _nearest_enemy(5).is_empty()
-		_player.mana = mini(_player.maxMana, _player.mana + (1 if danger else 3))
+		_player.mana = mini(_player.maxMana, _player.mana + (1 if danger else 3 + int(_player.passives.get("arcane",0)) + (2 if _player.faction == "ancients" and _player.reputation >= 100 else 0)))
 		if not danger:
 			_player.hp = mini(_player.maxHp, _player.hp + 3)
 	var active_map: String = state.mapId
@@ -129,6 +129,12 @@ func interact(point: Vector2i = NO_TILE) -> bool:
 			_action = {"kind": "loot", "id": loot.id}
 			_follow_action()
 			return true
+	for resource in _terrain.get("resources", []):
+		if _distance(candidate, _point(resource)) <= reach:
+			_clear_action()
+			_action = {"kind":"gather", "id":resource.id}
+			_follow_action()
+			return true
 	return on_tile and go_to(point)
 
 
@@ -156,14 +162,21 @@ func skill() -> bool:
 	state.cooldowns.attack = maxf(state.cooldowns.attack, 0.25)
 	var rank: int = ability.rank
 	var damage: int = _player.attack * 2 + 4 + rank * 6
+	if _player.element == "heal":
+		_player.hp = mini(_player.maxHp, _player.hp + _player.attack)
+		_effect("heal", _player, "+%d" % _player.attack)
+	elif _player.element == "ice":
+		enemy.slow = 6.0
+	elif _player.element in ["fire", "lightning", "shadow"]:
+		damage += _player.attack / 2
 	match ability.branch:
-		"sword", "shield":
+		"sword", "shield", "axe", "greatsword":
 			enemy.stun = 2.0 + rank * 0.12
-		"bow":
+		"bow", "crossbow", "spear", "dagger":
 			enemy.slow = 3.0
 		"staff":
 			pass
-	if ability.branch == "staff" or (ability.branch == "bow" and rank > 0):
+	if ability.branch in ["staff", "greatsword", "axe"] or (ability.branch in ["bow", "crossbow", "dagger"] and rank > 0):
 		for other in state.enemies:
 			if other.id != enemy.id and other.alive and _within_range(_point(enemy), _point(other), 2):
 				_damage_enemy(other, _player.attack + 4 + rank * 4, "skill")
@@ -296,7 +309,7 @@ func restore(value: Variant) -> bool:
 		if json.parse(value) != OK:
 			return false
 		saved = json.data
-	if not saved is Dictionary or (saved.get("version") != 1 and saved.get("version") != SAVE_VERSION):
+	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == SAVE_VERSION):
 		return false
 	saved = saved.duplicate(true)
 	# Preserve original characters and award unspent points for all prior levels.
@@ -307,6 +320,12 @@ func restore(value: Variant) -> bool:
 		old_player.skills = {}
 		old_player.selectedSkill = "basic"
 		saved.quest.expeditions = {}
+		for id in Content.MAPS:
+			if not saved.worlds.has(id):
+				saved.worlds[id] = {"enemies": _map_spawns(Content.MAPS[id]), "loot": []}
+		saved.version = SAVE_VERSION
+	if saved.get("player") is Dictionary and saved.get("worlds") is Dictionary:
+		_prepare_player(saved.player)
 		for id in Content.MAPS:
 			if not saved.worlds.has(id):
 				saved.worlds[id] = {"enemies": _map_spawns(Content.MAPS[id]), "loot": []}
@@ -348,6 +367,7 @@ func _load_state(saved: Dictionary) -> void:
 	_worlds = saved.worlds
 	_terrain = Content.MAPS[saved.mapId]
 	_player = saved.player
+	_prepare_player(_player)
 	_quest = saved.quest
 	_next_loot_id = saved.nextLootId
 	state = {
@@ -360,6 +380,7 @@ func _load_state(saved: Dictionary) -> void:
 	_ambient_time = 0
 	_clear_action()
 	_update_stats()
+	_discover()
 	_update_quest()
 
 
@@ -454,21 +475,36 @@ func _update_stats() -> void:
 	var spec: Dictionary = Content.CLASSES[_player.avatar.classId]
 	var branch: String = _weapon_branch()
 	var mastery: int = int(_player.mastery[branch])
-	var combat_class: String = {"sword": "guardian", "bow": "scout", "staff": "mystic"}[branch]
+	var weapon: Dictionary = Content.ITEMS[_player.equipment.weapon]
+	var branch_spec: Dictionary = Content.BRANCHES[branch]
+	var combat_class: String = branch_spec.get("combatClass", {"sword": "guardian", "bow": "scout", "staff": "mystic"}.get(branch, "guardian"))
 	var combat: Dictionary = Content.CLASSES[combat_class]
-	_player.attack = combat.damage + (int(_player.level) - 1) * 2 + Content.ITEMS[_player.equipment.weapon].attack + mastery * 2
+	_player.attack = int(branch_spec.get("damage", combat.damage)) + (int(_player.level) - 1) * 2 + Content.ITEMS[_player.equipment.weapon].attack + mastery * 2
 	_player.defense = spec.armor + floori((int(_player.level) - 1) * 0.5) + Content.ITEMS[_player.equipment.armor].defense
 	if branch == "sword" and _player.equipment.has("shield"):
 		_player.defense += Content.ITEMS[_player.equipment.shield].defense + int(_player.mastery.shield)
-	_player.range = combat.range
-	_player.attackDelay = combat.attackDelay
+	_player.attack += int(_player.passives.get("ferocity", 0)) * 2
+	_player.defense += int(_player.passives.get("vigor", 0)) * 2
+	if _player.faction == "wardens" and _player.reputation >= 100:
+		_player.defense += 3
+	if _player.equipment.has("accessory"):
+		var accessory: Dictionary = Content.ITEMS[_player.equipment.accessory]
+		_player.attack += accessory.get("attack", 0)
+		_player.defense += accessory.get("defense", 0)
+		var set_id: String = accessory.get("set", "")
+		if Content.SETS.has(set_id) and Content.ITEMS[_player.equipment.armor].get("set", "") == set_id:
+			_player.attack += Content.SETS[set_id].attack
+			_player.defense += Content.SETS[set_id].defense
+	_player.range = int(branch_spec.get("range", combat.range))
+	_player.attackDelay = float(branch_spec.get("attackDelay", combat.attackDelay))
+	_player.element = weapon.get("element", "")
 	_player.combatClass = combat_class
 	var selected: String = _player.selectedSkill
 	if selected != "basic" and (not _skill_compatible(selected) or int(_player.skills.get(selected, 0)) < 1):
 		selected = "basic"
 		_player.selectedSkill = selected
 	if selected == "basic":
-		_player.ability = {"name":combat.skillName,"short":{"sword":"Escudo","bow":"Tiro","staff":"Pulso"}[branch],"description":combat.skillDescription,"branch":branch,"cost":combat.skillCost,"delay":combat.skillDelay,"reach":1 if combat.range == 1 else 5,"rank":0}
+		_player.ability = {"name":combat.skillName,"short":{"sword":"Escudo","bow":"Tiro","staff":"Pulso"}.get(branch,branch_spec.short),"description":combat.skillDescription,"branch":branch,"cost":combat.skillCost,"delay":combat.skillDelay,"reach":1 if _player.range == 1 else 5,"rank":0}
 	else:
 		var ability: Dictionary = Content.BRANCHES[selected]
 		_player.ability = {"name":ability.skill,"short":ability.short,"description":ability.description,"branch":selected,"cost":ability.cost,"delay":ability.delay,"reach":ability.reach,"rank":int(_player.skills[selected])}
@@ -549,6 +585,7 @@ func _destination(id: String, spawn: Dictionary) -> void:
 	state.loot = _worlds[id].loot
 	_player.x = spawn.x
 	_player.y = spawn.y
+	_discover()
 	state.effects = []
 	_clear_action()
 	_update_quest()
@@ -560,8 +597,11 @@ func _open_notice(kind: String, title: String, message: String) -> void:
 
 
 func _open_npc(npc: Dictionary) -> void:
-	if npc.id == "merchant":
+	if npc.id == "merchant" or npc.get("kind") == "merchant":
 		_open_notice("shop", npc.name, "Escolha o que comprar ou vender com suas moedas.")
+		return
+	if npc.get("kind") in ["smith", "alchemist", "faction"]:
+		_open_notice("dialog", npc.name, "Abra Menu → Facções para se alistar." if npc.kind == "faction" else "Abra Menu → Profissões para fabricar equipamentos e poções.")
 		return
 	if npc.id != "elder":
 		if Content.QUESTS.has(state.mapId) and Content.QUESTS[state.mapId].npc == npc.id:
@@ -619,6 +659,7 @@ func _open_expedition(npc: Dictionary) -> void:
 		_remove_item(task.token)
 		_player.gold += task.gold
 		_award_xp(task.xp)
+		_reputation("wardens", 15)
 		dialogue = "Você cumpriu a missão! Recompensa: %d XP e %d moedas." % [task.xp, task.gold]
 		_record("Missão concluída · " + task.title, "reward")
 	else:
@@ -651,6 +692,7 @@ func _take_step(point: Vector2i) -> bool:
 	_face(_player, point)
 	_player.x = point.x
 	_player.y = point.y
+	_discover()
 	for exit in _terrain.exits:
 		if _point(exit) == point:
 			_destination(exit.to, exit.spawn)
@@ -736,14 +778,25 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		items.health = 1
 	if enemy.type == "warden":
 		items.shard = 2
-	var tier: int = {"cave": 1, "forest": 1, "ruins": 2, "crypt": 3}.get(state.mapId, 1)
-	var boss: bool = enemy.type in ["warden", "treant", "colossus", "eclipse_lord"]
-	if boss or randf() < 0.17:
+	var tier: int = _terrain.get("loot_tier", 1)
+	var boss: bool = spec.get("boss", enemy.type in ["warden", "treant", "colossus", "eclipse_lord"])
+	if boss or randf() < 0.17 + int(_player.passives.get("fortune",0))*0.015:
 		if boss and state.mapId == "crypt" and randf() < 0.25:
 			tier = 4
-		var branch: String = ["sword", "bow", "staff", "shield"].pick_random()
-		items["%s_%d" % [branch, tier]] = 1
-	state.loot.append({"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "gold": spec.gold})
+		var branch: String = Content.BRANCHES.keys().pick_random()
+		var item_id: String = "%s_%d" % [branch, tier]
+		if Content.ITEMS.has(item_id):
+			items[item_id] = 1
+		if boss and tier >= 2:
+			var extra: String = ["warden_armor","warden_amulet","staff_fire","staff_ice","staff_lightning","staff_heal","staff_shadow"].pick_random()
+			if tier >= 4:
+				extra = ["frost_armor","frost_amulet","staff_shadow","staff_lightning"].pick_random()
+			if tier >= 7:
+				extra = ["eclipse_armor","eclipse_amulet"].pick_random()
+			if Content.ITEMS.has(extra):
+				items[extra] = 1
+	_reputation("wardens", 8 if boss else 1)
+	state.loot.append({"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "gold": spec.gold + (int(spec.gold * 0.15) if _player.faction == "traders" and _player.reputation >= 100 else 0)})
 	_next_loot_id += 1
 	_record("%s derrotado · +%d XP." % [spec.name, spec.xp], "combat")
 	_award_xp(spec.xp)
@@ -767,6 +820,8 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 
 
 func _damage_enemy(enemy: Dictionary, amount: int, kind: String) -> void:
+	if not enemy.alive:
+		return
 	enemy.hp = maxi(0, enemy.hp - amount)
 	_effect(kind, enemy, amount)
 	enemy.attackWait = minf(enemy.attackWait, 0.8)
@@ -780,7 +835,12 @@ func _basic_attack(enemy: Dictionary) -> void:
 	_face(_player, _point(enemy))
 	state.cooldowns.attack = _player.attackDelay
 	_strike_effect(enemy, "strike")
-	_damage_enemy(enemy, _player.attack + randi_range(0, 3), "damage")
+	var damage: int = _player.attack + randi_range(0, 3)
+	if randf() < 0.05 + int(_player.passives.get("precision",0)) * 0.03:
+		damage *= 2
+	_damage_enemy(enemy, damage, "damage")
+	if _player.element == "ice" and enemy.alive:
+		enemy.slow = 2.0
 
 
 func _nearest_enemy(radius: int = 8) -> Dictionary:
@@ -829,8 +889,8 @@ func _follow_action() -> void:
 				_basic_attack(enemy)
 				return
 			goal = func(next: Vector2i): return _within_range(next, point, _player.range)
-		"talk", "loot":
-			var entity: Dictionary = _find_id(_terrain.npcs if kind == "talk" else state.loot, _action.id)
+		"talk", "loot", "gather":
+			var entity: Dictionary = _find_id(_terrain.npcs if kind == "talk" else (_terrain.get("resources", []) if kind == "gather" else state.loot), _action.id)
 			if entity.is_empty():
 				_clear_action()
 				return
@@ -840,6 +900,8 @@ func _follow_action() -> void:
 				_face(_player, point)
 				if kind == "talk":
 					_open_npc(entity)
+				elif kind == "gather":
+					gather(entity.id)
 				else:
 					_pickup(entity)
 				return
@@ -899,6 +961,27 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	if enemy.stun > 0:
 		return
 	var distance: int = _distance(player_pos, origin)
+	if spec.get("boss", enemy.type in ["warden","treant","colossus","eclipse_lord"]):
+		enemy.specialWait = float(enemy.get("specialWait", 5.0)) - dt
+		if enemy.get("warning", 0.0) > 0:
+			enemy.warning -= dt
+			if enemy.warning <= 0:
+				var impact := Vector2i(int(enemy.warningX), int(enemy.warningY))
+				_effect("ability", {"x":impact.x,"y":impact.y})
+				if _distance(player_pos, impact) <= 2:
+					var blast: int = maxi(4, int(spec.damage * 1.6) - _player.defense)
+					_player.hp = maxi(0, _player.hp - blast)
+					_effect("hurt", _player, -blast)
+					if _player.hp == 0:
+						_lose_fight()
+				enemy.specialWait = 6.0
+			return
+		if distance <= 5 and enemy.specialWait <= 0:
+			enemy.warning = 1.4
+			enemy.warningX = _player.x
+			enemy.warningY = _player.y
+			_record("Ataque do chefe! Saia do círculo vermelho.", "combat")
+			return
 	if distance == 1:
 		if enemy.attackWait <= 0:
 			enemy.attackWait = 1.12
@@ -978,6 +1061,10 @@ func _valid_player(map: Dictionary, player: Variant) -> bool:
 	for branch in Content.BRANCHES:
 		if not _nonnegative_integer(player.mastery.get(branch)) or not _nonnegative_integer(player.skills.get(branch, 0)) or player.skills.get(branch, 0) > 10:
 			return false
+	if player.equipment.has("accessory"):
+		var accessory = player.equipment.accessory
+		if not player.inventory.has(accessory) or Content.ITEMS[accessory].get("slot") != "accessory":
+			return false
 	return player.get("selectedSkill") == "basic" or Content.BRANCHES.has(player.get("selectedSkill"))
 
 
@@ -1002,4 +1089,125 @@ func _valid_world(map: Dictionary, world: Variant) -> bool:
 	for loot in world.loot:
 		if not _valid_position(map, loot) or not loot.get("id") is String or not _nonnegative_integer(loot.get("gold")) or not _valid_inventory(loot.get("items")):
 			return false
+	return true
+
+
+func _prepare_player(player: Dictionary) -> void:
+	if player.get("mastery") is Dictionary:
+		for id in Content.BRANCHES:
+			if not player.mastery.has(id):
+				player.mastery[id] = 0
+	for key in ["professions", "passives", "discovered", "resourceCooldowns"]:
+		if not player.get(key) is Dictionary:
+			player[key] = {}
+	for id in Content.PROFESSIONS:
+		if not player.professions.get(id) is Dictionary:
+			player.professions[id] = {"level":1,"xp":0}
+		var prof: Dictionary = player.professions[id]
+		prof.level = clampi(int(prof.get("level",1)),1,100)
+		prof.xp = maxi(0,int(prof.get("xp",0)))
+	for id in Content.PASSIVES:
+		player.passives[id] = clampi(int(player.passives.get(id,0)),0,10)
+	if not Content.FACTIONS.has(player.get("faction")):
+		player.faction = ""
+	player.reputation = maxi(0,int(player.get("reputation",0)))
+	player.factionReward = bool(player.get("factionReward",false))
+
+
+func _discover() -> void:
+	if not _player.discovered.get(state.mapId) is Dictionary:
+		_player.discovered[state.mapId] = {}
+	var cx: int = floori(float(_player.x)/6)
+	var cy: int = floori(float(_player.y)/6)
+	for y in range(maxi(0,cy-1),cy+2):
+		for x in range(maxi(0,cx-1),cx+2):
+			_player.discovered[state.mapId]["%d,%d" % [x,y]] = true
+
+
+func _profession_xp(id: String, amount: int) -> void:
+	var prof: Dictionary = _player.professions[id]
+	prof.xp += amount
+	while prof.level < 100 and prof.xp >= prof.level * 24:
+		prof.xp -= prof.level * 24
+		prof.level += 1
+		_record("%s · nível %d" % [Content.PROFESSIONS[id].name,prof.level], "reward")
+
+
+func gather(id: String) -> bool:
+	var node: Dictionary = _find_id(_terrain.get("resources",[]),id)
+	if node.is_empty() or _distance(_point(node),_point(_player)) > 1:
+		return false
+	if float(_player.resourceCooldowns.get(id,0)) > Time.get_unix_time_from_system():
+		_record("O recurso está se regenerando.")
+		return false
+	var tier: int = node.tier
+	if _player.professions[node.kind].level < 1 + (tier-1)*3:
+		_record("Treine %s até o nível %d." % [Content.PROFESSIONS[node.kind].name,1+(tier-1)*3])
+		return false
+	var material: String = Content.PROFESSIONS[node.kind].materials[tier-1]
+	_add_item(material,node.amount)
+	_player.resourceCooldowns[id] = Time.get_unix_time_from_system() + node.cooldown
+	_profession_xp(node.kind, 9*tier)
+	_award_xp(3*tier)
+	_reputation("ancients",tier)
+	if node.kind == "fishing":
+		_reputation("traders",tier)
+	_effect("loot",node,"+"+str(node.amount))
+	_record("Coletado: %d× %s" % [node.amount,Content.ITEMS[material].name],"loot")
+	return true
+
+
+func craft(id: String) -> bool:
+	if not Content.RECIPES.has(id) or not _terrain.get("town",state.mapId=="village"):
+		_record("Fabrique em uma cidade segura.")
+		return false
+	var recipe: Dictionary = Content.RECIPES[id]
+	if _player.professions[recipe.profession].level < recipe.level or _player.gold < recipe.gold:
+		return false
+	for material in recipe.materials:
+		if int(_player.inventory.get(material,0)) < recipe.materials[material]:
+			return false
+	for material in recipe.materials:
+		for amount in recipe.materials[material]:
+			_remove_item(material)
+	_player.gold -= recipe.gold
+	_add_item(recipe.item,recipe.quantity)
+	_profession_xp(recipe.profession,recipe.level*12)
+	_reputation("traders",recipe.level*2)
+	if recipe.profession == "alchemy":
+		_reputation("ancients",recipe.level*2)
+	_record("Fabricado: "+Content.ITEMS[recipe.item].name,"reward")
+	return true
+
+
+func train_passive(id: String) -> bool:
+	if not Content.PASSIVES.has(id) or _player.points < 1 or _player.passives[id] >= Content.PASSIVES[id].max:
+		return false
+	_player.points -= 1
+	_player.passives[id] += 1
+	_update_stats()
+	return true
+
+
+func join_faction(id: String) -> bool:
+	if state.mapId != "capital" or not Content.FACTIONS.has(id) or not _player.faction.is_empty():
+		_record("Escolha uma facção na Vigília de Aurora. A adesão é permanente.")
+		return false
+	_player.faction = id
+	_record("Você se juntou a "+Content.FACTIONS[id].name,"reward")
+	return true
+
+
+func _reputation(id: String, amount: int) -> void:
+	if _player.faction == id:
+		_player.reputation += amount
+		_update_stats()
+
+
+func claim_faction() -> bool:
+	if _player.faction.is_empty() or _player.reputation < 50 or _player.factionReward or state.mapId != "capital":
+		return false
+	_player.factionReward = true
+	_add_item(Content.FACTIONS[_player.faction].reward,1)
+	_record("Você recebeu a recompensa da facção.","reward")
 	return true

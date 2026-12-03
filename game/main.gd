@@ -3,6 +3,7 @@ extends Node
 const Model = preload("res://game/model.gd")
 const WorldView = preload("res://game/world_view.gd")
 const GameUI = preload("res://game/game_ui.gd")
+const Network = preload("res://game/network.gd")
 
 const SAVE_INTERVAL := 3.0
 const SAVE_MAX_BYTES := 1024 * 1024
@@ -17,6 +18,7 @@ var save_path := "user://brumavale-save.json"
 var model = Model.new()
 var world = WorldView.new()
 var ui = GameUI.new()
+var network = Network.new()
 
 var _playing := false
 var _has_save := false
@@ -32,6 +34,8 @@ var _pending_import: Dictionary = {}
 
 
 func _ready() -> void:
+	network.name = "Coop"
+	add_child(network)
 	add_child(world)
 	model.terrain_override = world.is_walkable
 	ui.avatar_texture_provider = world.avatar_texture
@@ -52,6 +56,18 @@ func _process(delta: float) -> void:
 	if not _playing:
 		world.show_menu(delta)
 		return
+	network.tick(model,delta)
+	if network.mode in ["joining","client"]:
+		if not _blocking_input() and not _directions.is_empty():
+			network.send("move",_directions.values().back())
+		if not network.snapshot.is_empty():
+			world._update_view(network.snapshot,delta)
+			ui.update_state(network.snapshot)
+		else:
+			model.state.network = network.info()
+			ui.update_state(model.state)
+		return
+	model.state.network = network.info()
 	if not _blocking_input():
 		if not _directions.is_empty():
 			var direction: Vector2i = _directions.values().back()
@@ -103,7 +119,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		model.interact(world.interaction_tile(event.position))
+		if network.mode == "client":
+			network.send("touch",world.interaction_tile(event.position))
+		elif network.mode == "offline" or network.mode == "host":
+			model.interact(world.interaction_tile(event.position))
 		get_viewport().set_input_as_handled()
 		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
@@ -119,6 +138,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_B: ui.toggle_panel("inventory")
 			KEY_J: ui.toggle_panel("journal")
 			KEY_K: ui.toggle_panel("skills")
+			KEY_M: ui.toggle_panel("map")
+			KEY_P: ui.toggle_panel("professions")
+			KEY_F: ui.toggle_panel("factions")
 			KEY_ESCAPE:
 				if not ui.cancel_top():
 					ui.toggle_panel("settings")
@@ -134,10 +156,36 @@ func _blocking_input() -> bool:
 
 func _start_move(key: Variant, direction: Vector2i) -> void:
 	_directions[key] = direction
-	model.move(direction.x, direction.y)
+	if network.mode == "client":
+		network.send("move",direction)
+	elif network.mode in ["offline","host"]:
+		model.move(direction.x, direction.y)
 
 
 func handle_action(name: String, payload: Variant = null) -> void:
+	if name == "host":
+		network.host(model)
+		ui.show_toast(network.status)
+		return
+	if name == "join":
+		_save_game()
+		network.join(str(payload),model.state.player.avatar)
+		ui.show_toast(network.status)
+		return
+	if name == "disconnect":
+		network.stop()
+		ui.show_toast("Grupo encerrado.")
+		return
+	if network.mode in ["joining","client"]:
+		match name:
+			"attack","skill","interact": network.send(name,payload)
+			"move_start": _start_move(payload,payload)
+			"move_end": _directions.erase(payload)
+			"return_menu":
+				network.stop()
+				_return_menu()
+			_: ui.show_toast("No modo visitante, a campanha pertence ao anfitrião.")
+		return
 	match name:
 		"start":
 			if _has_save:
@@ -167,6 +215,18 @@ func handle_action(name: String, payload: Variant = null) -> void:
 			_save_game()
 		"select_skill":
 			model.select_skill(payload)
+			_save_game()
+		"craft":
+			model.craft(payload)
+			_save_game()
+		"train_passive":
+			model.train_passive(payload)
+			_save_game()
+		"join_faction":
+			model.join_faction(payload)
+			_save_game()
+		"claim_faction":
+			model.claim_faction()
 			_save_game()
 		"buy":
 			model.buy(payload)
@@ -237,6 +297,7 @@ func _enter_game() -> void:
 
 
 func _return_menu() -> void:
+	network.stop()
 	var saved := _save_game()
 	if not saved:
 		ui.show_toast("Não foi possível salvar. Exporte o progresso antes de sair.")
@@ -327,6 +388,8 @@ func _clear_pending() -> void:
 
 
 func _save_game() -> bool:
+	if network.mode in ["joining","client"]:
+		return true
 	if not _playing:
 		return false
 	var temporary := save_path + ".tmp"

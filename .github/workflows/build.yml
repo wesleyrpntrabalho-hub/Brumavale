@@ -38,6 +38,11 @@ jobs:
         run: |
           godot --headless --editor --import --quit
           timeout 90 godot --headless --script tests/test_game.gd
+          timeout 15 godot --headless --script tests/test_coop.gd -- --host &
+          HOST_PID=$!
+          sleep 1
+          timeout 15 godot --headless --script tests/test_coop.gd
+          wait "$HOST_PID"
       - name: Build content pack and manifest
         run: |
           mkdir -p dist
@@ -98,4 +103,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale • conteúdo $REVISION" --notes "Instale o APK uma vez. As atualizações de conteúdo serão baixadas ao abrir o jogo. Exportações nativas futuras exigem a mesma chave de assinatura para instalar por cima." --latest
+          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.0.0 • conteúdo $REVISION" --notes "Versão 1.0.0: 15 regiões, novas expedições, profissões, 9 maestrias, facções, atlas e cooperação direta. Instale o APK uma vez. As atualizações de conteúdo serão baixadas ao abrir o jogo. Exportações nativas futuras exigem a mesma chave de assinatura para instalar por cima." --latest

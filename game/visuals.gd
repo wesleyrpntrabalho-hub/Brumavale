@@ -17,6 +17,22 @@ const MONSTER_ROWS = [
 const ICON_KEYS = ["sword","bow","staff","dagger","axe","spear","crossbow","greatsword","shield","armor","head","legs","boots","ring","accessory","health","mana","torch","rope","shovel","key","ore","herb","wood","fish","material","quest","rune_fire","rune_ice","rune_lightning","rune_poison","rune_light","rune_shadow","rune_ward","antidote"]
 const STONE_REGIONS = ["ruins","crypt","eclipse","citadel","frosthold","valdren_library","valdren_observatory","aurora_cistern","eclipse_ossuary","eclipse_vault","citadel_reliquary"]
 
+const TALL_TERRAIN := "#HWD"
+const ROOF_RIDGE_LIGHT := Color("a58d7b")
+const ROOF_RIDGE_DEPTH := Color("39303d")
+const ROOF_EAVE := Color("282632")
+const ROOF_EAVE_LIGHT := Color("726071")
+const WATER_SHALLOW := Color("315b59")
+const WATER_BANK := Color("565948")
+const WATER_UNDERCUT := Color("1a2c32")
+const WATER_FOAM := Color("708f7e")
+
+static var _tile_source: Image
+static var _north_shadow: Image
+static var _west_shadow: Image
+static var _corner_shadow: Image
+
+
 static func token(map: Dictionary, x: int, y: int) -> String:
 	if x<0 or y<0 or x>=int(map.width) or y>=int(map.height): return "#"
 	return map.tiles[y][x]
@@ -61,58 +77,106 @@ static func tile_index(x: int,y: int) -> int:
 	return posmod(x * 37 + y * 83 + x*y*13,8)
 
 static func terrain_image(map: Dictionary, area := Rect2i()) -> Image:
-	if area.size==Vector2i.ZERO: area=Rect2i(0,0,map.width,map.height)
-	var w: int = area.size.x
-	var h: int = area.size.y
-	var atlas: Image = TERRAIN.get_image()
-	var built := Image.create(w*32,h*32,false,Image.FORMAT_RGBA8)
-	var shadow := Image.create(32,7,false,Image.FORMAT_RGBA8)
-	for k in 7:
-		shadow.fill_rect(Rect2i(0,k,32,1),Color(0.06,0.07,0.10,0.37*(1-float(k)/7)))
-	# One texture generated only when changing areas. All tile surfaces are
-	# genuine 32px art, drawn into the same 16 logical unit cells as before.
-	for y in range(area.position.y,area.end.y):
-		for x in range(area.position.x,area.end.x):
-			var t: String = token(map,x,y)
-			var r: int = row(map,x,y)
-			var p := (Vector2i(x,y)-area.position)*32
-			built.blit_rect(atlas,Rect2i(tile_index(x,y)*32,r*32,32,32),p)
-			if t=="~":
-				# Irregular stepped shoreline. Only paint inside the water tile.
-				var bank := Color("#6e8074")
-				var foam := Color("#93ada3")
-				if token(map,x,y-1)!="~":
-					built.fill_rect(Rect2i(p,Vector2i(32,2)),bank)
-					built.fill_rect(Rect2i(p+Vector2i(0,2),Vector2i(32,1)),foam)
-				if token(map,x,y+1)!="~":
-					built.fill_rect(Rect2i(p+Vector2i(0,30),Vector2i(32,2)),bank)
-				if token(map,x-1,y)!="~":
-					built.fill_rect(Rect2i(p,Vector2i(2,32)),bank)
-					built.fill_rect(Rect2i(p+Vector2i(2,0),Vector2i(1,32)),foam)
-				if token(map,x+1,y)!="~":
-					built.fill_rect(Rect2i(p+Vector2i(30,0),Vector2i(2,32)),bank)
-			elif t==":" and map.get("theme","village")=="village" and map.get("weather","") not in ["snow","sand"]:
-				var grass := Color("#52674b")
-				if token(map,x-1,y) in [".",","]:
-					for k in 12: built.fill_rect(Rect2i(p+Vector2i(0,k*2),Vector2i(1+posmod(k+x+y,3),2)),grass)
-				if token(map,x+1,y) in [".",","]:
-					for k in 12: built.fill_rect(Rect2i(p+Vector2i(30-posmod(k+x+y,2),k*2),Vector2i(2+posmod(k+x+y,2),2)),grass)
-			elif t=="H":
-				# Architectural edges give the roof a readable volume rather than
-				# blending rows of shingles into a flat carpet.
-				if token(map,x,y-1)!="H":
-					built.fill_rect(Rect2i(p,Vector2i(32,2)),Color("#bc9b78"))
-					built.fill_rect(Rect2i(p+Vector2i(0,2),Vector2i(32,2)),Color("#594650"))
-				if token(map,x,y+1)!="H":
-					built.fill_rect(Rect2i(p+Vector2i(0,29),Vector2i(32,3)),Color("#2e2934"))
-				if token(map,x-1,y)!="H":
-					built.fill_rect(Rect2i(p,Vector2i(2,32)),Color("#a78571"))
-				if token(map,x+1,y)!="H":
-					built.fill_rect(Rect2i(p+Vector2i(30,0),Vector2i(2,32)),Color("#352c39"))
-			elif not C.BLOCKED_TILES.contains(t) and token(map,x,y-1) in ["#","H","W","D"]:
-				# Contact shadows make the vertical cave walls read as raised.
-				built.blend_rect(shadow,Rect2i(0,0,32,7),p)
+	if area.size == Vector2i.ZERO:
+		area = Rect2i(0, 0, map.width, map.height)
+	if _tile_source == null:
+		_tile_source = TERRAIN.get_image()
+		_prepare_ground_shadows()
+	var built := Image.create(area.size.x * 32, area.size.y * 32, false, Image.FORMAT_RGBA8)
+	var has_grass: bool = map.get("theme", "village") == "village" and map.get("weather", "") not in ["snow", "sand"]
+
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			var p := (Vector2i(x, y) - area.position) * 32
+			var seed := tile_index(x, y)
+			built.blit_rect(_tile_source, Rect2i(seed * 32, row(map, x, y) * 32, 32, 32), p)
+			var t := token(map, x, y)
+			var north := token(map, x, y - 1)
+			var west := token(map, x - 1, y)
+			if t == "~":
+				if north != "~": _paint_bank(built, p, 0, seed)
+				if token(map, x + 1, y) != "~": _paint_bank(built, p, 1, seed)
+				if token(map, x, y + 1) != "~": _paint_bank(built, p, 2, seed)
+				if west != "~": _paint_bank(built, p, 3, seed)
+			elif t == "H":
+				_paint_roof(built, p, north != "H", token(map, x, y + 1) != "H",
+					west != "H", token(map, x + 1, y) != "H")
+			elif t == ":" and has_grass:
+				if west in [".", ","]:
+					_paint_verge(built, p, 3, seed)
+				if token(map, x + 1, y) in [".", ","]:
+					_paint_verge(built, p, 1, seed)
+				if north in [".", ","]:
+					_paint_verge(built, p, 0, seed)
+				if token(map, x, y + 1) in [".", ","]:
+					_paint_verge(built, p, 2, seed)
+			elif t == "#" and north != "#":
+				built.fill_rect(Rect2i(p, Vector2i(32, 1)), Color("646775"))
+			if TALL_TERRAIN.contains(t): continue
+			if TALL_TERRAIN.contains(north):
+				built.blend_rect(_north_shadow, Rect2i(0, 0, 32, 15), p)
+			if TALL_TERRAIN.contains(west):
+				built.blend_rect(_west_shadow, Rect2i(0, 0, 8, 32), p)
+			elif not TALL_TERRAIN.contains(north) and TALL_TERRAIN.contains(token(map, x - 1, y - 1)):
+				built.blend_rect(_corner_shadow, Rect2i(0, 0, 12, 14), p)
 	return built
+
+static func _prepare_ground_shadows() -> void:
+	var umbra := Color("101421")
+	_north_shadow = Image.create(32, 15, false, Image.FORMAT_RGBA8)
+	_west_shadow = Image.create(8, 32, false, Image.FORMAT_RGBA8)
+	_corner_shadow = Image.create(12, 14, false, Image.FORMAT_RGBA8)
+	for y in range(15):
+		umbra.a = 0.66 * pow(1.0 - y / 15.0, 1.65)
+		_north_shadow.fill_rect(Rect2i(0, y, 32, 1), umbra)
+		if y < 14:
+			var width := maxi(1, 12 - int(y * 0.75))
+			_corner_shadow.fill_rect(Rect2i(0, y, width, 1), Color(umbra, umbra.a * 0.43))
+	for x in range(8):
+		umbra.a = 0.48 * pow(1.0 - x / 8.0, 1.6)
+		_west_shadow.fill_rect(Rect2i(x, 0, 1, 32), umbra)
+
+static func _edge_strip(edge: int, start: int, length: int, depth: int, width: int) -> Rect2i:
+	match edge:
+		0: return Rect2i(start, depth, length, width)
+		1: return Rect2i(32 - depth - width, start, width, length)
+		2: return Rect2i(start, 32 - depth - width, length, width)
+		_: return Rect2i(depth, start, width, length)
+
+static func _paint_bank(built: Image, p: Vector2i, edge: int, seed: int) -> void:
+	var foam := WATER_FOAM if edge in [0, 3] else WATER_SHALLOW.lightened(0.06)
+	var palette := [WATER_BANK, WATER_UNDERCUT, foam, WATER_SHALLOW]
+	for segment in range(8):
+		var thickness := 2 + (seed + segment * 3) % 4
+		for index in range(4):
+			var strip := _edge_strip(edge, segment * 4, 4, 0 if index == 0 else thickness + index - 1,
+				thickness if index == 0 else 1)
+			strip.position += p
+			built.fill_rect(strip, palette[index])
+
+static func _paint_verge(built: Image, p: Vector2i, edge: int, seed: int) -> void:
+	for segment in range(8):
+		var depth := 1 + (seed * 3 + segment) % 3
+		var strip := _edge_strip(edge, segment * 4, 4, 0, depth)
+		strip.position += p
+		built.fill_rect(strip, Color("444d38") if (segment + seed) % 3 != 0 else Color("596247"))
+
+static func _paint_roof(built: Image, p: Vector2i, ridge: bool, eave: bool, left: bool, right: bool) -> void:
+	if ridge:
+		built.fill_rect(Rect2i(p, Vector2i(32, 1)), ROOF_RIDGE_DEPTH)
+		built.fill_rect(Rect2i(p + Vector2i(0, 1), Vector2i(32, 2)), ROOF_RIDGE_LIGHT)
+		built.fill_rect(Rect2i(p + Vector2i(0, 3), Vector2i(32, 2)), ROOF_RIDGE_DEPTH)
+		for x in range(5, 32, 9):
+			built.fill_rect(Rect2i(p + Vector2i(x, 1), Vector2i(1, 3)), ROOF_EAVE_LIGHT)
+	if eave:
+		built.fill_rect(Rect2i(p + Vector2i(0, 27), Vector2i(32, 5)), ROOF_EAVE)
+		built.fill_rect(Rect2i(p + Vector2i(0, 28), Vector2i(32, 1)), ROOF_EAVE_LIGHT)
+	if left:
+		built.fill_rect(Rect2i(p, Vector2i(2, 32)), ROOF_RIDGE_LIGHT.darkened(0.14))
+		built.fill_rect(Rect2i(p + Vector2i(2, 0), Vector2i(1, 32)), ROOF_EAVE)
+	if right:
+		built.fill_rect(Rect2i(p + Vector2i(30, 0), Vector2i(2, 32)), ROOF_EAVE)
+
 
 static func monster_row(id: String) -> int:
 	return MONSTER_ROWS.find(id)

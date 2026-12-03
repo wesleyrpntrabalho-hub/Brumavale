@@ -10,12 +10,13 @@ const Living = preload("res://game/living_world.gd")
 const Adventure = preload("res://game/adventure_director.gd")
 const Rules = preload("res://game/combat_rules.gd")
 
-const INK := Color("101711")
-const PAPER := Color("f4e8ce")
-const QUIET := Color("c8c9b3")
-const GOLD := Color("edc481")
-const BORDER := Color("505a46")
-const PANEL := Color("1c251e")
+const INK := Color("0d1219")
+const PAPER := Color("f4e8d0")
+const QUIET := Color("bdc9ca")
+const GOLD := Color("f0c689")
+const COPPER := Color("a38359")
+const BORDER := Color("637167")
+const PANEL := Color("1a232a")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
 const TITLES := {"adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
@@ -104,6 +105,7 @@ var _objective: PanelContainer
 var _objective_label: Label
 var _money: Label
 var _keyboard_tip: Label
+var _hotbar_plate: Panel
 var _combat: HBoxContainer
 var _extra_combat: HBoxContainer
 var _hotbar: Dictionary = {}
@@ -319,32 +321,77 @@ func _build_theme() -> void:
 	palette.default_font_size = 15
 	palette.set_color("font_color", "Label", PAPER)
 	palette.set_color("font_color", "Button", PAPER)
+	palette.set_color("font_focus_color", "Button", PAPER)
 	palette.set_color("font_hover_color", "Button", GOLD)
 	palette.set_color("font_pressed_color", "Button", GOLD)
-	palette.set_color("font_disabled_color", "Button", Color("b3b3a2"))
-	palette.set_stylebox("normal", "Button", _box(Color("2b392c"), Color("667257"), 1, 3, 8))
-	palette.set_stylebox("hover", "Button", _box(Color("3b4b37"), GOLD.darkened(0.19), 1, 3, 8))
-	palette.set_stylebox("pressed", "Button", _box(Color("4b3d28"), GOLD, 1, 3, 8))
-	palette.set_stylebox("disabled", "Button", _box(Color("252e24"), Color("596451"), 1, 3, 8))
+	palette.set_color("font_disabled_color", "Button", Color("adb8bd"))
+	palette.set_stylebox("normal", "Button", _metal_frame(Color("26333b"), BORDER, 8))
+	palette.set_stylebox("hover", "Button", _metal_frame(Color("374845"), COPPER, 8))
+	palette.set_stylebox("pressed", "Button", _metal_frame(Color("493a30"), GOLD, 8))
+	palette.set_stylebox("disabled", "Button", _metal_frame(Color("202831"), Color("444f56"), 8))
 	palette.set_stylebox("focus", "Button", _box(Color.TRANSPARENT, GOLD, 1, 3, 8))
 	palette.set_type_variation("GoldButton", "Button")
-	palette.set_color("font_color", "GoldButton", Color("2b210f"))
-	palette.set_color("font_hover_color", "GoldButton", Color("2b210f"))
-	palette.set_color("font_pressed_color", "GoldButton", Color("2b210f"))
-	palette.set_stylebox("normal", "GoldButton", _box(Color("dcb474"), Color("f2d09a"), 1, 3, 9))
-	palette.set_stylebox("hover", "GoldButton", _box(Color("f2ce92"), Color("ffe1ac"), 1, 3, 9))
-	palette.set_stylebox("pressed", "GoldButton", _box(Color("ba914e"), Color("f2d09a"), 1, 3, 9))
-	palette.set_type_variation("AttackButton", "Button")
-	palette.set_stylebox("normal", "AttackButton", _box(Color("542f29"), Color("ac7652"), 1, 4, 6))
-	palette.set_stylebox("hover", "AttackButton", _box(Color("704338"), Color("da9a69"), 1, 4, 6))
-	palette.set_stylebox("pressed", "AttackButton", _box(Color("764d34"), GOLD, 1, 4, 6))
-	palette.set_stylebox("normal", "LineEdit", _box(Color("111a14"), Color("59694d"), 1, 3, 9))
+	palette.set_color("font_color", "GoldButton", INK)
+	palette.set_color("font_focus_color", "GoldButton", INK)
+	palette.set_color("font_hover_color", "GoldButton", INK)
+	palette.set_color("font_pressed_color", "GoldButton", INK)
+	palette.set_stylebox("normal", "GoldButton", _metal_frame(Color("d8ac72"), Color("ffe1aa"), 9, true))
+	palette.set_stylebox("hover", "GoldButton", _metal_frame(Color("edc690"), Color("ffedc3"), 9, true))
+	palette.set_stylebox("pressed", "GoldButton", _metal_frame(Color("bd8a5c"), Color("f4ce99"), 9, true))
+	palette.set_type_variation("SlotButton", "Button")
+	palette.set_color("icon_disabled_color", "SlotButton", Color("9ca7aa"))
+	palette.set_stylebox("normal", "SlotButton", _metal_frame(Color("222e36"), BORDER, 3))
+	palette.set_stylebox("hover", "SlotButton", _metal_frame(Color("394644"), COPPER, 3))
+	palette.set_stylebox("pressed", "SlotButton", _metal_frame(Color("493a30"), GOLD, 3))
+	palette.set_stylebox("disabled", "SlotButton", _metal_frame(Color("192128"), Color("414b53"), 3))
+	palette.set_stylebox("focus", "SlotButton", _box(Color.TRANSPARENT, GOLD, 1, 3, 3))
+	palette.set_type_variation("AttackButton", "SlotButton")
+	palette.set_stylebox("normal", "AttackButton", _metal_frame(Color("58312c"), Color("b77859"), 3))
+	palette.set_stylebox("hover", "AttackButton", _metal_frame(Color("774338"), Color("df9d66"), 3))
+	palette.set_stylebox("pressed", "AttackButton", _metal_frame(Color("784c39"), GOLD, 3))
+	palette.set_stylebox("normal", "LineEdit", _metal_frame(INK, BORDER, 9))
 	palette.set_stylebox("focus", "LineEdit", _box(Color.TRANSPARENT, GOLD, 1, 3, 9))
 	palette.set_color("font_color", "LineEdit", PAPER)
 	palette.set_color("caret_color", "LineEdit", GOLD)
-	palette.set_color("selection_color", "LineEdit", Color("817044"))
-	palette.set_stylebox("panel", "PanelContainer", _box(PANEL, BORDER, 1, 4, 10))
+	palette.set_color("selection_color", "LineEdit", Color("655144"))
+	palette.set_stylebox("panel", "PanelContainer", _metal_frame(PANEL, COPPER, 10, true))
+	palette.set_stylebox("panel", "TooltipPanel", _metal_frame(INK, COPPER, 8))
+	palette.set_color("font_color", "TooltipLabel", PAPER)
+	palette.set_stylebox("scroll", "VScrollBar", _box(INK, Color.TRANSPARENT, 0, 1, 3))
+	palette.set_stylebox("grabber", "VScrollBar", _box(BORDER, Color.TRANSPARENT, 0, 1, 3))
+	palette.set_stylebox("grabber_highlight", "VScrollBar", _box(COPPER, Color.TRANSPARENT, 0, 1, 3))
+	palette.set_stylebox("grabber_pressed", "VScrollBar", _box(GOLD, Color.TRANSPARENT, 0, 1, 3))
 	theme = palette
+
+func _metal_frame(background: Color, rim: Color, pad: int, engraved := false) -> StyleBoxTexture:
+	const SIDE := 28
+	const LAST := SIDE - 1
+	var face := Image.create_empty(SIDE, SIDE, false, Image.FORMAT_RGBA8)
+	for y in range(SIDE):
+		for x in range(SIDE):
+			var side_x := mini(x, LAST - x)
+			var side_y := mini(y, LAST - y)
+
+			var edge := mini(mini(side_x, side_y), side_x + side_y - 3)
+			if edge < 0:
+				continue
+			var lit := mini(x, y) <= mini(LAST - x, LAST - y)
+			var color := background
+			match edge:
+				0: color = Color("090d13")
+				1: color = rim if lit else rim.darkened(0.26)
+				2: color = background.darkened(0.45)
+				3: color = background.lightened(0.12) if lit else background.darkened(0.2)
+				4: color = background.lightened(0.04) if lit else background.darkened(0.08)
+			if engraved and absi(side_x - 7) + absi(side_y - 7) <= 2:
+				color = rim if side_x == 7 and side_y == 7 else rim.darkened(0.22)
+			face.set_pixel(x, y, color)
+	var frame := StyleBoxTexture.new()
+	frame.texture = ImageTexture.create_from_image(face)
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		frame.set_texture_margin(side, 10.0)
+		frame.set_content_margin(side, pad)
+	return frame
 
 
 func _box(background: Color, border: Color, thickness: int, radius: int, pad: int) -> StyleBoxFlat:
@@ -453,7 +500,7 @@ func _build_menu() -> void:
 	saved.add_child(_continue_button)
 	saved.add_child(_button("Importar save", _command.bind("import_save")))
 	var page := PanelContainer.new()
-	page.add_theme_stylebox_override("panel", _box(Color("1a231bed"), BORDER, 1, 5, 14))
+	page.add_theme_stylebox_override("panel", _box(Color("1a232aed"), BORDER, 1, 5, 14))
 	_editor_body.add_child(page)
 	var form := _box_column(9)
 	page.add_child(form)
@@ -474,7 +521,7 @@ func _build_menu() -> void:
 	var portrait_frame := PanelContainer.new()
 	portrait_frame.custom_minimum_size = Vector2(68, 68)
 	portrait_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	portrait_frame.add_theme_stylebox_override("panel", _box(Color("394331"), Color("75805c"), 1, 3, 5))
+	portrait_frame.add_theme_stylebox_override("panel", _box(Color("333e48"), Color("7e8177"), 1, 3, 5))
 	heading.add_child(portrait_frame)
 	_hero_preview = _texture()
 	portrait_frame.add_child(_hero_preview)
@@ -590,15 +637,15 @@ func _build_play() -> void:
 	# Its background blocks clicks that land between buttons too.
 	_action_dock = ColorRect.new()
 	_action_dock.name = "FaixaDeAcoes"
-	_action_dock.color = Color("#121b16")
+	_action_dock.color = Color("#161f28")
 	_action_dock.mouse_filter = Control.MOUSE_FILTER_STOP
 	_play.add_child(_action_dock)
 	_dock_divider = ColorRect.new()
-	_dock_divider.color = Color("#92825d")
+	_dock_divider.color = COPPER
 	_dock_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_action_dock.add_child(_dock_divider)
 	_player_card = PanelContainer.new()
-	_player_card.add_theme_stylebox_override("panel", _box(Color("172017ed"), BORDER, 1, 4, 7))
+	_player_card.add_theme_stylebox_override("panel", _metal_frame(Color("172129f0"), COPPER, 7, true))
 	_play.add_child(_player_card)
 	var status := _box_row(8)
 	_player_card.add_child(status)
@@ -618,7 +665,7 @@ func _build_play() -> void:
 		bar.show_percentage = false
 		bar.custom_minimum_size.y = 14
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.add_theme_stylebox_override("background", _box(Color("101711"), Color.TRANSPARENT, 0, 2, 0))
+		bar.add_theme_stylebox_override("background", _box(INK, BORDER, 1, 2, 0))
 		bar.add_theme_stylebox_override("fill", _box(meter[1], Color.TRANSPARENT, 0, 2, 0))
 		health_column.add_child(bar)
 		var caption := _label("", 10, PAPER)
@@ -638,7 +685,7 @@ func _build_play() -> void:
 		control.add_theme_font_size_override("font_size", 13)
 		_tabs[tab[0]] = control
 		_tab_row.add_child(control)
-	_location = _placard(Color("172017eb"), 7)
+	_location = _placard(Color("172129f0"), 7, COPPER, true)
 	_location_label = _label("◇  Vila do Vale", 15, GOLD, true)
 	_location_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_location_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -661,7 +708,7 @@ func _build_play() -> void:
 	_status.add_child(_status_label)
 	_play.add_child(_status)
 	_status.hide()
-	_objective = _placard(Color("182018ef"), 6)
+	_objective = _placard(Color("161e26f0"), 6, COPPER, true)
 	var objective_stack := _box_column(3)
 	_objective.add_child(objective_stack)
 	_money = _label("", 12, GOLD, true)
@@ -686,25 +733,21 @@ func _build_play() -> void:
 	_build_panel()
 
 
-func _placard(background: Color, pad: int) -> PanelContainer:
+func _placard(background: Color, pad: int, rim: Color = BORDER, engraved := false) -> PanelContainer:
 	var item := PanelContainer.new()
 	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	item.add_theme_stylebox_override("panel", _box(background, BORDER, 1, 4, pad))
+	item.add_theme_stylebox_override("panel", _metal_frame(background, rim, pad, engraved))
 	return item
 
 
 func _icon_button(text: String, icon_name: String, callback: Callable, height: int) -> Button:
-	var button := _button(text,callback,height)
+	var button := _button(text, callback, height, "SlotButton")
 	button.icon = ICONS[icon_name]
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	button.expand_icon = true
-	button.add_theme_constant_override("icon_max_width",22)
-	button.add_theme_font_size_override("font_size",11)
-	button.add_theme_stylebox_override("normal",_box(Color("#273429"),Color("#677659"),1,5,3))
-	button.add_theme_stylebox_override("hover",_box(Color("#3d4d36"),GOLD,1,5,3))
-	button.add_theme_stylebox_override("pressed",_box(Color("#4b4029"),GOLD,2,5,3))
-	button.add_theme_stylebox_override("disabled",_box(Color("#1d271f"),Color("#414b3f"),1,5,3))
+	button.add_theme_constant_override("icon_max_width", 22)
+	button.add_theme_font_size_override("font_size", 11)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.clip_text = true
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -713,6 +756,10 @@ func _icon_button(text: String, icon_name: String, callback: Callable, height: i
 
 
 func _build_controls() -> void:
+	_hotbar_plate = Panel.new()
+	_hotbar_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hotbar_plate.add_theme_stylebox_override("panel", _metal_frame(Color("111820e8"), COPPER, 0, true))
+	_play.add_child(_hotbar_plate)
 	_extra_combat = _box_row(4)
 	_play.add_child(_extra_combat)
 	for spec in [["basic","Poder","power"],["weapon","Nv.10","weapon"],["advanced","Nv.20","advanced"],["shield","Escudo","shield"],["shieldAdvanced","Muralha","shield"],["dodge","Esquiva","dodge"]]:
@@ -725,6 +772,7 @@ func _build_controls() -> void:
 		var button := _icon_button(spec[1],spec[2],_hotbar_action.bind(spec[0]),54)
 		_hotbar[spec[0]] = button
 		_combat.add_child(button)
+	_hotbar.attack.theme_type_variation = "AttackButton"
 	_hotbar.shield.hide()
 	_hotbar.shieldAdvanced.hide()
 
@@ -911,7 +959,7 @@ func _clear_children(parent: Node) -> void:
 func _list_card(accent: Color = Color("899678")) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.mouse_filter=Control.MOUSE_FILTER_PASS
-	card.add_theme_stylebox_override("panel",_box(Color("29362c"),accent,2,8,10))
+	card.add_theme_stylebox_override("panel",_box(Color("293640"),accent,2,8,10))
 	return card
 
 
@@ -947,7 +995,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	var icon_frame := PanelContainer.new()
 	icon_frame.custom_minimum_size=Vector2(52,52)
 	icon_frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	icon_frame.add_theme_stylebox_override("panel",_box(Color("152019"),GOLD if worn and kind=="use" else Color("677b61"),1,6,7))
+	icon_frame.add_theme_stylebox_override("panel",_box(Color("152029"),GOLD if worn and kind=="use" else Color("68767e"),1,6,7))
 	heading.add_child(icon_frame)
 	var icon := _texture()
 	icon.texture = Visuals.item_texture(id,item)
@@ -1159,7 +1207,7 @@ func _practice_bar(parent: Container, amount: int, required: int, label: String,
 	bar.value=required if complete else amount
 	bar.show_percentage=false
 	bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	bar.add_theme_stylebox_override("background",_box(Color("152019"),Color("56644b"),1,3,0))
+	bar.add_theme_stylebox_override("background",_box(Color("152029"),Color("56644b"),1,3,0))
 	bar.add_theme_stylebox_override("fill",_box(Color("a7b66f"),Color("d9d998"),1,3,0))
 	parent.add_child(bar)
 
@@ -1455,7 +1503,7 @@ func _layout() -> void:
 	_place(_player_card, Vector2(margin, margin), Vector2(player_width, 0))
 	_place(_tab_row, Vector2(screen.x - tab_width - margin, margin), Vector2(tab_width, 48))
 	var location_top := 105.0 if narrow else margin
-	_center_top(_location, 204, location_top)
+	_center_top(_location, minf(325.0, screen.x - 2.0 * margin) if narrow else minf(325.0, maxf(204.0, screen.x - tab_width - player_width - margin * 4.0)), location_top)
 	_center_top(_target, minf(300, screen.x - margin * 2), location_top + 40)
 	var status_width: float = minf(tab_width,220.0)
 	_place(_status, Vector2(screen.x-margin-status_width,margin+51),Vector2(status_width,0))
@@ -1472,6 +1520,7 @@ func _layout() -> void:
 	var upper_row_top := bottom_row_top-row_height-5.0
 	_place(_extra_combat,Vector2(bars_left,upper_row_top),Vector2(bars_width,row_height))
 	_place(_combat,Vector2(bars_left,bottom_row_top),Vector2(bars_width,row_height))
+	_place(_hotbar_plate,Vector2(bars_left-5.0,upper_row_top-5.0),Vector2(bars_width+10.0,row_height*2.0+15.0))
 	_keyboard_tip.visible = false
 	var objective_width := minf(510.0,screen.x-margin*2.0)
 	var objective_height := 59.0 if compact else 68.0

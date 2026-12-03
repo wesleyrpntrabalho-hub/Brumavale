@@ -126,6 +126,7 @@ func _run()->void:
 	check(safe.position.x>=12 and safe.position.y>=10,"safe origin shared with input/camera")
 	check(is_equal_approx(ui._action_dock.get_global_rect().end.y,root.get_visible_rect().end.y),"footer covers device bottom inset")
 	check(world._visible_playfield()==safe,"safe area frame")
+	check(world._fog.get_global_rect().is_equal_approx(safe),"fog is clipped to safe map, not dock")
 	# At the southern map boundary the last rows remain visible above the dock.
 	var map:Dictionary=Content.MAPS.village
 	var south:=Vector2i(-1,-1)

@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.9.1: Crônicas Emergentes
+# BRUMAVALE — 1.9.2: Bruma e Luz
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades da 1.9.2 — Bruma e Luz
+
+- Acabamento em pixel art 2D baseado na versão visual fornecida pelo criador: cinco atlas recuperados, com os mesmos contratos de sprites e dimensões da versão anterior. Preservam-se as aparências personalizáveis, os 53 monstros e os ícones de equipamento.
+- Neblina em duas camadas animadas, vinheta suave, iluminação de tochas e cristais, sombras projetadas, profundidade nas paredes e reflexos na água. A névoa respeita a área do mapa e nunca captura toques nem cobre a interface. Sombras, luzes e partículas têm limites reduzidos no Android.
+- Interface azul-escura, dourado envelhecido, molduras chanfradas de nove fatias e efeitos de combate aprimorados. Inventário por categorias e rolagem por gesto preservados.
+- Atualização estritamente visual: mantém os 29 mapas, as 60 missões fixas, aventuras emergentes, evolução por uso e saves v10. Não altera o multiplayer nem a dificuldade.
+- Os cinco PNGs atuais foram recuperados das texturas importadas do APK de referência fornecido pelo criador; `tools/build_visual_art.py` é o gerador histórico da versão 1.5 e não deve sobrescrever a arte atual. A nova névoa usa `assets/game/vale_atmosphere.gdshader`. Testes automatizados de lógica e interface não substituem confirmação visual e desempenho em um aparelho físico.
 
 ## Correção 1.9.1 — Área navegável
 

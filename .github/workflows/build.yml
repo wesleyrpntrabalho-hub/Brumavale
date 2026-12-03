@@ -54,6 +54,14 @@ jobs:
           sleep 1
           timeout 15 godot --headless --script tests/test_coop.gd
           wait "$HOST_PID"
+      - name: Render cave preview (when a software display is available)
+        run: |
+          mkdir -p dist
+          if command -v xvfb-run >/dev/null && command -v xauth >/dev/null; then
+            LIBGL_ALWAYS_SOFTWARE=1 timeout 60 xvfb-run -a -s "-screen 0 1280x800x24" godot --audio-driver Dummy --rendering-method gl_compatibility --script tests/render_visuals.gd
+          else
+            echo "Software display unavailable; headless visual tests passed."
+          fi
       - name: Build content pack and manifest
         run: |
           mkdir -p dist
@@ -114,4 +122,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.9.1 • Mapa e controles separados • conteúdo $REVISION" --notes "Mapa navegável termina acima do objetivo; faixa opaca separa objetivo e duas linhas de ações. Câmera, carregamento de cenário e toques respeitam a área útil; espaços entre botões não movem o personagem. Mantidos os controles, aventuras, saves v10 e atualização gratuita automática. Testes de toques reais simulados em retrato, paisagem, desktop e margens seguras." --latest
+          files=(dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk)
+          if [ -s dist/Brumavale-Mina.png ]; then files+=(dist/Brumavale-Mina.png); fi
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.9.2 • Bruma e Luz • conteúdo $REVISION" --notes "Arte pixel 2D da referência fornecida pelo criador: cinco atlas, sombras de contato, bruma em camadas, luz de tochas, reflexos da água, efeitos de combate e molduras metálicas. Versões móveis limitam luzes, sombras e partículas. Mantidos os 29 mapas, missões, aventuras emergentes, saves v10 e a faixa de ações separada. Atualização gratuita pelo jogo." --latest

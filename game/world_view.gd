@@ -13,6 +13,18 @@ const SCENERY := Visuals.SCENERY
 const ENEMIES := Visuals.MONSTERS
 const HERO_PALETTE := Visuals.HEROES
 const CONTENT := preload("res://game/content.gd")
+const FOG_SHADER := preload("res://assets/game/vale_atmosphere.gdshader")
+const OCCLUDING_TERRAIN := "#HW"
+const SHADOW_ROWS := [0, 1, 5, 10, 13, 14]
+const FOG_COLOR := {
+	"clear": Color("#78888b"), "mist": Color("#9dacaa"), "rain": Color("#839b9d"),
+	"coast": Color("#8daeb5"), "cave": Color("#667d9a"), "snow": Color("#9fb6ce"),
+	"sand": Color("#ba9872"), "storm": Color("#828fa8"), "ash": Color("#a07b81"),
+}
+const FOG_DENSITY := {
+	"clear": 0.13, "mist": 0.43, "rain": 0.3, "coast": 0.31, "cave": 0.26,
+	"snow": 0.3, "sand": 0.34, "storm": 0.35, "ash": 0.38,
+}
 const PROP_IDS := {"T": 0, "^": 1, "b": 2, "o": 3, "c": 4, "x": 5, "!": 6}
 const CLASS_IDS := {"guardian": 0, "scout": 1, "mystic": 2}
 const FACING_IDS := {"down": 0, "up": 1, "left": 2, "right": 3}
@@ -50,6 +62,16 @@ var _state: Dictionary = {}
 var _ambient: CanvasModulate
 var _hero_light: PointLight2D
 var _gate_lights: Array[PointLight2D] = []
+var _visible_lamps: Array[Dictionary] = []
+var _fog: ColorRect
+var _fog_material: ShaderMaterial
+var _daylight := 1.0
+var _contact_shadow: GradientTexture2D
+var _lamp_halo: GradientTexture2D
+var _mobile_rendering := OS.has_feature("mobile")
+var _occluder_bounds: Array[Rect2] = []
+var _occluders: Array[LightOccluder2D] = []
+var _shadow_anchor := Vector2.INF
 
 
 func _ready() -> void:
@@ -67,11 +89,20 @@ func _ready() -> void:
 	_ambient = CanvasModulate.new()
 	_ambient.name = "Atmosfera"
 	add_child(_ambient)
-	_hero_light = _new_light(140,Color("#ffe3b0"))
-	for i in 4:
-		_gate_lights.append(_new_light(92,Color("#ffcb7a")))
-	for i in 6:
-		_scene_lights.append(_new_light(90,Color("#ffcb7a")))
+	_contact_shadow = _radial_texture(32, PackedColorArray([
+		Color(0.032, 0.037, 0.054, 0.75), Color(0.032, 0.037, 0.054, 0.47), Color(0.032, 0.037, 0.054, 0.0),
+	]))
+	_lamp_halo = _radial_texture(64, PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.28), Color(1, 1, 1, 0)]))
+	_create_fog()
+	_hero_light = _new_light(140, Color("#ffe3b0"))
+	_configure_light_shadow(_hero_light)
+	for i in (2 if _mobile_rendering else 4):
+		_gate_lights.append(_new_light(92, Color("#ffcb7a")))
+	for i in (4 if _mobile_rendering else 7):
+		var light := _new_light(90, Color("#ffcb7a"))
+		if not _mobile_rendering and i < 2:
+			_configure_light_shadow(light)
+		_scene_lights.append(light)
 	show_menu(0.0)
 
 
@@ -158,6 +189,8 @@ func _prepare_map_chunks(id: String) -> void:
 	_map_props.clear()
 	_map_water.clear()
 	_map_lamps.clear()
+	_occluder_bounds.clear()
+	_shadow_anchor = Vector2.INF
 
 
 func _chunk_key(id: String, cell: Vector2i) -> String:
@@ -178,7 +211,7 @@ func _make_chunk(id: String, cell: Vector2i) -> Dictionary:
 			var token: String=m.tiles[y][x]
 			if PROP_IDS.has(token):
 				props.append({"kind":"prop","token":token,"foot":_foot(Vector2(tile)),"seed":_seed(tile)})
-			elif token=="~" and _seed(tile)%3!=0: water.append(tile)
+			elif token=="~": water.append(tile)
 			if token=="!" or token=="D" or (token=="c" and _seed(tile)%3==0): lamps.append({"cell":tile,"cold":token=="c"})
 			var decor: String=Visuals.wall_decor(m,x,y)
 			if not decor.is_empty():
@@ -188,7 +221,24 @@ func _make_chunk(id: String, cell: Vector2i) -> Dictionary:
 			if detail>=0:
 				props.append({"kind":"detail","row":detail,"foot":_foot(Vector2(tile)),"seed":_seed(tile)})
 				if detail==7 or detail==12: lamps.append({"cell":tile,"cold":detail==12})
-	return {"texture":texture,"rect":rect,"props":props,"water":water,"lamps":lamps}
+	return {"texture":texture,"rect":rect,"props":props,"water":water,"lamps":lamps,"occluders":_terrain_occluders(m,rect)}
+
+
+func _terrain_occluders(map: Dictionary, rect: Rect2i) -> Array[Rect2]:
+	var bounds: Array[Rect2] = []
+	for y in range(rect.position.y, rect.end.y):
+		var run_start := -1
+		for x in range(rect.position.x, rect.end.x + 1):
+			var tile := Visuals.token(map, x, y) if x < rect.end.x else "."
+			if tile in ["T", "^"]:
+				bounds.append(Rect2(x * TILE + 5, y * TILE + 8, 6, 7))
+			if not tile.is_empty() and tile in OCCLUDING_TERRAIN:
+				if run_start < 0:
+					run_start = x
+			elif run_start >= 0:
+				bounds.append(Rect2(run_start * TILE + 1, y * TILE + 4, (x - run_start) * TILE - 2, 10))
+				run_start = -1
+	return bounds
 
 
 func _update_ground_chunks() -> void:
@@ -210,6 +260,8 @@ func _update_ground_chunks() -> void:
 	var props: Array[Dictionary]=[]
 	var water: Array[Vector2i]=[]
 	var lamps: Array[Dictionary]=[]
+	_occluder_bounds.clear()
+	_shadow_anchor = Vector2.INF
 	for cy in range(first.y,last.y+1):
 		for cx in range(first.x,last.x+1):
 			var cell:=Vector2i(cx,cy)
@@ -230,6 +282,7 @@ func _update_ground_chunks() -> void:
 			props.append_array(data.props)
 			water.append_array(data.water)
 			lamps.append_array(data.lamps)
+			_occluder_bounds.append_array(data.occluders)
 	_visible_chunks=wanted
 	_map_props[_map_id]=props
 	_map_water[_map_id]=water
@@ -261,7 +314,10 @@ func _update_view(new_state: Dictionary, delta: float) -> void:
 	_update_camera(hero_position)
 	_update_ground_chunks()
 	_rebuild_actors(player, hero_position)
-	_update_lighting(player,hero_position)
+	var weather: String = CONTENT.MAPS[_map_id].get("weather", "clear")
+	_update_lighting(player, hero_position, weather)
+	_update_light_occluders(_foot(hero_position))
+	_update_fog(_foot(hero_position), weather)
 	_overlay.queue_redraw()
 
 
@@ -269,6 +325,7 @@ func _update_camera(hero_position: Vector2) -> void:
 	var visible := _visible_playfield()
 	var viewport_size := visible.size
 	if viewport_size != _viewport_size:
+		_shadow_anchor = Vector2.INF
 		_viewport_size = viewport_size
 		queue_redraw()
 	var bounds: Rect2i = _map_rects[_map_id]
@@ -453,6 +510,8 @@ func _draw_foreground() -> void:
 		return
 	if _map_id=="home": _draw_farm()
 	_draw_water()
+	_draw_scenery_shadows()
+	_draw_lamp_halos()
 	_draw_path()
 	for actor in _actors:
 		var foot: Vector2 = actor.foot
@@ -480,26 +539,64 @@ func _draw_foreground() -> void:
 			"feature": _draw_feature(foot,actor.data)
 			"loot": _draw_loot(foot,actor.data)
 			"enemy": _draw_enemy(foot, actor.data, int(actor.frame))
-	_draw_atmosphere()
+	_draw_lamp_particles()
+	_draw_weather()
 	for effect in _state.get("effects", []):
 		_draw_effect(_foot(_at(effect)), effect)
 
 
 func _draw_water() -> void:
-	var at_cave: bool = CONTENT.MAPS[_map_id].get("weather","clear")=="cave"
-	var bright := Color("#72a8ae72") if at_cave else Color("#c4d4a766")
-	var dark := Color("#556d82") if at_cave else Color("#548078")
-	var view_rect := Rect2(_camera, _visible_playfield().size / _zoom).grow(16.0)
+	var at_cave: bool = CONTENT.MAPS[_map_id].get("weather", "clear") == "cave"
+	var bright := Color("#91c7d59c") if at_cave else Color("#bdd6d68c")
+	var dark := Color("#456687") if at_cave else Color("#457778")
+	var view_rect := Rect2(_camera, _viewport_size / _zoom).grow(16.0)
+	var torch_reflects := _hero_light.enabled and float(_state.get("player", {}).get("torchTime", 0)) > 0
 	for cell in _map_water[_map_id]:
 		var base := Vector2(cell * TILE)
 		if not view_rect.has_point(base):
 			continue
 		var seed := _seed(cell)
-		var wave := (int(_time * 2.4) + seed % 16) % 7
-		var position := base + Vector2(3 + seed % 3 + wave, 5 + seed % 7)
-		_overlay.draw_rect(Rect2(position, Vector2(2 + wave % 3, 1)), bright)
+		var wave := 0.5 + 0.5 * sin(_time * 1.9 + cell.x * 0.7 + cell.y * 1.3)
+		var position := base + Vector2(1 + seed % 4 + roundf(wave * 4), 4 + seed % 7)
+		if seed % 3 != 0:
+			_overlay.draw_rect(Rect2(position, Vector2(3 + roundf(wave * 4), 1)), Color(bright, bright.a * (0.3 + wave * 0.7)))
 		if seed % 3 == 2:
-			_overlay.draw_rect(Rect2(position + Vector2(-2, 3), Vector2(3, 1)), dark)
+			_overlay.draw_rect(Rect2(position + Vector2(1, 3), Vector2(4, 1)), dark)
+			_overlay.draw_rect(Rect2(position + Vector2(5, 3), Vector2(2, 1)), Color(bright, 0.22 * wave))
+		for lamp in _visible_lamps:
+			_draw_water_reflection(base, _foot(Vector2(lamp.cell)) - Vector2(0, 12), wave, seed, lamp.cold)
+		if torch_reflects:
+			_draw_water_reflection(base, _hero_light.position, wave, seed, false)
+
+func _draw_water_reflection(base: Vector2, source: Vector2, wave: float, seed: int, cold: bool) -> void:
+	var delta := base + Vector2(8, 8) - source
+	if delta.y < -9.0 or delta.y > 62.0 or absf(delta.x) > 27.0:
+		return
+	var strength := (1.0 - absf(delta.x) / 28.0) * (1.0 - maxf(0, delta.y) / 68.0)
+	var tint := Color("#84dcfa") if cold else Color("#ffbe76")
+	var optical_center := clampf(source.x - base.x, 4.0, 12.0)
+	var line_center := roundf(lerpf(4.0 + float(seed % 7), optical_center, 0.58) + sin(_time * 3.4 + base.y) * 2.0)
+	var length := 2.0 + roundf(strength * 7.0)
+	var shimmer := 0.22 + 0.4 * wave
+	for row in (1 if _mobile_rendering else 2):
+		var start := clampf(line_center - length / 2.0 + row * 1.0, 0.0, 16.0 - length)
+		var position := base + Vector2(start, 2.0 + float(seed % 8) + row * 4.0)
+		_overlay.draw_rect(Rect2(position, Vector2(length, 1.0)), Color(tint, strength * shimmer / float(row + 1)))
+
+func _draw_scenery_shadows() -> void:
+	var tint := Color("#0d15276c")
+	for actor in _actors:
+		var kind: String = actor.kind
+		if kind != "prop" and kind != "detail":
+			continue
+		var row := int(PROP_IDS[actor.token]) if kind == "prop" else int(actor.row)
+		if row not in SHADOW_ROWS:
+			continue
+		var foot: Vector2 = actor.foot
+
+		_overlay.draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(-0.58, -0.31), foot))
+		_draw_atlas(SCENERY, Vector2.ZERO, int(actor.seed) % 10, row, tint)
+	_overlay.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 func _draw_path() -> void:
@@ -521,15 +618,22 @@ func _draw_prop(foot: Vector2, token: String, seed: int) -> void:
 	elif token == "c":
 		frame = seed % 10
 	var tint := Color.WHITE
-	var weather: String = CONTENT.MAPS[_map_id].get("weather","clear")
-	if token in ["T","^","b"]:
-		if weather=="snow": tint=Color("#bbdce8")
-		elif weather=="sand": tint=Color("#e6bf8b")
-		elif weather=="mist": tint=Color("#b3caba")
-		var hero: Vector2 = _foot(_at(_state.get("player",{})))
-		if token in ["T","^"] and hero.y<foot.y and Rect2(foot-Vector2(19,35),Vector2(38,32)).has_point(hero):
-			tint.a=0.43
-	_draw_atlas(SCENERY, foot, frame, int(PROP_IDS[token]),tint)
+	var weather: String = CONTENT.MAPS[_map_id].get("weather", "clear")
+	if token in ["T", "^", "b"]:
+		if weather == "snow": tint = Color("#bbdce8")
+		elif weather == "sand": tint = Color("#e6bf8b")
+		elif weather == "mist": tint = Color("#b3caba")
+		var hero: Vector2 = _foot(_at(_state.get("player", {})))
+		if token in ["T", "^"] and hero.y < foot.y and Rect2(foot - Vector2(19, 35), Vector2(38, 32)).has_point(hero):
+			tint.a = 0.43
+		if token in ["T", "^"] and not _mobile_rendering:
+
+			var sway := sin(_time * 1.55 + float(seed % 101) * 0.11) * 0.043
+			_overlay.draw_set_transform_matrix(Transform2D(Vector2.RIGHT, Vector2(sway, 1.0), foot))
+			_draw_atlas(SCENERY, Vector2.ZERO, frame, int(PROP_IDS[token]), tint)
+			_overlay.draw_set_transform_matrix(Transform2D.IDENTITY)
+			return
+	_draw_atlas(SCENERY, foot, frame, int(PROP_IDS[token]), tint)
 
 
 func _draw_atlas(atlas: Texture2D, foot: Vector2, column: int, row: int, tint := Color.WHITE) -> void:
@@ -686,53 +790,109 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 
 
 func _shadow(foot: Vector2, radius: float) -> void:
-	var tint := Color("#11181f66")
-	_overlay.draw_rect(Rect2(foot - Vector2(radius - 1.0, 1), Vector2((radius - 1.0) * 2.0, 3)), tint)
-	_overlay.draw_rect(Rect2(foot - Vector2(radius, 0), Vector2(1, 1)), tint)
-	_overlay.draw_rect(Rect2(foot + Vector2(radius - 1.0, 0), Vector2(1, 1)), tint)
+	var stretch := Vector2(radius * 2.75, radius * 0.95)
+	_overlay.draw_texture_rect(_contact_shadow, Rect2(foot + Vector2(1.5, 0.75) - stretch / 2.0, stretch), false)
+
+func _create_fog() -> void:
+	var clouds := FastNoiseLite.new()
+	clouds.seed = 647
+	clouds.frequency = 0.021
+	clouds.fractal_octaves = 4
+	var pattern := NoiseTexture2D.new()
+	pattern.noise = clouds
+	pattern.width = 256
+	pattern.height = 256
+	pattern.seamless = true
+	_fog_material = ShaderMaterial.new()
+	_fog_material.shader = FOG_SHADER
+	_fog_material.set_shader_parameter("cloud_pattern", pattern)
+	_fog_material.set_shader_parameter("fine_wisps", not _mobile_rendering)
+	_fog = ColorRect.new()
+	_fog.name = "BrumaEmCamadas"
+	_fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fog.material = _fog_material
+	_fog.z_index = 2
+	add_child(_fog)
+
+func _update_fog(foot: Vector2, weather: String) -> void:
+	var visible := _visible_playfield()
+	_fog.position = visible.position
+	_fog.size = visible.size
+	var density: float = FOG_DENSITY.get(weather, 0.18)
+	_fog_material.set_shader_parameter("camera_origin", _camera)
+	_fog_material.set_shader_parameter("camera_extent", _viewport_size / _zoom)
+	_fog_material.set_shader_parameter("traveler", foot - _camera)
+	_fog_material.set_shader_parameter("fog_color", FOG_COLOR.get(weather, FOG_COLOR.clear))
+	_fog_material.set_shader_parameter("haze", maxf(density, 0.32) if _menu else density)
+	_fog_material.set_shader_parameter("tunnel", 1.0 if weather == "cave" else 0.0)
+	_fog_material.set_shader_parameter("torchlit", _hero_light.enabled and bool(_state.get("player", {}).get("torchLit", false)) and float(_state.get("player", {}).get("torchTime", 0)) > 0)
+	var sky_strength := 0.76 if _mobile_rendering else 1.0
+	if weather in ["ash", "cave", "sand", "storm"]:
+		sky_strength = 0.0
+	_fog_material.set_shader_parameter("sky_strength", sky_strength)
+	_fog_material.set_shader_parameter("daylight", _daylight)
+	_fog_material.set_shader_parameter("elapsed", _time)
 
 
-func _draw_atmosphere() -> void:
-	var dimensions := _visible_playfield().size / _zoom
-	var weather: String = CONTENT.MAPS[_map_id].get("weather","clear")
-	if weather in ["snow","rain","storm","sand","ash"]:
-		var tint := Color("#d8e9eea0") if weather == "snow" else (Color("#e0ad6b88") if weather in ["sand","ash"] else Color("#93c9e588"))
-		for i in 64:
-			var pos := _camera + Vector2(fposmod(i*47.0+_time*(23.0 if weather in ["sand","ash"] else 8.0),dimensions.x),fposmod(i*73.0+_time*(12.0 if weather in ["snow","sand","ash"] else 125.0),dimensions.y))
-			if weather in ["rain","storm"]:
-				_overlay.draw_line(pos,pos+Vector2(-2,7),tint,0.65)
+func _draw_weather() -> void:
+	var dimensions := _viewport_size / _zoom
+	var weather: String = CONTENT.MAPS[_map_id].get("weather", "clear")
+	if weather in ["snow", "rain", "storm", "sand", "ash"]:
+		var tint := Color("#d8e9eea0") if weather == "snow" else (Color("#e0ad6b88") if weather in ["sand", "ash"] else Color("#93c9e588"))
+		for i in (40 if _mobile_rendering else 78):
+			var pos := _camera + Vector2(fposmod(i * 47.0 + _time * (23.0 if weather in ["sand", "ash"] else 8.0), dimensions.x), fposmod(i * 73.0 + _time * (12.0 if weather in ["snow", "sand", "ash"] else 125.0), dimensions.y))
+			if weather in ["rain", "storm"]:
+				_overlay.draw_line(pos, pos + Vector2(-2, 7), tint, 0.65)
 			else:
-				_overlay.draw_rect(Rect2(pos.round(),Vector2.ONE*(2 if i%3==0 else 1)),tint)
-	var cave := weather == "cave"
-	for index in (15 if cave else 11):
-		var origin := Vector2(fmod(83.0 * index + 11.0, dimensions.x), fmod(index * 59.0 + 17.0, dimensions.y))
-		var motion := Vector2(sin(_time * 0.7 + index) * 10.0, cos(_time * 0.7 + index) * 5.0)
-		var opacity := 0.14 + 0.26 * absf(sin(_time * 0.85 + index))
-		var hue := Color(0.56, 0.68, 0.72, opacity) if cave else Color(0.91, 0.86, 0.51, opacity)
-		_overlay.draw_rect(Rect2((_camera + origin + motion).round(), Vector2.ONE), hue)
+				_overlay.draw_rect(Rect2(pos.round(), Vector2.ONE * (2 if i % 3 == 0 else 1)), tint)
+	var hue: Color = FOG_COLOR.get(weather, FOG_COLOR.clear)
+	for index in (12 if _mobile_rendering else 24):
+		var depth := 0.45 + float(index % 4) * 0.18
+		var origin := Vector2(83.0 * index + 11.0, index * 59.0 + 17.0)
+		var motion := Vector2(_time * 3.5, cos(_time * 0.72 + index) * 9.0)
+		var drift := origin + motion * depth - _camera * depth
+		var position := _camera + Vector2(fposmod(drift.x, dimensions.x), fposmod(drift.y, dimensions.y))
+		var opacity := (0.09 + 0.4 * pow(maxf(0.0, sin(_time + index)), 2.0)) * depth
+		_overlay.draw_rect(Rect2(position.round(), Vector2.ONE), Color(hue.lightened(0.35), opacity))
+
+func _draw_lamp_particles() -> void:
+	for lamp in _visible_lamps:
+		var cold: bool = lamp.cold
+		var foot := _foot(Vector2(lamp.cell)) - Vector2(0, 12)
+		var tint := Color("#a0e0e0") if cold else Color("#ffce92")
+		for index in (2 if cold else 5):
+			var age := fposmod(_time * (0.3 if cold else 0.64) + index * 0.23 + foot.x * 0.017, 1.0)
+			var bend := sin(age * 3.5 + index * 5.0) * (2.0 + age * 6.0)
+			var location := (foot + Vector2(bend, - age * (15.0 + index * 3.0))).round()
+			_overlay.draw_rect(Rect2(location, Vector2.ONE), Color(tint, sin(age * PI) * 0.84))
+
+func _draw_lamp_halos() -> void:
+	var visible := Rect2(_camera, _viewport_size / _zoom).grow(24.0)
+	for lamp in _map_lamps[_map_id]:
+		var origin := _foot(Vector2(lamp.cell)) - Vector2(0, 15)
+		if not visible.has_point(origin):
+			continue
+		var cold: bool = lamp.cold
+		var pulse := 1.0 if cold else 0.87 + 0.13 * sin(_time * 8.7 + origin.x)
+		var radius := Vector2(23.0, 19.0) * pulse
+		var light := Color("#66bdd83b") if cold else Color("#fbad525e")
+		_overlay.draw_texture_rect(_lamp_halo, Rect2(origin - radius, radius * 2.0), false, light)
 
 
 func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 	var kind := str(effect.get("kind", ""))
-	if kind in ["rune_burst","enemy_bolt"]:
-		var hue := Color(Rules.ELEMENTS.get(effect.get("element","physical"),Rules.ELEMENTS.physical).color)
-		var ttl: float = float(effect.get("ttl",0.5))
-		var age: float = 1.0-clampf(ttl/(0.5 if kind=="rune_burst" else 0.3),0,1)
-		var source := _foot(Vector2(effect.originX,effect.originY))-Vector2(0,12)
-		var target := foot-Vector2(0,9)
-		var orb := source.lerp(target,minf(1.0,age*2.5))
-		_overlay.draw_line(source,orb,Color(hue,0.55*(1-age)),2)
-		_overlay.draw_circle(orb,3,Color(hue,1-age*0.4))
-		if age>0.28:
-			var radius: float = (22.0 if int(effect.get("area",0))>0 else 13.0)*age
-			_overlay.draw_arc(target,radius,0,TAU,24,Color(hue,1-age),2)
-			for i in 10:
-				var p := target+Vector2.from_angle(float(i)/10*TAU)*radius
-				_overlay.draw_rect(Rect2(p.round(),Vector2(2,2)),Color(hue,1-age))
+	if kind in ["rune_burst", "enemy_bolt"]:
+		_draw_spell(foot, effect, kind == "rune_burst")
 		return
-	if kind=="blast":
-		var age: float = 1.0-clampf(float(effect.get("ttl",0.84))/0.84,0,1)
-		_overlay.draw_arc(foot,8+age*45,0,TAU,32,Color("#ffad71")*Color(1,1,1,1-age),2)
+	if kind == "blast":
+		var age := 1.0 - clampf(float(effect.get("ttl", 0.84)) / 0.84, 0.0, 1.0)
+		var radius := lerpf(8.0, 52.0, 1.0 - (1.0 - age) * (1.0 - age))
+		var dust := PackedVector2Array()
+		for i in range(25):
+			var offset := Vector2.from_angle(TAU * i / 24.0) * radius
+			dust.append(foot + offset * Vector2(1, 0.72))
+		_overlay.draw_polyline(dust, Color(0.38, 0.12, 0.12, (1.0 - age) * 0.56), 3.1, true)
+		_overlay.draw_polyline(dust, Color(0.9, 0.49, 0.31, (1.0 - age) * 0.78), 1.1, true)
 		return
 	if kind in ["strike", "ability"]:
 		_draw_strike(foot, effect, kind == "ability")
@@ -746,15 +906,12 @@ func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 		tint = Color("#bce5e9")
 	elif kind == "hurt":
 		tint = Color("#fa8183")
-	if Rules.ELEMENTS.has(effect.get("element","")) and not (kind=="hurt" and effect.element=="physical"):
-		tint=Color(Rules.ELEMENTS[effect.element].color)
-	if age < 0.5 and kind in ["damage", "hurt", "skill", "heal","rune"]:
-		var strength := 5.0 if kind == "skill" else 3.0
-		for index in 7:
-			var angle := float(index) / 7.0 * TAU
-			var spark := (foot - Vector2(0, 8) + Vector2.from_angle(angle) * (2.0 + age * 25.0)).round()
-			var alpha := Color(tint, 1.0 - age * 2.0)
-			_overlay.draw_rect(Rect2(spark, Vector2(strength / 2.0, 1)), alpha)
+	var element := str(effect.get("element", ""))
+	if Rules.ELEMENTS.has(element) and not (kind == "hurt" and element == "physical"):
+		tint = Color(Rules.ELEMENTS[element].color)
+	if age < 0.5 and(kind in ["hurt", "skill", "heal"] or(kind == "damage" and element not in ["", "physical"])):
+		var flow := Vector2.UP if kind == "heal" else Vector2.DOWN
+		_draw_impact(foot - Vector2(0, 8), flow, tint, age * 2.0)
 	if phrase.is_empty():
 		return
 	var font := ThemeDB.fallback_font
@@ -762,29 +919,144 @@ func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 	var width := font.get_string_size(phrase, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var origin := (foot - Vector2(width / 2.0, 23.0 + age * 13.0)).round()
 	var alpha := Color(tint, 1.0 - age * age)
-	_overlay.draw_string_outline(font, origin, phrase, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 2, Color(0.07, 0.07, 0.10, alpha.a))
+	_overlay.draw_string_outline(font, origin, phrase, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 2, Color(0.07, 0.07, 0.1, alpha.a))
 	_overlay.draw_string(font, origin, phrase, HORIZONTAL_ALIGNMENT_LEFT, -1, size, alpha)
 
-
 func _draw_strike(foot: Vector2, effect: Dictionary, ability: bool) -> void:
-	var origin := _foot(Vector2(float(effect.get("originX", 0)), float(effect.get("originY", 0)))) - Vector2(0, 10)
+	var origin := _foot(Vector2(float(effect.get("originX", effect.x)), float(effect.get("originY", effect.y)))) - Vector2(0, 10)
 	var target := foot - Vector2(0, 10)
 	var age := 1.0 - clampf(float(effect.get("ttl", 0.25)) / 0.25, 0.0, 1.0)
 	var class_id := str(effect.get("classId", "guardian"))
-	var shade := Color("#d2f3f5") if class_id == "mystic" else Color("#f4c382")
+	var direction := origin.direction_to(target)
+	if direction == Vector2.ZERO:
+		direction = Vector2.RIGHT
+	var shade := Color("#bdd9eb") if class_id == "mystic" else Color("#e9aa72")
 	if class_id == "guardian":
-		var direction := (target - origin).angle()
-		var radius := 7.0 + age * 4.0
-		var center := origin.lerp(target, 0.56)
-		_overlay.draw_arc(center, radius, direction - 0.92 + age, direction + 0.68 + age, 8, Color(shade, 1.0 - age), 2.0 if ability else 1.0)
+		_draw_blade_sweep(origin.lerp(target, 0.46), direction.angle(), origin.distance_to(target), age, ability)
+		_draw_impact(target, direction, shade, age)
 		return
-	var head := origin.lerp(target, minf(1.0, age * 1.38)).round()
-	var tail := origin.lerp(target, maxf(0.0, age * 1.38 - 0.44)).round()
-	_overlay.draw_line(tail, head, Color(shade, 0.85 - age * 0.55), 2.0 if ability else 1.0)
-	_overlay.draw_rect(Rect2(head - Vector2.ONE, Vector2(3, 3)), Color(shade, 1.0 - age * 0.72))
-	if ability and age > 0.7:
-		var radius := 3.0 + (age - 0.7) * 30.0
-		_overlay.draw_arc(target, radius, 0.0, TAU, 12, Color(shade, (1.0 - age) * 2.0), 1.0)
+	var head := origin.lerp(target, minf(1.0, age / 0.59))
+	var tail := head - direction * minf(head.distance_to(origin), 17.0 if ability else 10.0)
+	var opacity := lerpf(0.9, 0.0, smoothstep(0.55, 1.0, age))
+	_overlay.draw_line(tail, head, Color(shade.darkened(0.45), opacity * 0.7), 3.0 if ability else 2.0, true)
+	if class_id == "scout":
+		var wing := direction.orthogonal()
+		_overlay.draw_line(tail, head, Color(shade, opacity), 1.0, true)
+		_overlay.draw_colored_polygon(PackedVector2Array([
+			head + direction * 3.0, head - direction * 1.8 + wing * 1.6,
+			head - direction * 1.8 - wing * 1.6,
+		]), Color("#f8dfb8", opacity))
+	else:
+		_overlay.draw_line(tail, head, Color(shade, opacity), 1.5, true)
+		_draw_fx_diamond(head, 3.0 if ability else 2.1, Color(shade.lightened(0.32), opacity))
+	if age > 0.53:
+		var impact_age := (age - 0.53) / 0.47
+		_draw_impact(target, direction, shade, impact_age)
+		if ability and class_id == "mystic":
+			_overlay.draw_arc(target, 3.0 + impact_age * 8.0, 0.0, TAU, 15, Color(shade, (1.0 - impact_age) * 0.62), 1.0, true)
+
+func _draw_blade_sweep(center: Vector2, heading: float, reach: float, age: float, ability: bool) -> void:
+	var sweep := heading - 1.25 + age * 1.65
+	var radius := clampf(reach * 0.53, 7.0, 19.0) + age * 2.0 + (2.0 if ability else 0.0)
+	var edge := PackedVector2Array()
+	var back := PackedVector2Array()
+	for i in range(9):
+		var t := i / 8.0
+		var unit := Vector2.from_angle(sweep + t * 1.87)
+		var width := 0.4 + sin(t * PI) * (5.0 if ability else 3.15)
+		edge.append(center + unit * radius)
+		back.append(center + unit * (radius - width))
+	var ribbon := edge.duplicate()
+	back.reverse()
+	ribbon.append_array(back)
+	var remaining := 1.0 - age
+	_overlay.draw_arc(center, radius - 2.4, sweep - 0.35, sweep + 1.22, 8, Color(0.66, 0.34, 0.21, remaining * 0.42), 2.3, true)
+	_overlay.draw_colored_polygon(ribbon, Color(0.89, 0.51, 0.28, remaining * 0.68))
+	_overlay.draw_polyline(edge, Color(1.0, 0.87, 0.68, remaining * 0.94), 1.15, true)
+
+func _draw_impact(center: Vector2, direction: Vector2, shade: Color, age: float) -> void:
+	if age >= 1.0:
+		return
+	var alpha := (1.0 - age) * 0.82
+	var count := 3 if _mobile_rendering else 4
+	for i in range(count):
+		var angle := (i - (count - 1) * 0.5) * 0.53
+		var ray := direction.rotated(angle)
+		var tip := center + ray * (2.0 + age * (12.0 + float(i % 2) * 5.0))
+		_overlay.draw_line(tip - ray * (2.0 + age * 2.0), tip, Color(shade, alpha), 1.0, true)
+
+func _draw_spell(foot: Vector2, effect: Dictionary, rune: bool) -> void:
+	var element := str(effect.get("element", "physical"))
+	var hue := Color(Rules.ELEMENTS.get(element, Rules.ELEMENTS.physical).color)
+	var lifespan := 0.5 if rune else 0.3
+	var age := 1.0 - clampf(float(effect.get("ttl", lifespan)) / lifespan, 0.0, 1.0)
+	var source := _foot(Vector2(effect.originX, effect.originY)) - Vector2(0, 12)
+	var target := foot - Vector2(0, 9)
+	var direction := source.direction_to(target)
+	var orb := source.lerp(target, minf(1.0, age / 0.43))
+	var trail := orb - direction * minf(orb.distance_to(source), 21.0 if rune else 14.0)
+	var alpha := 1.0 - smoothstep(0.35, 0.86, age)
+	if age < 0.86:
+		if element == "lightning" and trail.distance_squared_to(orb) > 1.0:
+			var bolt := PackedVector2Array([trail])
+			for i in range(1, 6):
+				var t := i / 6.0
+				var branch := sin(t * PI) * (2.8 if i % 2 == 0 else -2.8)
+				bolt.append(trail.lerp(orb, t) + direction.orthogonal() * branch)
+			bolt.append(orb)
+			_overlay.draw_polyline(bolt, Color(hue.darkened(0.5), alpha * 0.72), 3.0, true)
+			_overlay.draw_polyline(bolt, Color(hue, alpha * 0.93), 1.35, true)
+		else:
+			_overlay.draw_line(trail, orb, Color(hue.darkened(0.26), alpha * 0.56), 3.3, true)
+			_overlay.draw_line(trail.lerp(orb, 0.35), orb, Color(hue, alpha * 0.88), 1.2, true)
+			_draw_fx_diamond(orb, 3.4 if rune else 2.4, Color(hue.lightened(0.28), alpha * 0.86))
+	if age > 0.33:
+		var impact_age := (age - 0.33) / 0.67
+		var radius := lerpf(4.0, 23.0 if int(effect.get("area", 0)) > 0 else 13.0, impact_age)
+		_draw_spell_impact(target, element, hue, radius, impact_age)
+
+func _draw_spell_impact(center: Vector2, element: String, hue: Color, radius: float, age: float) -> void:
+	var alpha := (1.0 - age) * 0.8
+	match element:
+		"ice", "light":
+			var scale := 0.46 if element == "ice" else 0.59
+			var rotation := -0.3 if element == "ice" else 0.0
+			for i in range(4):
+				var ray := Vector2.from_angle(i * PI / 2.0 + rotation)
+				var base := center + ray * (radius * 0.34)
+				var wing := ray.orthogonal() * (1.0 + (1.0 - age) * 1.1)
+				_overlay.draw_colored_polygon(PackedVector2Array([
+					base - wing, base + ray * radius * scale, base + wing, base - ray * 1.7,
+				]), Color(hue, alpha))
+			_overlay.draw_arc(center, radius * 0.55, 0.0, TAU, 16, Color(hue, alpha * 0.48), 1.0, true)
+		"shadow":
+			_overlay.draw_circle(center, radius * 0.49, Color(0.15, 0.11, 0.22, alpha * 0.7))
+			_overlay.draw_arc(center, radius, age, age + 4.4, 19, Color(hue, alpha * 0.85), 1.2, true)
+			_overlay.draw_arc(center, radius * 0.69, - age - 0.8, - age + 2.7, 12, Color(hue, alpha * 0.53), 1.0, true)
+		"poison":
+			var count := 3 if _mobile_rendering else 5
+			for i in range(count):
+				var bubble := center + Vector2.from_angle(i * TAU / count + 0.24) * radius * 0.84 - Vector2(0, age * 3.0)
+				_overlay.draw_circle(bubble, 2.1 + i % 2, Color(hue.darkened(0.25), alpha * 0.39))
+				_overlay.draw_arc(bubble, 2.1 + i % 2, PI, TAU, 5, Color(hue, alpha * 0.85), 1.0)
+		"fire":
+			_overlay.draw_arc(center, radius * 0.77, 0.24, 3.01, 12, Color(hue.darkened(0.14), alpha * 0.72), 1.2, true)
+			for i in range(3):
+				var base := center + Vector2((i - 1) * radius * 0.43, 1.5)
+				var lift := radius * (0.83 if i == 1 else 0.57)
+				_overlay.draw_colored_polygon(PackedVector2Array([
+					base - Vector2(1.4, 0), base + Vector2(-1.7, - lift * 0.55),
+					base + Vector2(2.4, - lift), base + Vector2(1.8, - lift * 0.28),
+				]), Color(hue if i != 1 else hue.lightened(0.31), alpha))
+		_:
+			_overlay.draw_arc(center, radius, -0.3, 4.25, 18, Color(hue, alpha * 0.74), 1.25, true)
+			_draw_impact(center, Vector2.UP, hue, age)
+
+func _draw_fx_diamond(center: Vector2, radius: float, tint: Color) -> void:
+	_overlay.draw_colored_polygon(PackedVector2Array([
+		center + Vector2.UP * radius, center + Vector2.RIGHT * radius,
+		center + Vector2.DOWN * radius, center + Vector2.LEFT * radius,
+	]), tint)
 
 
 func _is_boss(id: String) -> bool:
@@ -898,57 +1170,100 @@ func _draw_new_monster(foot: Vector2, spec: Dictionary, boss: bool, frame: int) 
 	if boss:
 		_overlay.draw_arc(origin+Vector2(0,-18),7,PI,TAU,10,Color("#efb963"),1.2)
 
-func _new_light(diameter: int, tint: Color) -> PointLight2D:
+func _radial_texture(diameter: int, colors: PackedColorArray) -> GradientTexture2D:
 	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0,0.32,1.0])
-	g.colors = PackedColorArray([Color(1,1,1,0.85),Color(1,1,1,0.5),Color(1,1,1,0)])
+	g.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+	g.colors = colors
 	var texture := GradientTexture2D.new()
 	texture.gradient = g
 	texture.width = diameter
 	texture.height = diameter
 	texture.fill = GradientTexture2D.FILL_RADIAL
-	texture.fill_from = Vector2(0.5,0.5)
-	texture.fill_to = Vector2(1.0,0.5)
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	return texture
+
+func _new_light(diameter: int, tint: Color) -> PointLight2D:
 	var light := PointLight2D.new()
-	light.texture = texture
+	light.texture = _radial_texture(diameter, PackedColorArray([
+		Color(1, 1, 1, 0.95), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0),
+	]))
 	light.color = tint
 	light.energy = 0.7
 	light.enabled = false
 	_overlay.add_child(light)
 	return light
 
+func _configure_light_shadow(light: PointLight2D) -> void:
+	light.shadow_enabled = true
+	light.shadow_color = Color("#131a2985")
+	light.shadow_filter = Light2D.SHADOW_FILTER_NONE if _mobile_rendering else Light2D.SHADOW_FILTER_PCF5
+	light.shadow_filter_smooth = 1.4
 
-func _update_lighting(player: Dictionary, hero: Vector2) -> void:
-	var weather: String = CONTENT.MAPS[_map_id].get("weather","clear")
-	var minutes: float = float(player.get("worldMinutes",540))
-	var sunlight := clampf((sin((minutes-360.0)/1440.0*TAU)+0.18)/0.55,0,1)
-	var day := Color("#eef0df")
-	var night := Color("#64738a")
-	var color := night.lerp(day,sunlight)
-	if weather=="cave":
-		color = Color("#637184")
-	elif weather in ["storm","ash"]:
-		color = color.lerp(Color("#a28491"),0.45)
-	elif weather=="rain":
-		color = color.lerp(Color("#9eb8bc"),0.35)
+func _update_light_occluders(focus: Vector2) -> void:
+	var anchor := focus.snapped(Vector2.ONE * 32.0)
+	if anchor == _shadow_anchor:
+		return
+	_shadow_anchor = anchor
+	var view := Rect2(_camera, _viewport_size / _zoom).grow(74.0)
+	var candidates: Array[Rect2] = []
+	for bounds in _occluder_bounds:
+		if view.intersects(bounds):
+			candidates.append(bounds)
+	candidates.sort_custom(func(a: Rect2, b: Rect2) -> bool:
+		return a.get_center().distance_squared_to(anchor) < b.get_center().distance_squared_to(anchor)
+	)
+	var count := mini(candidates.size(), 28 if _mobile_rendering else 72)
+	while _occluders.size() < count:
+		var occluder := LightOccluder2D.new()
+		occluder.sdf_collision = false
+		occluder.occluder = OccluderPolygon2D.new()
+		_overlay.add_child(occluder)
+		_occluders.append(occluder)
+	for i in _occluders.size():
+		var occluder := _occluders[i]
+		occluder.visible = i < count
+		if not occluder.visible:
+			continue
+		var bounds := candidates[i]
+		occluder.position = bounds.position
+		occluder.occluder.polygon = PackedVector2Array([
+			Vector2.ZERO, Vector2(bounds.size.x, 0), bounds.size, Vector2(0, bounds.size.y),
+		])
+
+
+func _update_lighting(player: Dictionary, hero: Vector2, weather: String) -> void:
+	var minutes: float = float(player.get("worldMinutes", 540))
+	var sunlight := clampf((sin((minutes - 360.0) / 1440.0 * TAU) + 0.18) / 0.55, 0, 1)
+	_daylight = 0.3 if _menu else sunlight
+	var day := Color("#e4e8df")
+	var night := Color("#657699")
+	var color := night.lerp(day, sunlight)
+	match weather:
+		"cave": color = Color("#7184a5")
+		"storm", "ash": color = color.lerp(Color("#92859d"), 0.55)
+		"mist", "rain": color = color.lerp(Color("#8ca8b4"), 0.46)
+		"snow": color = color.lerp(Color("#a6c3e3"), 0.3)
+		"sand": color = color.lerp(Color("#ceab85"), 0.4)
 	if _menu:
-		color = Color("#bcc8d2")
+		color = Color("#bdc6d5")
 	_ambient.color = color
-	var lit: bool = player.get("torchLit",false) and float(player.get("torchTime",0))>0
-	var dark: bool = sunlight<0.65 or weather in ["cave","ash","storm"]
-	_hero_light.enabled = not _menu and (dark or lit)
-	_hero_light.position = _foot(hero)-Vector2(0,12)
+	var lit: bool = player.get("torchLit", false) and float(player.get("torchTime", 0)) > 0
+	var dark: bool = sunlight < 0.65 or weather in ["cave", "ash", "storm"]
+	_hero_light.enabled = not _menu and(dark or lit)
+	_hero_light.shadow_enabled = _hero_light.enabled
+	_hero_light.position = _foot(hero) - Vector2(0, 12)
 	_hero_light.texture_scale = 1.8 if lit else 0.65
-	_hero_light.energy = (1.2+sin(_time*10)*0.08) if lit else 0.34
+	_hero_light.energy = (1.28 + sin(_time * 10.0) * 0.06 + sin(_time * 7.7) * 0.07) if lit else 0.44
 	_hero_light.color = Color("#ffd190") if lit else Color("#a8bdd9")
 	for i in _gate_lights.size():
 		var light: PointLight2D = _gate_lights[i]
 		var gates: Array = CONTENT.MAPS[_map_id].exits
 		light.enabled = not _menu and dark and i < gates.size()
 		if light.enabled:
-			light.position = _foot(Vector2(gates[i].x,gates[i].y))-Vector2(0,8)
-			light.energy = 0.58+sin(_time*4+i)*0.10
-	_update_scene_lights(hero,dark or _menu)
+			light.position = _foot(Vector2(gates[i].x, gates[i].y)) - Vector2(0, 8)
+			light.energy = 0.58 + sin(_time * 4 + i) * 0.1
+	_update_scene_lights(hero, dark or _menu)
 
 
 func _draw_pet(foot: Vector2, actor: Dictionary, frame: int) -> void:
@@ -1104,18 +1419,23 @@ func _draw_feature(foot: Vector2, data: Dictionary) -> void:
 
 
 func _update_scene_lights(hero: Vector2, dark: bool) -> void:
-	var lamps: Array = _map_lamps.get(_map_id,[])
-	var sorted: Array = lamps.filter(func(lamp: Dictionary): return Vector2(lamp.cell).distance_squared_to(hero)<225.0)
-	sorted.sort_custom(func(a: Dictionary,b: Dictionary): return Vector2(a.cell).distance_squared_to(hero)<Vector2(b.cell).distance_squared_to(hero))
+	var lamps: Array = _map_lamps.get(_map_id, [])
+	var nearby: Array = lamps.filter(func(lamp: Dictionary): return Vector2(lamp.cell).distance_squared_to(hero) < 225.0)
+	nearby.sort_custom(func(a: Dictionary, b: Dictionary): return Vector2(a.cell).distance_squared_to(hero) < Vector2(b.cell).distance_squared_to(hero))
+	_visible_lamps.clear()
 	for i in _scene_lights.size():
 		var light: PointLight2D = _scene_lights[i]
-		light.enabled = dark and i<sorted.size() and Vector2(sorted[i].cell).distance_squared_to(hero)<225.0
-		if light.enabled:
-			var lamp: Dictionary = sorted[i]
-			light.position = _foot(Vector2(lamp.cell))-Vector2(0,15)
-			light.color = Color("#7cc7cf") if lamp.cold else Color("#ffcb7a")
-			light.energy = 0.42 if lamp.cold else 0.74+sin(_time*7+i)*0.06
-			light.texture_scale = 0.75 if lamp.cold else 1.0
+		light.enabled = i < nearby.size()
+		light.shadow_enabled = not _mobile_rendering and dark and i < 2 and light.enabled
+		if not light.enabled:
+			continue
+		var lamp: Dictionary = nearby[i]
+		_visible_lamps.append(lamp)
+		light.position = _foot(Vector2(lamp.cell)) - Vector2(0, 15)
+		light.color = Color("#78bdd7") if lamp.cold else Color("#ffb266")
+		light.energy = 0.52 if lamp.cold else 0.94 + sin(_time * 6.7 + i * 2.4) * 0.09
+		light.energy *= 1.0 if dark else 0.61
+		light.texture_scale = 0.88 if lamp.cold else 1.12
 
 
 func _draw_afflictions(foot: Vector2, actor: Dictionary) -> void:

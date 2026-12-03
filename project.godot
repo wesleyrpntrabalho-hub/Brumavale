@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Brumavale"
-config/version="1.9.1"
+config/version="1.9.2"
 run/main_scene="res://boot/launcher.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://assets/ui/crest.png"
@@ -34,7 +34,7 @@ window/handheld/orientation=6
 
 textures/canvas_textures/default_texture_filter=0
 textures/vram_compression/import_etc2_astc=true
-environment/defaults/default_clear_color=Color(0.058, 0.082, 0.064, 1)
+environment/defaults/default_clear_color=Color(0.055, 0.071, 0.098, 1)
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

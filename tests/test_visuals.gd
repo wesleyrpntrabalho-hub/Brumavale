@@ -50,6 +50,12 @@ func _run() -> void:
 		for key in world._chunk_nodes:
 			var data: Dictionary=world._chunk_data[key]
 			check(data.texture.get_size()==Vector2(data.rect.size*32) and data.rect.size.x<=World.CHUNK and data.rect.size.y<=World.CHUNK,"bounded tile chunk "+key)
+		check(world._fog.get_global_rect().is_equal_approx(world._visible_playfield()),"fog stays inside map "+id)
+		check(world._fog.mouse_filter==Control.MOUSE_FILTER_IGNORE,"fog never captures touch")
+		var weather: String=map.get("weather","clear")
+		check(is_equal_approx(float(world._fog_material.get_shader_parameter("haze")),float(World.FOG_DENSITY.get(weather,0.18))),"regional haze "+id)
+		check(float(world._fog_material.get_shader_parameter("tunnel"))==(1.0 if weather=="cave" else 0.0),"cave depth "+id)
+		check(world._occluders.size()<=72,"bounded dynamic shadow geometry")
 		check(world._ground.texture_filter==CanvasItem.TEXTURE_FILTER_NEAREST,"sharp pixels "+id)
 		check(world._ground_cache.size()<=World.MAX_CACHED_CHUNKS,"bounded map memory")
 		check(world._ground.scale==Vector2.ONE*world._zoom*0.5,"art scale "+id)
@@ -59,6 +65,39 @@ func _run() -> void:
 			for y in map.height:
 				for x in map.width:
 					check(world.is_walkable(id,x,y)==not C.BLOCKED_TILES.contains(map.tiles[y][x]),"legacy visual walkability "+id+" "+str(Vector2i(x,y)))
+	# Real rendering inputs: toggle torch, animate effects, change weather,
+	# and exercise reduced mobile limits without altering player saves.
+	model._destination("cave",C.MAPS.cave.start)
+	var p: Dictionary=model.state.player
+	p.torchLit=true
+	p.torchTime=300.0
+	world.update_world(model,0.1)
+	await process_frame
+	check(world._hero_light.enabled and world._hero_light.texture_scale>1.0,"torch lights cave")
+	check(world._fog_material.get_shader_parameter("torchlit")==true,"torch illuminates floating dust")
+	check(world._fog_material.get_shader_parameter("sky_strength")==0.0,"no sunlight shafts inside mine")
+	check(world._fog_material.get_shader_parameter("cloud_pattern") is NoiseTexture2D,"cached cloud texture")
+	check(world._occluder_bounds.size()>0,"cave walls cast shadows")
+	p.torchTime=0.0
+	world.update_world(model,0.1)
+	check(world._fog_material.get_shader_parameter("torchlit")==false,"expired torch stops lighting dust")
+	model.state.effects=[]
+	for branch in ["guardian","scout","mystic"]:
+		model.state.effects.append({"kind":"strike","classId":branch,"x":p.x+1,"y":p.y,"originX":p.x,"originY":p.y,"ttl":0.14})
+	for element in ["fire","ice","lightning","poison","light","shadow"]:
+		model.state.effects.append({"kind":"rune_burst","element":element,"x":p.x+1,"y":p.y,"originX":p.x,"originY":p.y,"ttl":0.2,"area":1})
+	world.update_world(model,0.1)
+	await process_frame
+	# A second instance exercises the same resource budget as an Android APK.
+	var mobile=World.new()
+	mobile._mobile_rendering=true
+	root.add_child(mobile)
+	mobile.update_world(model,0.1)
+	await process_frame
+	check(mobile._scene_lights.size()==4 and mobile._gate_lights.size()==2,"mobile light budget")
+	check(mobile._occluders.size()<=28,"mobile shadow budget")
+	check(mobile._fog_material.get_shader_parameter("fine_wisps")==false,"mobile fog sample budget")
+	mobile.queue_free()
 	world.queue_free()
 	await process_frame
 	print("BRUMAVALE VISUAL TESTS: ", "OK" if failures==0 else "%d failures" % failures)

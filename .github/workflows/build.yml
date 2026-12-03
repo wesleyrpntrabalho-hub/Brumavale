@@ -54,7 +54,24 @@ jobs:
         run: |
           set -euo pipefail
           : "${ANDROID_HOME:?Android SDK unavailable}"
-          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "build-tools;35.0.1" "platforms;android-35"
+          # GitHub runners may have the SDK installed without sdkmanager in PATH.
+          # Use existing packages when present, otherwise locate the command line tools.
+          if [ ! -x "$ANDROID_HOME/build-tools/35.0.1/apksigner" ] || [ ! -d "$ANDROID_HOME/platforms/android-35" ] || [ ! -x "$ANDROID_HOME/platform-tools/adb" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+            if [ -z "$SDKMANAGER" ]; then
+              SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+            fi
+            if [ -z "$SDKMANAGER" ]; then
+              curl -fL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/android-tools.zip
+              unzip -q /tmp/android-tools.zip -d /tmp/android-tools
+              mkdir -p "$ANDROID_HOME/cmdline-tools"
+              mv /tmp/android-tools/cmdline-tools "$ANDROID_HOME/cmdline-tools/brumavale"
+              SDKMANAGER="$ANDROID_HOME/cmdline-tools/brumavale/bin/sdkmanager"
+            fi
+            yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+            "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "build-tools;35.0.1" "platforms;android-35"
+          fi
+          ls "$ANDROID_HOME/build-tools/35.0.1/apksigner" "$ANDROID_HOME/platform-tools/adb"
           mkdir -p "$HOME/.config/godot"
           # The headless editor uses these settings for Android export.
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\nexport/android/debug_keystore_user = "%s"\nexport/android/debug_keystore_pass = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" "$RUNNER_TEMP/brumavale.keystore" androiddebugkey android > "$HOME/.config/godot/editor_settings-4.7.tres"

@@ -5,7 +5,7 @@ const Content = preload("res://game/content.gd")
 const Rules = preload("res://game/combat_rules.gd")
 const DIRECTIONS = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT]
 const NO_TILE = Vector2i(-1, -1)
-const SAVE_VERSION = 7
+const SAVE_VERSION = 8
 const MASTERY_CAP = 60
 const TECHNIQUE_CAP = 10
 const ADVANCED_CAP = 5
@@ -435,9 +435,10 @@ func restore(value: Variant) -> bool:
 		if json.parse(value) != OK:
 			return false
 		saved = json.data
-	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == 6 or saved.get("version") == SAVE_VERSION):
+	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == 6 or saved.get("version") == 7 or saved.get("version") == SAVE_VERSION):
 		return false
 	saved = saved.duplicate(true)
+	var old_version: int = int(saved.version)
 	# Old saves keep their invested ranks. The retired pool is archived, never spent.
 	if saved.get("version") == 1 and saved.get("player") is Dictionary and saved.get("worlds") is Dictionary and saved.get("quest") is Dictionary:
 		var old_player: Dictionary = saved.player
@@ -459,8 +460,12 @@ func restore(value: Variant) -> bool:
 				player.nextXp = _level_threshold(int(player.level))
 				player.xp = mini(player.nextXp-1,floori(float(player.xp)/old_threshold*player.nextXp))
 		for id in Content.MAPS:
+			var map: Dictionary = Content.MAPS[id]
 			if not saved.worlds.has(id):
-				saved.worlds[id] = {"enemies": _map_spawns(Content.MAPS[id]), "loot": []}
+				saved.worlds[id] = {"enemies": _map_spawns(map), "loot": []}
+			elif old_version < 8 and saved.worlds[id] is Dictionary and saved.worlds[id].get("enemies") is Array and saved.worlds[id].enemies.size() == int(map.base_enemy_count):
+				# Append stable spawns; never reset/reorder the originals.
+				saved.worlds[id].enemies.append_array(_map_spawns(map).slice(int(map.base_enemy_count)))
 		saved.version = SAVE_VERSION
 	var map_id = saved.get("mapId")
 	if not Content.MAPS.has(map_id) or not _valid_player(Content.MAPS[map_id], saved.get("player")):
@@ -551,11 +556,18 @@ func _map_spawns(map: Dictionary) -> Array:
 	var enemies: Array = []
 	for spawn in map.enemies:
 		var spec: Dictionary = Content.ENEMY_TYPES[spawn.type]
-		enemies.append({
+		var elite: bool = spawn.get("elite",false)
+		var hp: int = roundi(float(spec.hp)*1.65) if elite else int(spec.hp)
+		var enemy := {
 			"id": spawn.id, "type": spawn.type, "x": spawn.x, "y": spawn.y, "homeX": spawn.x, "homeY": spawn.y,
-			"hp": spec.hp, "maxHp": spec.hp, "alive": true, "facing": "down",
+			"hp": hp, "maxHp": hp, "alive": true, "facing": "down",
 			"moveWait": 0.25 + (enemies.size() % 3) * 0.13, "attackWait": 0.8, "stun": 0.0, "slow": 0.0, "respawn": 0.0, "afflictions":{},"shotTimer":0.0,"elementHits":0,
-		})
+		}
+		if elite:
+			enemy["elite"] = true
+			enemy["elite_name"] = spawn.elite_name
+			enemy["rare_loot"] = spawn.rare_loot
+		enemies.append(enemy)
 	return enemies
 
 
@@ -977,9 +989,9 @@ func _face(actor: Dictionary, to: Vector2i) -> void:
 func _defeat_enemy(enemy: Dictionary) -> void:
 	var spec: Dictionary = Content.ENEMY_TYPES[enemy.type]
 	enemy.alive = false
-	if _terrain.has("root_region") and spec.get("boss",false):
+	if enemy.get("elite",false) or (_terrain.has("root_region") and spec.get("boss",false)):
 		_player.exploration.flags["defeat:"+str(enemy.id)] = true
-	enemy.respawn = spec.respawn
+	enemy.respawn = 150.0 if enemy.get("elite",false) else spec.respawn
 	var items: Dictionary = {spec.drop: 1}
 	if enemy.type == "sentinel" or randf() < 0.18:
 		items.health = 1
@@ -1009,6 +1021,8 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 	var exclusive: Dictionary = Content.HUNT_DROPS.get(enemy.type,{})
 	if not exclusive.is_empty() and randf()<float(exclusive.chance):
 		items[exclusive.item]=1
+	if enemy.get("elite",false) and randf()<0.12:
+		items[enemy.rare_loot] = 1
 	var rolls: Dictionary = {}
 	for id in items:
 		if Content.ITEMS[id].kind == "equipment":
@@ -1031,12 +1045,12 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 	state.loot.append({"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "rolls":rolls, "corpseType":enemy.type,"gold": spec.gold + (int(spec.gold * 0.15) if _player.faction == "traders" and _player.reputation >= 100 else 0)})
 	_next_loot_id += 1
 	var overlevel: int = maxi(0,int(_player.level)-int(_terrain.get("max_level",_player.level))-3)
-	var xp_earned: int = maxi(1,roundi(float(spec.xp)*maxf(0.2,1.0-overlevel*0.055)*(1.1 if _player.pet=="owl" else 1.0)))
+	var xp_earned: int = maxi(1,roundi(float(spec.xp)*(1.5 if enemy.get("elite",false) else 1.0)*maxf(0.2,1.0-overlevel*0.055)*(1.1 if _player.pet=="owl" else 1.0)))
 	if _player.huntReport.active:
 		_player.huntReport.kills+=1
 		_player.huntReport.xp+=xp_earned
 		_player.huntReport.species[enemy.type]=int(_player.huntReport.species.get(enemy.type,0))+1
-	_record("%s derrotado · +%d XP." % [spec.name,xp_earned],"combat")
+	_record("%s derrotado · +%d XP." % [enemy.get("elite_name",spec.name),xp_earned],"combat")
 	_award_xp(xp_earned)
 	if state.mapId=="cave" and enemy.type!="warden":
 		_quest.huntHistory.cave = mini(3,int(_quest.huntHistory.get("cave",0))+1)
@@ -1203,6 +1217,8 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	var home: Vector2i = Vector2i(int(enemy.homeX), int(enemy.homeY))
 	var origin: Vector2i = _point(enemy)
 	var player_pos: Vector2i = _point(_player)
+	if enemy.alive and _distance(origin,player_pos)>maxi(12,int(spec.radius)+4) and _distance(origin,home)<2 and enemy.hp==enemy.maxHp and enemy.get("afflictions",{}).is_empty() and float(enemy.get("warning",0))<=0 and float(enemy.get("shotTimer",0))<=0 and float(enemy.get("dot",0))<=0:
+		return
 	if not enemy.alive:
 		if spec.respawn <= 0:
 			return
@@ -1239,7 +1255,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	if enemy.stun > 0:
 		return
 	var distance: int = _distance(player_pos, origin)
-	if spec.get("boss", enemy.type in ["warden","treant","colossus","eclipse_lord"]):
+	if enemy.get("elite",false) or spec.get("boss", enemy.type in ["warden","treant","colossus","eclipse_lord"]):
 		if enemy.hp <= enemy.maxHp*0.5 and not enemy.get("enraged",false):
 			enemy.enraged = true
 			enemy.specialWait = 0.0
@@ -1367,8 +1383,8 @@ func _valid_world(map: Dictionary, world: Variant) -> bool:
 		var enemy = world.enemies[i]
 		if not _valid_position(map, enemy) or not _nonnegative_integer(enemy.get("hp")) or enemy.hp > spawn.maxHp or enemy.get("alive") != (enemy.hp > 0):
 			return false
-		for key in ["id", "type", "homeX", "homeY", "maxHp"]:
-			if enemy.get(key) != spawn[key]:
+		for key in ["id", "type", "homeX", "homeY", "maxHp","elite","elite_name","rare_loot"]:
+			if enemy.get(key) != spawn.get(key):
 				return false
 		for key in ["moveWait", "attackWait", "stun", "slow", "respawn"]:
 			var value = enemy.get(key)
@@ -1494,8 +1510,8 @@ func _discover() -> void:
 		_player.discovered[state.mapId] = {}
 	var cx: int = floori(float(_player.x)/6)
 	var cy: int = floori(float(_player.y)/6)
-	for y in range(maxi(0,cy-1),cy+2):
-		for x in range(maxi(0,cx-1),cx+2):
+	for y in range(maxi(0,cy-1),mini(ceili(float(_terrain.height)/6),cy+2)):
+		for x in range(maxi(0,cx-1),mini(ceili(float(_terrain.width)/6),cx+2)):
 			_player.discovered[state.mapId]["%d,%d" % [x,y]] = true
 
 
@@ -2002,6 +2018,10 @@ func _activate_feature(feature: Dictionary) -> bool:
 			if _explored_flag(id):
 				_record("Este baú já está vazio.")
 				return false
+			for required in feature.get("requires",[]):
+				if not _explored_flag(required):
+					_record("Registre os cinco marcos da região antes de abrir a relíquia.","quest")
+					return false
 			if feature.has("defeat") and not _explored_flag("defeat:"+str(feature.defeat)):
 				_record("O guardião ainda protege este tesouro.","quest")
 				return false
@@ -2013,7 +2033,21 @@ func _activate_feature(feature: Dictionary) -> bool:
 			_player.gold += int(feature.gold)
 			_award_xp(int(feature.xp))
 			_record("%s: %d moedas, %d XP e %s." % [feature.name,feature.gold,feature.xp,", ".join(rewards)],"loot")
+			if feature.has("requires"):
+				_record("Missão de exploração concluída · "+_terrain.survey.name,"reward")
 			_open_notice("dialog",feature.name,"%d moedas · %d XP\n%s" % [feature.gold,feature.xp,"\n".join(rewards)])
+			return true
+		"survey":
+			var first: bool = not _explored_flag(id)
+			flags[id] = true
+			var count := 0
+			for zone in _terrain.zones:
+				if _explored_flag(zone.marker): count += 1
+			if first: _record("Marco registrado: %s · %d/5." % [feature.name,count],"quest")
+			var hint := "Registre os cinco marcos para abrir a relíquia."
+			if count==5:
+				hint = "Todos os marcos foram encontrados. Procure a relíquia no último setor."+(" Derrote seu vigia." if not str(_terrain.survey.elite).is_empty() else "")
+			_open_notice("dialog",feature.name,"%s\n%d/5 · %s" % [feature.text,count,hint])
 			return true
 		"inscription":
 			flags[id] = true
@@ -2128,7 +2162,7 @@ func _tick_player_afflictions(dt: float) -> void:
 func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false) -> void:
 	var element: String = Rules.attack_element(enemy.type)
 	var resist: float = Rules.resistance(_player,element,Content.ITEMS)
-	var damage: int = maxi(1,roundi(_mitigated_damage(raw,boss)*(1.0-resist)))
+	var damage: int = maxi(1,roundi(_mitigated_damage(roundi(raw*(1.2 if enemy.get("elite",false) else 1.0)),boss)*(1.0-resist)))
 	var avoided: bool = state.cooldowns.evade>0
 	var map_before: String = state.mapId
 	_hurt(damage,false,element)

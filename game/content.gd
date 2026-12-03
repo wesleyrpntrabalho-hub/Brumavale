@@ -2,7 +2,7 @@ extends RefCounted
 
 ## BRUMAVALE — conteúdo do universo original (1.0.0).
 
-const MAPS = {
+const BASE_MAPS = {
 	"village": {
 		"id": "village",
 		"name": "Vila do Vale",
@@ -7306,6 +7306,27 @@ const MAPS = {
 	}
 }
 
+const FRONTIER = preload("res://game/expanded_world.gd")
+static var MAPS: Dictionary = _expanded_maps()
+
+static func _expanded_maps() -> Dictionary:
+	var result: Dictionary = BASE_MAPS.duplicate(true)
+	for id in FRONTIER.REGIONS:
+		var map: Dictionary = result[id]
+		var extra: Dictionary = FRONTIER.REGIONS[id]
+		map["base_width"] = map.width
+		map["base_height"] = map.height
+		map["base_enemy_count"] = map.enemies.size()
+		map.width = extra.width
+		map.height = extra.height
+		map.tiles = extra.tiles
+		map.enemies.append_array(extra.enemies)
+		map.resources.append_array(extra.resources)
+		map["features"] = map.get("features",[]) + extra.features
+		map["zones"] = extra.zones
+		map["survey"] = extra.survey
+	return result
+
 const PUZZLES = {"archive":{"order":["archive_sun","archive_moon","archive_star"],"flag":"archive_solved"}}
 
 const BLOCKED_TILES = "~T^HWD#Fbocx"
@@ -9324,6 +9345,115 @@ const ITEMS = {
 		"rarity": "Raro",
 		"icon": "ring",
 		"description": "Protege contra sombra (18%) e veneno (12%)."
+	},
+	"frontier_sword": {
+		"name": "Lâmina do Vigia",
+		"kind": "equipment",
+		"slot": "weapon",
+		"branch": "sword",
+		"attack": 13,
+		"sell": 31,
+		"level": 3,
+		"mastery": 0,
+		"rarity": "Raro",
+		"icon": "sword",
+		"description": "Espólio raro dos vigias das fronteiras. Poder ofensivo reforçado."
+	},
+	"frontier_bow": {
+		"name": "Arco da Fronteira",
+		"kind": "equipment",
+		"slot": "weapon",
+		"branch": "bow",
+		"attack": 23,
+		"sell": 62,
+		"level": 7,
+		"mastery": 3,
+		"rarity": "Raro",
+		"icon": "bow",
+		"description": "Espólio raro dos vigias das fronteiras. Poder ofensivo reforçado."
+	},
+	"frontier_staff": {
+		"name": "Cajado dos Marcos",
+		"kind": "equipment",
+		"slot": "weapon",
+		"branch": "staff",
+		"attack": 33,
+		"sell": 117,
+		"level": 11,
+		"mastery": 6,
+		"rarity": "Raro",
+		"icon": "staff",
+		"description": "Espólio raro dos vigias das fronteiras. Poder ofensivo reforçado.",
+		"element": "light"
+	},
+	"frontier_shield": {
+		"name": "Égide do Caminhante",
+		"kind": "equipment",
+		"slot": "shield",
+		"branch": "shield",
+		"defense": 19,
+		"sell": 234,
+		"level": 15,
+		"mastery": 10,
+		"rarity": "Lendário",
+		"icon": "armor",
+		"description": "Espólio raro dos vigias das fronteiras. Defesa reforçada.",
+		"resists": {
+			"shadow": 0.12,
+			"fire": 0.1
+		}
+	},
+	"frontier_axe": {
+		"name": "Machado das Ravinas",
+		"kind": "equipment",
+		"slot": "weapon",
+		"branch": "axe",
+		"rarity": "Lendário",
+		"sell": 227,
+		"level": 23,
+		"mastery": 14,
+		"icon": "sword",
+		"description": "Espólio raro dos vigias das fronteiras. Poder ofensivo reforçado.",
+		"attack": 67
+	},
+	"frontier_crossbow": {
+		"name": "Besta da Penumbra",
+		"kind": "equipment",
+		"slot": "weapon",
+		"branch": "crossbow",
+		"rarity": "Lendário",
+		"sell": 273,
+		"level": 32,
+		"mastery": 20,
+		"icon": "sword",
+		"description": "Espólio raro dos vigias das fronteiras. Poder ofensivo reforçado.",
+		"attack": 90
+	},
+	"frontier_blade": {
+		"name": "Lâmina do Horizonte",
+		"kind": "equipment",
+		"slot": "weapon",
+		"branch": "greatsword",
+		"rarity": "Lendário",
+		"sell": 318,
+		"level": 42,
+		"mastery": 26,
+		"icon": "sword",
+		"description": "Espólio raro dos vigias das fronteiras. Poder ofensivo reforçado.",
+		"attack": 113
+	},
+	"frontier_spear": {
+		"name": "Lança do Último Vigia",
+		"kind": "equipment",
+		"slot": "weapon",
+		"branch": "spear",
+		"rarity": "Lendário",
+		"sell": 364,
+		"level": 50,
+		"mastery": 32,
+		"icon": "sword",
+		"description": "Espólio raro dos vigias das fronteiras. Poder ofensivo reforçado.",
+		"attack": 140
 	}
 }
 

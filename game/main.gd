@@ -7,7 +7,7 @@ const Network = preload("res://game/network.gd")
 const Sound = preload("res://game/audio.gd")
 
 const SAVE_INTERVAL := 3.0
-const SAVE_MAX_BYTES := 1024 * 1024
+const SAVE_MAX_BYTES := 4 * 1024 * 1024
 const DIRECTIONS := {
 	KEY_W: Vector2i.UP, KEY_UP: Vector2i.UP,
 	KEY_A: Vector2i.LEFT, KEY_LEFT: Vector2i.LEFT,
@@ -488,10 +488,13 @@ func _save_game() -> bool:
 
 
 func _write_json(path: String, data: Dictionary) -> bool:
+	var payload := JSON.stringify(data)
+	if payload.to_utf8_buffer().size()>SAVE_MAX_BYTES:
+		return false
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return false
-	file.store_string(JSON.stringify(data))
+	file.store_string(payload)
 	file.flush()
 	var error := file.get_error()
 	file.close()

@@ -45,6 +45,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_exploration.gd
           timeout 90 godot --headless --script tests/test_visuals.gd
           timeout 90 godot --headless --script tests/test_combat.gd
+          timeout 90 godot --headless --script tests/test_frontier.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -110,4 +111,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.6.0 • Combate Elemental • conteúdo $REVISION" --notes "Combate Elemental: 53 espécies com afinidades, dano físico e seis elementos, sete runas consumíveis, antídoto, três joias raras e oito receitas. Queimadura, veneno, congelamento e choque, proteção elemental e ataques à distância telegrafados. Novos ícones, guia e bestiário ampliado. Mantém pixel art 2D, os 29 mapas, 14 missões, evolução por uso e grupo cooperativo experimental. Save v7 migra v1-v6. APK gratuito, atualização de conteúdo ao iniciar." --latest
+          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.7.0 • Fronteiras do Vale • conteúdo $REVISION" --notes "Fronteiras do Vale: seis vezes a área dos mesmos 29 mapas (401.280 quadrículas), 145 setores contínuos, 790 novos pontos de surgimento e 555 recursos adicionais, 29 missões de exploração e 87 baús; 25 vigias de elite e oito itens exclusivos. Atlas geral e local, carregamento em blocos 24x24, pixel art preservada. As 14 missões anteriores e a progressão por uso permanecem. Save v8 migra v1-v7. APK gratuito, atualização automática de conteúdo ao iniciar." --latest

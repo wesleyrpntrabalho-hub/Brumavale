@@ -32,7 +32,7 @@ func _run() -> void:
 	for i in 3:
 		var enemy: Dictionary = model.state.enemies[i]
 		model._damage_enemy(enemy,enemy.hp,"damage")
-	var warden: Dictionary = model.state.enemies.back()
+	var warden: Dictionary = model.state.enemies[C.MAPS.cave.base_enemy_count-1]
 	check(warden.type=="warden","unique boss")
 	model._damage_enemy(warden,warden.hp,"damage")
 	var relic_loot: Dictionary = model.state.loot.back()

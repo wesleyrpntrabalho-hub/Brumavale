@@ -253,12 +253,26 @@ func update_state(state: Dictionary) -> void:
 	var map_id: String = state.get("mapId", "village")
 	var data: Dictionary = Content.MAPS.get(map_id, {})
 	var mins: int = int(player.get("worldMinutes",480))
-	_location_label.text = "%s · %02d:%02d" % [_floor_name(data),mins/60,mins%60]
+	var zone_name: String = _floor_name(data)
+	for zone in data.get("zones",[]):
+		var rect: Array=zone.rect
+		if Rect2i(rect[0],rect[1],rect[2],rect[3]).has_point(Vector2i(player.x,player.y)):
+			zone_name=zone.name
+			break
+	_location_label.text = "%s · %02d:%02d" % [zone_name,mins/60,mins%60]
+	_location_label.tooltip_text=_floor_name(data)+" · "+zone_name
 	var quest: Dictionary = state.get("quest", {})
 	var objective := str(quest.get("objective", ""))
 	var heading_to_mine: bool = (quest.get("stage") == "hunt" and int(quest.get("kills", 0)) < 3) or (quest.get("stage") == "warden" and not bool(quest.get("bossDefeated", false)))
 	if map_id == "village" and heading_to_mine:
 		objective += " A mina fica a nordeste."
+	if zone_name!=_floor_name(data) and data.has("survey"):
+		var flags: Dictionary=player.get("exploration",{}).get("flags",{})
+		var count:=0
+		for zone in data.zones:
+			if flags.get(zone.marker,false): count+=1
+		if not flags.get(data.survey.treasure,false):
+			objective="Exploração · %d/5 marcos · %s" % [count,"registre os marcos" if count<5 else ("derrote o vigia" if not str(data.survey.elite).is_empty() and not flags.get("defeat:"+str(data.survey.elite),false) else "encontre a relíquia")]
 	_objective_label.text = objective
 	_objective_label.tooltip_text=objective
 	_money.text = "%d moedas" % player.get("gold",0)
@@ -268,7 +282,7 @@ func update_state(state: Dictionary) -> void:
 		for enemy in state.get("enemies", []):
 			if enemy.get("id") == target_id and enemy.get("alive", false):
 				var enemy_spec: Dictionary = Content.ENEMY_TYPES.get(enemy.get("type"), {})
-				_target_label.text = "%s · %d/%d PV\n%s" % [enemy_spec.get("name", "Alvo"), enemy.get("hp", 0), enemy.get("maxHp", 0), Rules.weakness_brief(str(enemy.type))]
+				_target_label.text = "%s · %d/%d PV\n%s" % [enemy.get("elite_name",enemy_spec.get("name", "Alvo")), enemy.get("hp", 0), enemy.get("maxHp", 0), Rules.weakness_brief(str(enemy.type))]
 				_target_label.tooltip_text = "Fraquezas: "+Rules.affinity_text(enemy.type,true)+"\nResistências: "+Rules.affinity_text(enemy.type,false)+"\nAtaque: "+Rules.element_name(Rules.attack_element(enemy.type))
 				found_target = true
 				break
@@ -909,6 +923,8 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 		if item.kind=="rune": tags.append("Nv. %d · %d mana · 5,5s" % [item.level,item.mana_cost])
 		else: tags.append("Nv. %d · Maestria %d" % [item.level,item.get("mastery",0)])
 	if item.has("element"): tags.append("Elemento: "+Rules.element_name(Rules.weapon_element(item.element)))
+	if id.begins_with("frontier_"):
+		body.add_child(_wrap("Espólio exclusivo dos vigias de elite da fronteira.",12,GOLD))
 	for species in Rules.RESIST_LOOT:
 		if Rules.RESIST_LOOT[species]==id: body.add_child(_wrap("Espólio raro: "+Content.ENEMY_TYPES[species].name,12,GOLD))
 	for element in item.get("resists",{}):
@@ -1133,10 +1149,17 @@ func _render_skills(player: Dictionary) -> void:
 
 func _render_map(player: Dictionary) -> void:
 	_panel_body.add_child(_label(_floor_name(Content.MAPS[_state.mapId]),18,GOLD,true))
+	var current_map: Dictionary=Content.MAPS[_state.mapId]
+	_panel_body.add_child(_wrap("%d × %d quadrículas · %d setores novos" % [current_map.width,current_map.height,current_map.zones.size()],13,QUIET))
+	_panel_body.add_child(_label("Mapa geral",15,GOLD,true))
 	var local := MapView.new()
 	local.setup(_state)
 	_panel_body.add_child(local)
-	_panel_body.add_child(_wrap("Branco: você · Dourado: passagem · Laranja: baú · Vermelho: armadilha · Verde: mecanismos",12,QUIET))
+	_panel_body.add_child(_label("Nas proximidades",15,GOLD,true))
+	var detail := MapView.new()
+	detail.setup(_state,false,true)
+	_panel_body.add_child(detail)
+	_panel_body.add_child(_wrap("Branco: você · Dourado: passagem · Laranja: baú · Vermelho: armadilha · Verde: mecanismos · Azul: marco",12,QUIET))
 	for gate in Content.MAPS[_state.mapId].exits:
 		_panel_body.add_child(_wrap("→ %s · %d, %d" % [Content.MAPS[gate.to].name,gate.x+1,gate.y+1],13,QUIET))
 	_render_exploration(player)
@@ -1182,6 +1205,7 @@ func _render_exploration(player: Dictionary) -> void:
 	_panel_body.add_child(_wrap("Andares %d/%d · Baús %d/%d" % [found,total,opened,chests],14,GOLD))
 	_panel_body.add_child(_wrap("Toque diretamente em escadas, poços, fendas e mecanismos. Corda e pá são reutilizáveis: compre na loja ou procure suprimentos na mina. Chaves não são consumidas. Passagens de retorno não exigem ferramentas.",13,QUIET))
 	var map: Dictionary = Content.MAPS[_state.mapId]
+	_render_surveys(player,map)
 	for f in map.get("features",[]):
 		if f.kind!="passage": continue
 		if f.get("secret",false) and not flags.get(f.id,false):
@@ -1195,6 +1219,38 @@ func _render_exploration(player: Dictionary) -> void:
 		var entry := _entry_body(_panel_body)
 		entry.add_child(_wrap("%s → %s" % [f.name,_floor_name(Content.MAPS[f.to]) if discovered else "Local desconhecido"],14,GOLD))
 		entry.add_child(_wrap("%d, %d%s" % [f.x+1,f.y+1,requirement],13,QUIET))
+
+
+func _render_surveys(player: Dictionary,map: Dictionary) -> void:
+	var flags: Dictionary=player.get("exploration",{}).get("flags",{})
+	var done:=0
+	var marks:=0
+	for id in Content.MAPS:
+		var other: Dictionary=Content.MAPS[id]
+		if flags.get(other.survey.treasure,false): done+=1
+		for zone in other.zones:
+			if flags.get(zone.marker,false): marks+=1
+	_panel_body.add_child(_label("Fronteiras · missões de exploração",17,GOLD,true))
+	_panel_body.add_child(_wrap("Missões %d/%d · Marcos %d/%d" % [done,Content.MAPS.size(),marks,Content.MAPS.size()*5],14,GOLD))
+	var entry:=_entry_body(_panel_body)
+	entry.add_child(_wrap(map.survey.name,15,GOLD))
+	var directions: Array=["Leste próximo","Leste distante","Sul","Sudeste próximo","Sudeste distante"]
+	var count:=0
+	for i in map.zones.size():
+		var zone: Dictionary=map.zones[i]
+		var found: bool=flags.get(zone.marker,false)
+		var visited: bool=player.get("discovered",{}).get(map.id,{}).has("%d,%d" % [floori(zone.center.x/6.0),floori(zone.center.y/6.0)])
+		if found: count+=1
+		entry.add_child(_wrap(("%s · %s" % ["✓" if found else "○",zone.name]) if found or visited else ("○ · "+str(directions[i])+" · desconhecido"),13,GOLD if found else QUIET))
+	var elite: String=map.survey.elite
+	var elite_ok: bool=elite.is_empty() or flags.get("defeat:"+elite,false)
+	entry.add_child(_wrap("%d/5 marcos · %s" % [count,"Vigia vencido" if elite_ok and not elite.is_empty() else ("Sem combate" if elite.is_empty() else "Vigia pendente")],14,QUIET))
+	entry.add_child(_wrap("Concluída — relíquia coletada." if flags.get(map.survey.treasure,false) else ("Relíquia liberada no último setor." if count==5 and elite_ok else "Toque nos cinco marcos e, se houver, derrote o vigia. Depois procure a relíquia no último setor."),13,GOLD))
+	if not elite.is_empty():
+		for sp in map.enemies:
+			if sp.id==elite:
+				entry.add_child(_wrap("Espólio exclusivo do vigia: "+Content.ITEMS[sp.rare_loot].name,12,QUIET))
+				break
 
 
 func _render_professions(player: Dictionary) -> void:

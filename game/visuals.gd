@@ -60,9 +60,10 @@ static func row(map: Dictionary, x: int,y: int) -> int:
 static func tile_index(x: int,y: int) -> int:
 	return posmod(x * 37 + y * 83 + x*y*13,8)
 
-static func terrain_image(map: Dictionary) -> Image:
-	var w: int = int(map.width)
-	var h: int = int(map.height)
+static func terrain_image(map: Dictionary, area := Rect2i()) -> Image:
+	if area.size==Vector2i.ZERO: area=Rect2i(0,0,map.width,map.height)
+	var w: int = area.size.x
+	var h: int = area.size.y
 	var atlas: Image = TERRAIN.get_image()
 	var built := Image.create(w*32,h*32,false,Image.FORMAT_RGBA8)
 	var shadow := Image.create(32,7,false,Image.FORMAT_RGBA8)
@@ -70,11 +71,11 @@ static func terrain_image(map: Dictionary) -> Image:
 		shadow.fill_rect(Rect2i(0,k,32,1),Color(0.06,0.07,0.10,0.37*(1-float(k)/7)))
 	# One texture generated only when changing areas. All tile surfaces are
 	# genuine 32px art, drawn into the same 16 logical unit cells as before.
-	for y in h:
-		for x in w:
+	for y in range(area.position.y,area.end.y):
+		for x in range(area.position.x,area.end.x):
 			var t: String = token(map,x,y)
 			var r: int = row(map,x,y)
-			var p := Vector2i(x*32,y*32)
+			var p := (Vector2i(x,y)-area.position)*32
 			built.blit_rect(atlas,Rect2i(tile_index(x,y)*32,r*32,32,32),p)
 			if t=="~":
 				# Irregular stepped shoreline. Only paint inside the water tile.

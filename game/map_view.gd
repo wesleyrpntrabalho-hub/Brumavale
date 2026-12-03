@@ -2,11 +2,13 @@ extends Control
 const C = preload("res://game/content.gd")
 var _state: Dictionary = {}
 var _world := false
+var _detail := false
 
-func setup(state: Dictionary, world: bool = false) -> void:
+func setup(state: Dictionary, world: bool = false, detail: bool = false) -> void:
 	_state = state
 	_world = world
-	custom_minimum_size = Vector2(220, 220 if world else 190)
+	_detail = detail
+	custom_minimum_size = Vector2(220, 220 if world or detail else 190)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	queue_redraw()
 
@@ -37,27 +39,46 @@ func _draw() -> void:
 			draw_string(ThemeDB.fallback_font,a+Vector2(-4,-9),str(C.MAPS.keys().find(id)+1),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
 	else:
 		var m: Dictionary = C.MAPS[map_id]
-		var scale_factor := minf(size.x/m.width,size.y/m.height)
-		var origin := (size-Vector2(m.width,m.height)*scale_factor)/2
-		for y in m.height:
-			for x in m.width:
-				if not discovered.get(map_id,{}).has("%d,%d" % [floori(x/6.0),floori(y/6.0)]):
-					continue
-				var token: String = m.tiles[y][x]
-				var color := Color("#66816a")
-				if C.BLOCKED_TILES.contains(token):
-					color = Color("#34483b") if token != "~" else Color("#416f85")
-				elif token == ".":
-					color = Color("#b09b74")
-				draw_rect(Rect2(origin+Vector2(x,y)*scale_factor,Vector2.ONE*scale_factor),color)
+		var area := Rect2i(0,0,m.width,m.height)
+		if _detail:
+			var dims:=Vector2i(mini(m.width,44),mini(m.height,30))
+			var top_left: Vector2i = (Vector2i(player.x,player.y)-dims/2).clamp(Vector2i.ZERO,Vector2i(m.width,m.height)-dims)
+			area=Rect2i(top_left,dims)
+		var scale_factor := minf(size.x/area.size.x,size.y/area.size.y)
+		var origin := (size-Vector2(area.size)*scale_factor)/2-Vector2(area.position)*scale_factor
+		var fog: Dictionary = discovered.get(map_id,{})
+		# Iterate only previously revealed 6×6 chunks, not all sixfold tiles.
+		for key in fog:
+			var coords: PackedStringArray=str(key).split(",")
+			if coords.size()!=2 or not coords[0].is_valid_int() or not coords[1].is_valid_int(): continue
+			var corner:=Vector2i(int(coords[0]),int(coords[1]))*6
+			var visible:=area.intersection(Rect2i(corner,Vector2i(6,6)))
+			if not visible.has_area(): continue
+			for y in range(visible.position.y,visible.end.y):
+				for x in range(visible.position.x,visible.end.x):
+					var token: String = m.tiles[y][x]
+					var color := Color("#66816a")
+					if C.BLOCKED_TILES.contains(token):
+						color = Color("#34483b") if token != "~" else Color("#416f85")
+					elif token == ".": color = Color("#b09b74")
+					elif token in [":",","]: color=Color("#8d9975")
+					draw_rect(Rect2(origin+Vector2(x,y)*scale_factor,Vector2.ONE*scale_factor),color)
+		# Outlines indicate sectors; unexplored terrain stays dark.
+		for zone in m.zones:
+			var r: Array=zone.rect
+			var zone_rect:=Rect2i(r[0],r[1],r[2],r[3])
+			var clipped:=area.intersection(zone_rect)
+			if clipped.has_area():
+				draw_rect(Rect2(origin+Vector2(clipped.position)*scale_factor,Vector2(clipped.size)*scale_factor),Color("#8ca98a90"),false,1)
 		for gate in m.exits:
-			if discovered.get(map_id,{}).has("%d,%d" % [floori(gate.x/6.0),floori(gate.y/6.0)]):
+			if area.has_point(Vector2i(gate.x,gate.y)) and fog.has("%d,%d" % [floori(gate.x/6.0),floori(gate.y/6.0)]):
 				draw_circle(origin+(Vector2(gate.x,gate.y)+Vector2(0.5,0.5))*scale_factor,3,Color("#f5d78a"))
 		for f in m.get("features",[]):
-			if not discovered.get(map_id,{}).has("%d,%d" % [floori(f.x/6.0),floori(f.y/6.0)]): continue
+			if not area.has_point(Vector2i(f.x,f.y)) or not fog.has("%d,%d" % [floori(f.x/6.0),floori(f.y/6.0)]): continue
 			if f.get("secret",false) and not flags.get(f.id,false): continue
 			var color := Color("#f5d78a") if f.kind=="passage" else Color("#9de1ca")
 			if f.kind=="chest": color = Color("#7a9786") if flags.get(f.id,false) else Color("#e7a157")
 			if f.kind=="trap": color = Color("#7a9786") if flags.get(f.disabled_by,false) else Color("#dc8272")
+			if f.kind=="survey": color=Color("#78debb") if flags.get(f.id,false) else Color("#b9dcf3")
 			draw_circle(origin+(Vector2(f.x,f.y)+Vector2(.5,.5))*scale_factor,2.6,color)
 		draw_circle(origin+(Vector2(player.x,player.y)+Vector2(0.5,0.5))*scale_factor,4,Color.WHITE)

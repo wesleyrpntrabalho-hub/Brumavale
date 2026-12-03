@@ -46,9 +46,12 @@ func _run() -> void:
 		model._destination(id,map.start)
 		world.update_world(model,0.1)
 		await process_frame
-		check(world._ground.texture.get_size()==Vector2(map.width*32,map.height*32),"terrain dimensions "+id)
+		check(world._chunk_nodes.size()>0,"terrain chunks "+id)
+		for key in world._chunk_nodes:
+			var data: Dictionary=world._chunk_data[key]
+			check(data.texture.get_size()==Vector2(data.rect.size*32) and data.rect.size.x<=World.CHUNK and data.rect.size.y<=World.CHUNK,"bounded tile chunk "+key)
 		check(world._ground.texture_filter==CanvasItem.TEXTURE_FILTER_NEAREST,"sharp pixels "+id)
-		check(world._ground_cache.size()<=2,"bounded map memory")
+		check(world._ground_cache.size()<=World.MAX_CACHED_CHUNKS,"bounded map memory")
 		check(world._ground.scale==Vector2.ONE*world._zoom*0.5,"art scale "+id)
 		check(world.is_walkable(id,map.start.x,map.start.y),"unchanged spawn "+id)
 		check(world.tile_at(world._overlay.to_global(Vector2(map.start.x*16+8,map.start.y*16+8)))==Vector2i(map.start.x,map.start.y),"touch grid "+id)

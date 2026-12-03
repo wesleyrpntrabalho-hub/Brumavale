@@ -94,7 +94,7 @@ func _run() -> void:
 		var e: Dictionary = model.state.enemies[i]
 		model._damage_enemy(e,e.hp,"skill")
 	check(model.state.quest.expeditions.forest.kills==5,"hunt progression")
-	var boss: Dictionary=model.state.enemies.back()
+	var boss: Dictionary=model.state.enemies[Content.MAPS.forest.base_enemy_count-1]
 	model._damage_enemy(boss,boss.hp,"skill")
 	var loot: Dictionary = model.state.loot.back()
 	check(loot.items.has("forest_token") and loot.items.size() >= 2,"boss trophy plus gear")

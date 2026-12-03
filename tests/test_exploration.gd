@@ -43,7 +43,7 @@ func touch(id: String) -> void:
 	check(model.interact(point(f)),"touch "+id)
 
 func kill_guard() -> void:
-	var enemy: Dictionary = model.state.enemies.back()
+	var enemy: Dictionary = model.state.enemies[Content.MAPS[model.state.mapId].base_enemy_count-1]
 	check(Content.ENEMY_TYPES[enemy.type].get("boss",false),"guardian spawn")
 	model._damage_enemy(enemy,enemy.hp,"skill")
 
@@ -61,7 +61,7 @@ func _run() -> void:
 		var map: Dictionary = Content.MAPS[map_id]
 		if map.has("root_region"):
 			new_maps += 1
-			new_enemies += map.enemies.size()
+			new_enemies += map.base_enemy_count
 			check(not map.exits.is_empty(),"every new floor has an ungated return: "+map_id)
 		var visited: Dictionary = {}
 		var queue: Array[Vector2i] = [point(map.start)]
@@ -195,7 +195,7 @@ func _run() -> void:
 	touch("sepulcher_cache")
 	check(model._explored_flag("sepulcher_cache"),"deep crypt chest")
 	model.dismiss_notice()
-	check(model.restore(JSON.stringify(model.save())),"v6 full round trip")
+	check(model.restore(JSON.stringify(model.save())),"v8 full round trip")
 	check(model._explored_flag("ossuary_safe") and model._explored_flag("archive_solved") and model._explored_flag("amber_supplies") and model._explored_flag("sepulcher_cache"),"all permanent progress persisted")
 	check(model.state.player.inventory.has("tide_key") and model.state.player.inventory.has("ossuary_key"),"keys persisted")
 	# Render every new dungeon at least once; UI accepts state with exploration fields.

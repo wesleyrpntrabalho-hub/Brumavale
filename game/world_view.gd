@@ -1,6 +1,8 @@
 extends Node2D
 
 const TILE := 16
+const CHUNK := 24
+const MAX_CACHED_CHUNKS := 16
 const VILLAGE := preload("res://assets/world/vila_do_vale.tscn")
 const CAVE := preload("res://assets/world/mina_do_breu.tscn")
 const Visuals := preload("res://game/visuals.gd")
@@ -22,7 +24,11 @@ var _map_water: Dictionary = {}
 var _map_rects: Dictionary = {}
 var _terrain: TileMapLayer
 var _overlay: Node2D
-var _ground: Sprite2D
+var _ground: Node2D
+var _chunk_nodes: Dictionary = {}
+var _chunk_data: Dictionary = {}
+var _visible_chunks: Array[String] = []
+var _interactive: Dictionary = {}
 var _ground_cache: Dictionary = {}
 var _ground_order: Array[String] = []
 var _scene_lights: Array[PointLight2D] = []
@@ -46,9 +52,8 @@ var _gate_lights: Array[PointLight2D] = []
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_art_source = HERO_PALETTE.get_image()
-	_ground = Sprite2D.new()
+	_ground = Node2D.new()
 	_ground.name = "TerrenoPixelArt"
-	_ground.centered = false
 	_ground.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_ground)
 	_overlay = Node2D.new()
@@ -100,7 +105,7 @@ func interaction_tile(point: Vector2) -> Vector2i:
 			"loot", "resource":
 				hitbox = Rect2(foot - Vector2(12, 12), Vector2(24, 16)) if actor.kind=="loot" and actor.data.has("corpseType") else Rect2(foot - Vector2(6, 10), Vector2(12, 13))
 			"enemy":
-				var boss: bool = _is_boss(actor.data.get("type",""))
+				var boss: bool = actor.data.get("elite",false) or _is_boss(actor.data.get("type",""))
 				var half_width := 22.0 if boss else 15.0
 				var height := 38.0 if boss else 29.0
 				hitbox = Rect2(foot - Vector2(half_width, height), Vector2(half_width * 2.0, height + 2.0))
@@ -112,90 +117,124 @@ func interaction_tile(point: Vector2) -> Vector2i:
 
 
 func is_walkable(map_id: String, x: int, y: int) -> bool:
-	if not CONTENT.MAPS.has(map_id):
-		return false
-	if map_id not in ["village","cave"]:
-		var m: Dictionary = CONTENT.MAPS[map_id]
-		return x >= 0 and y >= 0 and x < m.width and y < m.height and not CONTENT.BLOCKED_TILES.contains(m.tiles[y][x])
-	var layer := _layer_for(map_id)
-	if layer == null:
-		return false
-	var data := layer.get_cell_tile_data(Vector2i(x, y))
-	return data != null and data.get_custom_data("walkable") == true
+	if not CONTENT.MAPS.has(map_id): return false
+	var m: Dictionary = CONTENT.MAPS[map_id]
+	return x >= 0 and y >= 0 and x < m.width and y < m.height and not CONTENT.BLOCKED_TILES.contains(m.tiles[y][x])
 
 
 func avatar_texture(appearance: Dictionary) -> Texture2D:
 	return _avatar_frame(appearance, "down", 0)
 
 
+# A logical map no longer requires a full hidden TileMap or full-size
+# texture. The camera uses the exact expanded logical grid from Content.
 func _layer_for(map_id: String) -> TileMapLayer:
-	if _map_layers.has(map_id):
-		return _map_layers[map_id]
-	var scene: PackedScene
-	match map_id:
-		"village": scene = VILLAGE
-		"cave": scene = CAVE
-		_:
-			if not CONTENT.MAPS.has(map_id):
-				return null
-			scene = VILLAGE if CONTENT.MAPS[map_id].get("theme") == "village" else CAVE
-	var layer := scene.instantiate() as TileMapLayer
-	if map_id not in ["village", "cave"]:
-		var map: Dictionary = CONTENT.MAPS[map_id]
-		var by_token: Dictionary = {}
-		for cell in layer.get_used_cells():
-			var td := layer.get_cell_tile_data(cell)
-			var token := str(td.get_custom_data("token"))
-			var entry := [layer.get_cell_source_id(cell), layer.get_cell_atlas_coords(cell), layer.get_cell_alternative_tile(cell)]
-			if not by_token.has(token):
-				by_token[token] = []
-			if not entry in by_token[token]:
-				by_token[token].append(entry)
-		layer.clear()
-		for y in range(map.height):
-			for x in range(map.width):
-				var token: String = map.tiles[y][x]
-				var choices: Array = by_token.get(token, by_token.get(".", []))
-				if not choices.is_empty():
-					var entry: Array = choices[posmod(x * 13 + y * 7, choices.size())]
-					layer.set_cell(Vector2i(x,y),entry[0],entry[1],entry[2])
-		layer.modulate = Color(map.tint)
-	# The grid simulation uses the editable walkable property of each tile.
-	layer.collision_enabled = false
-	layer.visible = false
+	if not CONTENT.MAPS.has(map_id): return null
+	if _map_layers.has(map_id): return _map_layers[map_id]
+	var layer := TileMapLayer.new()
+	layer.name="Grid_"+map_id
+	layer.collision_enabled=false
+	layer.hide()
 	add_child(layer)
-	_map_layers[map_id] = layer
-	_map_rects[map_id] = layer.get_used_rect()
-	var props: Array[Dictionary] = []
-	var water: Array[Vector2i] = []
-	var lamps: Array[Dictionary] = []
-	var content: Dictionary = CONTENT.MAPS[map_id]
-	var interactive: Dictionary = {Vector2i(content.start.x,content.start.y):true}
-	for entries in [content.npcs,content.enemies,content.exits,content.get("features",[]),content.get("resources",[])]:
-		for entity in entries: interactive[Vector2i(entity.x,entity.y)] = true
-	for y in content.height:
-		for x in content.width:
-			var cell := Vector2i(x,y)
-			var token: String = content.tiles[y][x]
-			if PROP_IDS.has(token):
-				props.append({"kind": "prop", "token": token, "foot": _foot(Vector2(cell)), "seed": _seed(cell)})
-			elif token == "~" and _seed(cell) % 3 != 0:
-				water.append(cell)
-			if token=="!" or token=="D" or (token=="c" and _seed(cell)%3==0):
-				lamps.append({"cell":cell,"cold":token=="c"})
-			var decor: String = Visuals.wall_decor(content,x,y)
-			if not decor.is_empty():
-				props.append({"kind":"prop","token":decor,"foot":_foot(Vector2(cell)),"seed":_seed(cell)})
-				lamps.append({"cell":cell,"cold":decor=="c"})
-			var detail: int = -1 if interactive.has(cell) else Visuals.detail_row(content,x,y)
-			if detail>=0:
-				props.append({"kind":"detail","row":detail,"foot":_foot(Vector2(cell)),"seed":_seed(cell)})
-				if detail==7 or detail==12:
-					lamps.append({"cell":cell,"cold":detail==12})
-	_map_props[map_id] = props
-	_map_water[map_id] = water
-	_map_lamps[map_id] = lamps
+	_map_layers[map_id]=layer
+	var m: Dictionary=CONTENT.MAPS[map_id]
+	_map_rects[map_id]=Rect2i(0,0,m.width,m.height)
 	return layer
+
+
+func _prepare_map_chunks(id: String) -> void:
+	for sprite in _chunk_nodes.values():
+		sprite.free()
+	_chunk_nodes.clear()
+	_visible_chunks.clear()
+	_interactive.clear()
+	var content: Dictionary=CONTENT.MAPS[id]
+	_interactive[Vector2i(content.start.x,content.start.y)]=true
+	for entries in [content.npcs,content.enemies,content.exits,content.get("features",[]),content.get("resources",[])]:
+		for entity in entries: _interactive[Vector2i(entity.x,entity.y)]=true
+	_map_props.clear()
+	_map_water.clear()
+	_map_lamps.clear()
+
+
+func _chunk_key(id: String, cell: Vector2i) -> String:
+	return "%s:%d,%d" % [id,cell.x,cell.y]
+
+
+func _make_chunk(id: String, cell: Vector2i) -> Dictionary:
+	var m: Dictionary=CONTENT.MAPS[id]
+	var pos:=cell*CHUNK
+	var rect:=Rect2i(pos,Vector2i(mini(CHUNK,m.width-pos.x),mini(CHUNK,m.height-pos.y)))
+	var texture:=ImageTexture.create_from_image(Visuals.terrain_image(m,rect))
+	var props: Array[Dictionary]=[]
+	var water: Array[Vector2i]=[]
+	var lamps: Array[Dictionary]=[]
+	for y in range(rect.position.y,rect.end.y):
+		for x in range(rect.position.x,rect.end.x):
+			var tile:=Vector2i(x,y)
+			var token: String=m.tiles[y][x]
+			if PROP_IDS.has(token):
+				props.append({"kind":"prop","token":token,"foot":_foot(Vector2(tile)),"seed":_seed(tile)})
+			elif token=="~" and _seed(tile)%3!=0: water.append(tile)
+			if token=="!" or token=="D" or (token=="c" and _seed(tile)%3==0): lamps.append({"cell":tile,"cold":token=="c"})
+			var decor: String=Visuals.wall_decor(m,x,y)
+			if not decor.is_empty():
+				props.append({"kind":"prop","token":decor,"foot":_foot(Vector2(tile)),"seed":_seed(tile)})
+				lamps.append({"cell":tile,"cold":decor=="c"})
+			var detail: int=-1 if _interactive.has(tile) else Visuals.detail_row(m,x,y)
+			if detail>=0:
+				props.append({"kind":"detail","row":detail,"foot":_foot(Vector2(tile)),"seed":_seed(tile)})
+				if detail==7 or detail==12: lamps.append({"cell":tile,"cold":detail==12})
+	return {"texture":texture,"rect":rect,"props":props,"water":water,"lamps":lamps}
+
+
+func _update_ground_chunks() -> void:
+	var map: Dictionary=CONTENT.MAPS[_map_id]
+	# Include nearby scenery overhangs; at mobile zoom this is normally 4–9
+	# textures. Keep a bounded LRU of recently viewed chunks across maps.
+	var view:=Rect2(_camera,get_viewport_rect().size/_zoom).grow(48.0)
+	var first:=Vector2i((view.position/(TILE*CHUNK)).floor()).max(Vector2i.ZERO)
+	var last:=Vector2i((view.end/(TILE*CHUNK)).floor()).min(Vector2i((map.width-1)/CHUNK,(map.height-1)/CHUNK))
+	var wanted: Array[String]=[]
+	for cy in range(first.y,last.y+1):
+		for cx in range(first.x,last.x+1):
+			wanted.append(_chunk_key(_map_id,Vector2i(cx,cy)))
+	if wanted==_visible_chunks: return
+	for key in _chunk_nodes.keys():
+		if key not in wanted:
+			_chunk_nodes[key].free()
+			_chunk_nodes.erase(key)
+	var props: Array[Dictionary]=[]
+	var water: Array[Vector2i]=[]
+	var lamps: Array[Dictionary]=[]
+	for cy in range(first.y,last.y+1):
+		for cx in range(first.x,last.x+1):
+			var cell:=Vector2i(cx,cy)
+			var key:=_chunk_key(_map_id,cell)
+			if not _chunk_data.has(key):
+				_chunk_data[key]=_make_chunk(_map_id,cell)
+				_ground_cache[key]=_chunk_data[key].texture
+			_ground_order.erase(key)
+			_ground_order.append(key)
+			var data: Dictionary=_chunk_data[key]
+			if not _chunk_nodes.has(key):
+				var sprite:=Sprite2D.new()
+				sprite.centered=false
+				sprite.texture=data.texture
+				sprite.position=Vector2(data.rect.position*32)
+				_ground.add_child(sprite)
+				_chunk_nodes[key]=sprite
+			props.append_array(data.props)
+			water.append_array(data.water)
+			lamps.append_array(data.lamps)
+	_visible_chunks=wanted
+	_map_props[_map_id]=props
+	_map_water[_map_id]=water
+	_map_lamps[_map_id]=lamps
+	while _ground_order.size()>maxi(MAX_CACHED_CHUNKS,wanted.size()):
+		var old: String=_ground_order.pop_front()
+		_ground_cache.erase(old)
+		_chunk_data.erase(old)
 
 
 func _update_view(new_state: Dictionary, delta: float) -> void:
@@ -211,12 +250,13 @@ func _update_view(new_state: Dictionary, delta: float) -> void:
 		_map_id = next_map
 		_movement.clear()
 		_terrain.hide()
-		_ground.texture = _ground_for(next_map)
+		_prepare_map_chunks(next_map)
 		_ground.modulate = Visuals.regional_tint(CONTENT.MAPS[next_map])
 		queue_redraw()
 	var player: Dictionary = _state.get("player", {})
 	var hero_position := _position("hero", player)
 	_update_camera(hero_position)
+	_update_ground_chunks()
 	_rebuild_actors(player, hero_position)
 	_update_lighting(player,hero_position)
 	_overlay.queue_redraw()
@@ -265,6 +305,7 @@ func _rebuild_actors(player: Dictionary, hero_position: Vector2) -> void:
 		if view_rect.has_point(prop.foot):
 			_actors.append(prop)
 	for npc in CONTENT.MAPS[_map_id].npcs:
+		if not view_rect.has_point(_foot(_at(npc))): continue
 		_actors.append({"kind": "npc", "foot": _foot(_at(npc)), "data": npc})
 	for feature in CONTENT.MAPS[_map_id].get("features",[]):
 		if view_rect.has_point(_foot(_at(feature))):
@@ -276,11 +317,12 @@ func _rebuild_actors(player: Dictionary, hero_position: Vector2) -> void:
 		var key: String = "party:"+str(guest.get("peer",0))
 		_actors.append({"kind":"guest","foot":_foot(_position(key,guest)),"data":guest,"frame":_walk_phase(key)})
 	for loot in _state.get("loot", []):
+		if not view_rect.has_point(_foot(_at(loot))): continue
 		_actors.append({"kind": "loot", "foot": _foot(_at(loot)) - Vector2(0, 1), "data": loot})
 	if not player.is_empty():
 		_actors.append({"kind": "hero", "foot": _foot(hero_position), "frame": _walk_phase("hero"), "data": player})
 	for enemy in _state.get("enemies", []):
-		if not enemy.get("alive", true) or enemy.get("hp", 0) <= 0:
+		if not enemy.get("alive", true) or enemy.get("hp", 0) <= 0 or not view_rect.has_point(_foot(_at(enemy))):
 			continue
 		var key := "enemy:" + str(enemy.get("id", ""))
 		var position := _position(key, enemy)
@@ -537,7 +579,8 @@ func _draw_loot(foot: Vector2, loot: Dictionary) -> void:
 func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var enemy_kind := str(enemy.get("type", "mushling"))
 	var targeted: bool = enemy.get("id") == _state.get("targetId")
-	var boss: bool = _is_boss(enemy_kind)
+	var elite: bool=enemy.get("elite",false)
+	var boss: bool = elite or _is_boss(enemy_kind)
 	if targeted:
 		var radius := 12.0 if boss else 7.5
 		var arc := PackedVector2Array()
@@ -550,10 +593,13 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var row: int = Visuals.monster_row(enemy_kind)
 	if row>=0:
 		_shadow(foot,10.0 if boss else 7.0)
-		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2))
+		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),Color("#f6d48f") if elite else Color.WHITE)
 	else:
 		var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
 		_draw_new_monster(foot,spec,boss,frame)
+	if elite:
+		_overlay.draw_arc(foot-Vector2(0,4),10,0,TAU,20,Color("#e3b86b"),1.3)
+		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-10,-38),"ELITE",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#fce19e"))
 	if enemy.get("enraged",false):
 		_overlay.draw_arc(foot+Vector2(0,-10),14,0,TAU,20,Color("#e7564b9c"),1.3)
 		for i in 4:
@@ -957,6 +1003,12 @@ func _draw_feature(foot: Vector2, data: Dictionary) -> void:
 			_overlay.draw_rect(Rect2(origin+Vector2(-2,-9),Vector2(4,4)),metal if used else gold)
 			if not used:
 				_overlay.draw_circle(origin+Vector2(0,-14-2*sin(_time*2.5)),1.5,gold)
+		"survey":
+			var ink:=Color("#90d8b1") if used else gold
+			_overlay.draw_rect(Rect2(origin+Vector2(-5,-16),Vector2(10,16)),Color("#686d79"))
+			_overlay.draw_rect(Rect2(origin+Vector2(-7,-12),Vector2(14,10)),Color("#725d3c"))
+			_overlay.draw_arc(origin+Vector2(0,-7),4,0,TAU,16,ink,1.5)
+			_overlay.draw_circle(origin+Vector2(0,-7),1.5,ink)
 		"inscription":
 			_overlay.draw_rect(Rect2(origin+Vector2(-6,-15),Vector2(12,14)),Color("#78838a"))
 			for y in [-12,-9,-6]: _overlay.draw_line(origin+Vector2(-4,y),origin+Vector2(2,y),gold,1)
@@ -987,25 +1039,11 @@ func _draw_feature(foot: Vector2, data: Dictionary) -> void:
 				_overlay.draw_colored_polygon(PackedVector2Array([origin+Vector2(x-2,-2),origin+Vector2(x,-4 if safe else -8),origin+Vector2(x+2,-2)]),Color("#7aac97") if safe else Color("#cb7369"))
 
 
-func _ground_for(id: String) -> Texture2D:
-	if _ground_cache.has(id):
-		_ground_order.erase(id)
-		_ground_order.append(id)
-		return _ground_cache[id]
-	var image: Image = Visuals.terrain_image(CONTENT.MAPS[id])
-	var texture := ImageTexture.create_from_image(image)
-	# At most two region textures in memory, not all 29. Current map stays
-	# alive in the sprite while loading the next.
-	_ground_cache[id]=texture
-	_ground_order.append(id)
-	while _ground_order.size()>2:
-		_ground_cache.erase(_ground_order.pop_front())
-	return texture
 
 
 func _update_scene_lights(hero: Vector2, dark: bool) -> void:
 	var lamps: Array = _map_lamps.get(_map_id,[])
-	var sorted: Array = lamps.duplicate()
+	var sorted: Array = lamps.filter(func(lamp: Dictionary): return Vector2(lamp.cell).distance_squared_to(hero)<225.0)
 	sorted.sort_custom(func(a: Dictionary,b: Dictionary): return Vector2(a.cell).distance_squared_to(hero)<Vector2(b.cell).distance_squared_to(hero))
 	for i in _scene_lights.size():
 		var light: PointLight2D = _scene_lights[i]

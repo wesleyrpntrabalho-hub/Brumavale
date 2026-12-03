@@ -1,6 +1,16 @@
-# BRUMAVALE — 1.6.0: Combate Elemental
+# BRUMAVALE — 1.7.0: Fronteiras do Vale
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades da 1.7.0 — Fronteiras do Vale
+
+- Todos os **29 mapas existentes** (incluindo cidades, propriedade e 11 pisos subterrâneos) têm agora o triplo da largura e o dobro da altura: **401.280 quadrículas**, seis vezes as 66.880 anteriores (5,24 vezes as casas caminháveis: 50.685 → 265.719). Nenhuma cidade ou mapa novo; as coordenadas antigas, saídas, NPCs e chefes foram mantidas. As novas áreas são contínuas, com caminhos e portais abertos na própria grade, sem tela de carregamento entre setores.
+- **145 setores nomeados**: pomares, dunas, galerias, catacumbas, lagos, fortalezas e trilhas conforme a região. São 790 novos pontos de surgimento (incluindo 25 vigias de elite), 555 pontos de coleta adicionais e 87 baús novos (58 esconderijos e 29 relíquias).
+- **29 missões de exploração**, uma por região: toque nos cinco marcos, derrote o vigia quando houver e procure a relíquia no último setor. As quatro zonas originalmente seguras continuam sem monstros. Os vigias são variantes reforçadas das criaturas locais, com ataques especiais, retorno após 150s ativos na região e chance de 12% de espólio exclusivo: oito equipamentos (três raros e cinco lendários). Não substituem os chefes da campanha.
+- O Atlas exibe mapa geral, zoom local, nomes dos setores, neblina e progresso das missões. O diário acompanha marcos e tesouros. Há agora **43 missões** contando as 14 anteriores.
+- Renderização 2D com texturas de blocos de **24×24 quadrículas** e cache de até 16 blocos no uso móvel usual, sem reduzir a resolução da pixel art. Cenários, recursos e criaturas fora da área visível têm processamento reduzido.
+- Save v8 migra v1–v7, anexando novos pontos de surgimento aos existentes sem apagar inventário, posição, tesouros, inimigos derrotados ou maestrias. O mundo e a atualização gratuita continuam offline-first; grupo cooperativo experimental preservado.
+- O gerador determinístico `tools/expand_world.py` compila os setores em `game/expanded_world.gd`, mantendo as definições antigas em `BASE_MAPS`. A auditoria verifica a área, acessibilidade, coordenadas, missões, cache de blocos e migração. Desempenho em dispositivo Android físico ainda precisa de teste.
 
 ## Novidades da 1.6.0 — Combate Elemental
 
@@ -79,7 +89,7 @@ A prioridade é a experiência solo. O grupo cooperativo existente permanece dis
 - **Arte 2D original ampliada**: clima, partículas, água animada, detalhes de solo, novos monstros, recursos visíveis, armas equipadas e ataques de área telegrafados.
 - **Atlas**: mapa local com exploração em neblina, rotas, regiões e nível recomendado.
 - **Grupo online experimental gratuito**: até 4 jogadores, LAN ou conexão direta por UDP 24520. Não é um MMO com servidor persistente. A campanha, XP e loot são do anfitrião; visitantes usam avatares temporários e acompanham o anfitrião entre mapas. Para jogar pela internet, o anfitrião pode precisar habilitar encaminhamento de porta e firewall. Sem matchmaking, conta ou custo de servidor.
-- **Saves**: versão 7, com migração de versões 1 a 6. Exporte um backup antes de reinstalar.
+- **Saves**: versão 8, com migração de versões 1 a 7. Exporte um backup antes de reinstalar.
 
 ## Abrir no PC
 

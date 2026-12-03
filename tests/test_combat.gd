@@ -68,7 +68,7 @@ func _run() -> void:
 	old.player.inventory.erase("antidote")
 	check(model.restore(JSON.stringify(old)),"v6 migrated")
 	p=model.state.player
-	check(p.level==10 and p.inventory.rune_fire==2 and p.inventory.rune_ice==2 and model.save().version==7,"migrated level and starter contents")
+	check(p.level==10 and p.inventory.rune_fire==2 and p.inventory.rune_ice==2 and model.save().version==8,"migrated level and starter contents")
 	model._destination("frosthold",C.MAPS.frosthold.start)
 	var foe:=place(model,"frost_wolf",1,2)
 	check(not foe.is_empty(),"frost target accessible")
@@ -119,7 +119,7 @@ func _run() -> void:
 	check(is_equal_approx(slowed,model._step_delay()*1.5),"chill slows walking")
 	model._set_status(p,"venom",5.0,3)
 	var saved:=JSON.stringify(model.save())
-	check(model.restore(saved),"v7 JSON round trip")
+	check(model.restore(saved),"v8 JSON round trip")
 	p=model.state.player
 	check(p.afflictions.has("venom") and p.wardTime==11.0 and p.selectedRune=="rune_fire" and not p.inventory.has("rune_ward"),"persistent combat state")
 	check(p.runeStarterClaimed and p.inventory.rune_fire==1,"no starter regeneration")

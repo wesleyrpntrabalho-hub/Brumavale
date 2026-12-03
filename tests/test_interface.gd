@@ -41,8 +41,8 @@ func _run() -> void:
 	main._process(0.12)
 	check(ui.is_inventory_open() and ui._inventory_shade.visible,"inventory overlay")
 	check(model.state.paused and model.state.time==time and p.torchTime==fuel,"solo inventory pauses simulation and torch")
-	check(ui._inventory_buttons.size()==8,"eight categories")
-	var expected := {"weapon":1,"armor":1,"shield":1,"potion":2,"tool":1,"quest":1,"material":0,"all":7}
+	check(ui._inventory_buttons.size()==9,"nine categories")
+	var expected := {"weapon":1,"armor":1,"shield":1,"potion":2,"tool":1,"quest":1,"material":0,"all":7,"equipped":8}
 	for category in expected:
 		ui._select_inventory_category(category)
 		check(cards(ui)==expected[category],"filter "+category)
@@ -96,9 +96,9 @@ func _run() -> void:
 	model._award_xp(p.nextXp)
 	check(p.level==2 and p.hp<p.maxHp,"level-up restores partially")
 	model._award_xp(2000)
-	for i in range(5):
-		check(model.train("sword"),"train sword")
-	check(model.upgrade_skill("sword"),"unlock sword technique")
+	while p.mastery.sword<5:
+		model._practice_mastery("sword",model.mastery_required(p.mastery.sword))
+	check(p.skills.sword>=1,"unlock sword technique")
 	p.mana=p.maxMana
 	main._process(0.12)
 	check(not ui._hotbar.weapon.disabled,"equipped sword skill available on bottom bar")

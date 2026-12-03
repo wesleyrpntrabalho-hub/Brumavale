@@ -5666,6 +5666,262 @@ const CLASSES = {
 }
 
 const ITEMS = {
+	"helm_1": {
+		"name": "Capacete de couro",
+		"kind": "equipment",
+		"slot": "head",
+		"defense": 1,
+		"level": 1,
+		"sell": 7,
+		"icon": "armor",
+		"rarity": "Comum",
+		"description": "Proteção adicional para aventuras no Vale.",
+		"buy": 14
+	},
+	"helm_2": {
+		"name": "Capacete da vigília",
+		"kind": "equipment",
+		"slot": "head",
+		"defense": 3,
+		"level": 10,
+		"sell": 32,
+		"icon": "armor",
+		"rarity": "Incomum",
+		"description": "Proteção adicional para aventuras no Vale."
+	},
+	"helm_3": {
+		"name": "Capacete de runas",
+		"kind": "equipment",
+		"slot": "head",
+		"defense": 6,
+		"level": 25,
+		"sell": 110,
+		"icon": "armor",
+		"rarity": "Raro",
+		"description": "Proteção adicional para aventuras no Vale."
+	},
+	"helm_4": {
+		"name": "Capacete da aurora",
+		"kind": "equipment",
+		"slot": "head",
+		"defense": 9,
+		"level": 45,
+		"sell": 280,
+		"icon": "armor",
+		"rarity": "Épico",
+		"description": "Proteção adicional para aventuras no Vale."
+	},
+	"legs_1": {
+		"name": "Calças reforçadas",
+		"kind": "equipment",
+		"slot": "legs",
+		"defense": 1,
+		"level": 1,
+		"sell": 7,
+		"icon": "armor",
+		"rarity": "Comum",
+		"description": "Proteção adicional para aventuras no Vale.",
+		"buy": 14
+	},
+	"legs_2": {
+		"name": "Calças de caçador",
+		"kind": "equipment",
+		"slot": "legs",
+		"defense": 3,
+		"level": 10,
+		"sell": 32,
+		"icon": "armor",
+		"rarity": "Incomum",
+		"description": "Proteção adicional para aventuras no Vale."
+	},
+	"legs_3": {
+		"name": "Calças da bruma",
+		"kind": "equipment",
+		"slot": "legs",
+		"defense": 5,
+		"level": 25,
+		"sell": 110,
+		"icon": "armor",
+		"rarity": "Raro",
+		"description": "Proteção adicional para aventuras no Vale."
+	},
+	"legs_4": {
+		"name": "Calças de obsidiana",
+		"kind": "equipment",
+		"slot": "legs",
+		"defense": 8,
+		"level": 45,
+		"sell": 280,
+		"icon": "armor",
+		"rarity": "Épico",
+		"description": "Proteção adicional para aventuras no Vale."
+	},
+	"boots_1": {
+		"name": "Botas de viagem",
+		"kind": "equipment",
+		"slot": "boots",
+		"defense": 1,
+		"level": 1,
+		"sell": 7,
+		"icon": "armor",
+		"rarity": "Comum",
+		"description": "Proteção adicional para aventuras no Vale.",
+		"buy": 14
+	},
+	"boots_2": {
+		"name": "Botas de batedor",
+		"kind": "equipment",
+		"slot": "boots",
+		"defense": 2,
+		"level": 10,
+		"sell": 32,
+		"icon": "armor",
+		"rarity": "Incomum",
+		"description": "Proteção adicional para aventuras no Vale."
+	},
+	"boots_3": {
+		"name": "Botas de cristal",
+		"kind": "equipment",
+		"slot": "boots",
+		"defense": 4,
+		"level": 25,
+		"sell": 110,
+		"icon": "armor",
+		"rarity": "Raro",
+		"description": "Proteção adicional para aventuras no Vale."
+	},
+	"boots_4": {
+		"name": "Botas do eclipse",
+		"kind": "equipment",
+		"slot": "boots",
+		"defense": 7,
+		"level": 45,
+		"sell": 280,
+		"icon": "armor",
+		"rarity": "Épico",
+		"description": "Proteção adicional para aventuras no Vale."
+	},
+	"ring_1": {
+		"name": "Anel de cobre",
+		"kind": "equipment",
+		"slot": "ring",
+		"defense": 0,
+		"level": 1,
+		"sell": 9,
+		"icon": "gem",
+		"rarity": "Comum",
+		"description": "Canaliza a energia do portador e amplia o poder ofensivo.",
+		"attack": 1,
+		"buy": 18
+	},
+	"ring_2": {
+		"name": "Anel de âmbar",
+		"kind": "equipment",
+		"slot": "ring",
+		"defense": 1,
+		"level": 10,
+		"sell": 35,
+		"icon": "gem",
+		"rarity": "Incomum",
+		"description": "Canaliza a energia do portador e amplia o poder ofensivo.",
+		"attack": 2
+	},
+	"ring_3": {
+		"name": "Anel de ressonância",
+		"kind": "equipment",
+		"slot": "ring",
+		"defense": 2,
+		"level": 25,
+		"sell": 120,
+		"icon": "gem",
+		"rarity": "Raro",
+		"description": "Canaliza a energia do portador e amplia o poder ofensivo.",
+		"attack": 4
+	},
+	"ring_4": {
+		"name": "Anel de estrelas",
+		"kind": "equipment",
+		"slot": "ring",
+		"defense": 3,
+		"level": 45,
+		"sell": 300,
+		"icon": "gem",
+		"rarity": "Épico",
+		"description": "Canaliza a energia do portador e amplia o poder ofensivo.",
+		"attack": 7
+	},
+	"sentinel_visor": {
+		"name": "Visor da Sentinela",
+		"kind": "equipment",
+		"slot": "head",
+		"level": 1,
+		"defense": 4,
+		"attack": 0,
+		"sell": 48,
+		"rarity": "Raro",
+		"icon": "armor",
+		"description": "Um capacete talhado na pedra viva da Sentinela."
+	},
+	"wolfhide_boots": {
+		"name": "Botas do Lobo Cinzento",
+		"kind": "equipment",
+		"slot": "boots",
+		"level": 5,
+		"defense": 4,
+		"attack": 1,
+		"sell": 65,
+		"rarity": "Raro",
+		"icon": "armor",
+		"description": "Couro raro dos lobos que habitam o vale."
+	},
+	"crystal_leggings": {
+		"name": "Perneiras do Cristal Profundo",
+		"kind": "equipment",
+		"slot": "legs",
+		"level": 15,
+		"defense": 7,
+		"attack": 0,
+		"sell": 145,
+		"rarity": "Épico",
+		"icon": "armor",
+		"description": "Cristais de grandes escavadores protegem as pernas."
+	},
+	"hydra_ring": {
+		"name": "Anel da Hidra",
+		"kind": "equipment",
+		"slot": "ring",
+		"level": 18,
+		"defense": 3,
+		"attack": 6,
+		"sell": 180,
+		"rarity": "Épico",
+		"icon": "gem",
+		"description": "Um anel que ecoa o poder do pântano."
+	},
+	"winter_visor": {
+		"name": "Elmo do Inverno Eterno",
+		"kind": "equipment",
+		"slot": "head",
+		"level": 35,
+		"defense": 12,
+		"attack": 2,
+		"sell": 380,
+		"rarity": "Lendário",
+		"icon": "armor",
+		"description": "A força do gelo antigo permanece congelada no metal."
+	},
+	"ember_ring": {
+		"name": "Anel do Núcleo Rubro",
+		"kind": "equipment",
+		"slot": "ring",
+		"level": 55,
+		"defense": 6,
+		"attack": 13,
+		"sell": 750,
+		"rarity": "Mítico",
+		"icon": "gem",
+		"description": "Forjado por uma chama que não se apaga."
+	},
 	"sword": {
 		"name": "Espada simples",
 		"kind": "equipment",
@@ -7791,7 +8047,23 @@ const ENEMY_TYPES = {
 	}
 }
 
+# Drops exclusive to specific creatures, independent of regional equipment rolls.
+const HUNT_DROPS = {
+	"sentinel":{"item":"sentinel_visor","chance":0.035},
+	"wolf":{"item":"wolfhide_boots","chance":0.025},
+	"crystal_crawler":{"item":"crystal_leggings","chance":0.016},
+	"marsh_hydra":{"item":"hydra_ring","chance":0.09},
+	"winter_titan":{"item":"winter_visor","chance":0.07},
+	"ember_empress":{"item":"ember_ring","chance":0.035}
+}
+
+const GEAR_SLOTS = {
+	"head":"Capacete","armor":"Armadura","legs":"Calças","boots":"Botas",
+	"weapon":"Arma","shield":"Escudo","accessory":"Amuleto","ring":"Anel"
+}
+
 const SHOP_ITEMS = [
+	"helm_1", "legs_1", "boots_1", "ring_1",
 	"health",
 	"mana",
 	"torch",
@@ -8746,27 +9018,32 @@ const RECIPES = {
 const PASSIVES = {
 	"vigor": {
 		"name": "Vigor",
-		"description": "+2 defesa por ponto.",
+		"description": "+2 defesa por grau.",
+		"practice": "Evolui ao receber golpes de inimigos.",
 		"max": 10
 	},
 	"precision": {
 		"name": "Precisão",
-		"description": "+3% de chance de dano crítico por ponto.",
+		"description": "+3% de chance crítica por grau.",
+		"practice": "Evolui com acertos de arco, besta ou lança.",
 		"max": 10
 	},
 	"arcane": {
 		"name": "Arcanismo",
-		"description": "+1 mana regenerada por ponto fora de combate.",
+		"description": "+1 mana regenerada fora de combate a cada 2 graus.",
+		"practice": "Evolui usando cajados ou poderes com mana.",
 		"max": 10
 	},
 	"fortune": {
 		"name": "Fortuna",
-		"description": "+1,5% chance de loot de equipamento por ponto.",
+		"description": "+1,5% chance de loot de equipamento por grau.",
+		"practice": "Evolui ao coletar espólios de criaturas.",
 		"max": 10
 	},
 	"ferocity": {
 		"name": "Ferocidade",
-		"description": "+2 de ataque por ponto.",
+		"description": "+2 de ataque por grau.",
+		"practice": "Evolui ao acertar com armas corpo a corpo.",
 		"max": 10
 	}
 }

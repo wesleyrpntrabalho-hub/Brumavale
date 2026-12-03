@@ -4,7 +4,10 @@ extends RefCounted
 const Content = preload("res://game/content.gd")
 const DIRECTIONS = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT]
 const NO_TILE = Vector2i(-1, -1)
-const SAVE_VERSION = 4
+const SAVE_VERSION = 5
+const MASTERY_CAP = 60
+const TECHNIQUE_CAP = 10
+const ADVANCED_CAP = 5
 const GRID_STEP = 0.15
 const TORCH_SECONDS = 300.0
 const QUEST_TITLE = "O selo da bruma"
@@ -32,7 +35,7 @@ func start(avatar: Dictionary) -> void:
 		"level": 1, "xp": 0, "nextXp": _level_threshold(1), "gold": 14,
 		"inventory": {spec.weapon: 1, "vest": 1, "health": 3, "mana": 1},
 		"equipment": {"weapon": spec.weapon, "armor": "vest"},
-		"points": 0, "mastery": {"sword": 0, "bow": 0, "staff": 0, "shield": 0}, "skills": {}, "selectedSkill": "basic",
+		"mastery": {"sword": 0, "bow": 0, "staff": 0, "shield": 0}, "skills": {}, "selectedSkill": "basic",
 	}
 	var worlds: Dictionary = {}
 	for id in Content.MAPS:
@@ -49,6 +52,8 @@ func tick(seconds: float) -> void:
 		return
 	var dt: float = clampf(seconds, 0, 0.12)
 	state.time += dt
+	if _player.huntReport.active and state.notice==null:
+		_player.huntReport.seconds+=dt
 	if _player.torchLit:
 		_player.torchTime = maxf(0,float(_player.torchTime)-dt)
 		if _player.torchTime<=0:
@@ -216,35 +221,86 @@ func cast_skill(branch: String) -> bool:
 				_damage_enemy(other, _player.attack + 4 + rank * 4, "skill")
 	_strike_effect(enemy, "ability")
 	_damage_enemy(enemy, damage, "skill")
+	_practice_weapon_hit(str(ability.branch),3)
+	if ability.branch!="staff": _practice_passive("arcane")
+	if branch!="basic": _practice_technique(branch)
 	if enemy.alive:
 		_target_enemy(enemy)
 	return true
 
 
-func train(branch: String) -> bool:
-	if state.is_empty() or not Content.BRANCHES.has(branch) or _player.points < 1:
-		return false
-	_player.points -= 1
-	_player.mastery[branch] += 1
-	_update_stats()
-	_record("Maestria em %s: %d." % [Content.BRANCHES[branch].name, _player.mastery[branch]], "reward")
-	return true
+# Practice is separate from character XP. Only successful combat actions train.
+static func mastery_required(rank: int) -> int:
+	return 8+2*rank+floori(0.08*rank*rank)
 
+static func technique_required(rank: int) -> int:
+	return 5+3*rank
 
-func upgrade_skill(branch: String) -> bool:
-	if state.is_empty() or not Content.BRANCHES.has(branch) or _player.level < 10 or _player.mastery[branch] < 5:
-		return false
-	var rank: int = int(_player.skills.get(branch, 0))
-	var cost: int = 2 + rank
-	if _player.points < cost or rank >= 10:
-		return false
-	_player.points -= cost
-	_player.skills[branch] = rank + 1
-	if _skill_compatible(branch):
-		_player.selectedSkill = branch
-	_update_stats()
-	_record("%s · graduação %d." % [Content.BRANCHES[branch].skill, rank + 1], "reward")
-	return true
+static func advanced_required(rank: int) -> int:
+	return 4+4*rank
+
+static func passive_required(rank: int) -> int:
+	return 20+12*rank
+
+func _sync_unlocks(silent: bool = false) -> void:
+	for id in Content.BRANCHES:
+		if int(_player.skills.get(id,0))==0 and _player.level>=10 and int(_player.mastery.get(id,0))>=5:
+			_player.skills[id]=1
+			if not silent: _record("Técnica aprendida: "+Content.BRANCHES[id].skill,"reward")
+		if int(_player.advancedRanks.get(id,0))==0 and _player.level>=20 and int(_player.mastery.get(id,0))>=10 and int(_player.skills.get(id,0))>=3:
+			_player.advancedRanks[id]=1
+			if not silent: _record("Técnica avançada aprendida: "+Content.ADVANCED[id].name,"reward")
+
+func _practice_mastery(branch: String, amount: int = 1) -> void:
+	if not Content.BRANCHES.has(branch) or amount<=0 or _player.mastery[branch]>=MASTERY_CAP:
+		return
+	_player.masteryPractice[branch]+=amount
+	var advanced := false
+	while _player.mastery[branch]<MASTERY_CAP and _player.masteryPractice[branch]>=mastery_required(_player.mastery[branch]):
+		_player.masteryPractice[branch]-=mastery_required(_player.mastery[branch])
+		_player.mastery[branch]+=1
+		advanced=true
+		_record("Maestria em %s: %d." % [Content.BRANCHES[branch].name,_player.mastery[branch]],"reward")
+	if _player.mastery[branch]>=MASTERY_CAP: _player.masteryPractice[branch]=0
+	if advanced:
+		_sync_unlocks()
+		_update_stats()
+
+func _practice_technique(branch: String, advanced: bool = false) -> void:
+	var ranks: Dictionary = _player.advancedRanks if advanced else _player.skills
+	var practice: Dictionary = _player.advancedPractice if advanced else _player.techniquePractice
+	var cap: int = ADVANCED_CAP if advanced else TECHNIQUE_CAP
+	var rank: int = int(ranks.get(branch,0))
+	if rank<1 or rank>=cap: return
+	practice[branch]+=1
+	var required: int = advanced_required(rank) if advanced else technique_required(rank)
+	if practice[branch]>=required:
+		practice[branch]-=required
+		ranks[branch]=rank+1
+		if ranks[branch]>=cap: practice[branch]=0
+		_record("%s · grau %d." % [Content.ADVANCED[branch].name if advanced else Content.BRANCHES[branch].skill,rank+1],"reward")
+		_sync_unlocks()
+		_update_stats()
+
+func _practice_passive(id: String, amount: int = 1) -> void:
+	var rank: int = int(_player.passives.get(id,0))
+	if not Content.PASSIVES.has(id) or amount<=0 or rank>=Content.PASSIVES[id].max: return
+	_player.passivePractice[id]+=amount
+	if _player.passivePractice[id]>=passive_required(rank):
+		_player.passivePractice[id]-=passive_required(rank)
+		_player.passives[id]=rank+1
+		if _player.passives[id]>=Content.PASSIVES[id].max: _player.passivePractice[id]=0
+		_record("%s · grau %d." % [Content.PASSIVES[id].name,rank+1],"reward")
+		_update_stats()
+
+func _practice_weapon_hit(branch: String, amount: int = 1) -> void:
+	_practice_mastery(branch,amount)
+	if branch=="staff":
+		_practice_passive("arcane")
+	elif branch in ["bow","crossbow","spear"]:
+		_practice_passive("precision")
+	elif branch!="shield":
+		_practice_passive("ferocity")
 
 
 func select_skill(branch: String) -> bool:
@@ -298,11 +354,20 @@ func use_item(id: String) -> bool:
 		_record("Sua vida já está cheia." if heals else "Sua mana já está cheia.")
 		return false
 	_remove_item(id)
+	_hunt_supply(id)
 	state.cooldowns[cooldown] = 8.0 if heals else 6.0
 	var recovered: int = mini(limit - _player[attribute], item.heal if heals else item.mana)
 	_player[attribute] += recovered
 	_effect("heal", _player, "+%d" % recovered)
 	_record("%s usada." % item.name, "loot")
+	return true
+
+
+func unequip(slot: String) -> bool:
+	if slot in ["weapon","armor"] or not _player.equipment.has(slot): return false
+	_player.equipment.erase(slot)
+	_update_stats()
+	_record("Equipamento removido: "+str(Content.GEAR_SLOTS[slot]))
 	return true
 
 
@@ -352,10 +417,10 @@ func restore(value: Variant) -> bool:
 		if json.parse(value) != OK:
 			return false
 		saved = json.data
-	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == SAVE_VERSION):
+	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == SAVE_VERSION):
 		return false
 	saved = saved.duplicate(true)
-	# Preserve original characters and award unspent points for all prior levels.
+	# Old saves keep their invested ranks. The retired pool is archived, never spent.
 	if saved.get("version") == 1 and saved.get("player") is Dictionary and saved.get("worlds") is Dictionary and saved.get("quest") is Dictionary:
 		var old_player: Dictionary = saved.player
 		old_player.points = maxi(0, (int(old_player.get("level", 1)) - 1) * 3)
@@ -433,6 +498,7 @@ func _load_state(saved: Dictionary) -> void:
 	_ambient_time = 0
 	_clear_action()
 	_repair_quests()
+	_sync_unlocks(true)
 	_update_stats()
 	_discover()
 	_update_quest()
@@ -542,6 +608,10 @@ func _update_stats() -> void:
 		if slot == "shield" and branch != "sword":
 			continue
 		var item_id: String = _player.equipment[slot]
+		var item: Dictionary = Content.ITEMS[item_id]
+		if slot in ["head","legs","boots","ring"]:
+			_player.attack += int(item.get("attack",0))
+			_player.defense += int(item.get("defense",0))
 		var rank: int = int(_player.refinements.get(item_id,0))
 		var quality: int = int(_player.quality.get(item_id,0))
 		if slot == "weapon":
@@ -646,15 +716,15 @@ func _award_xp(amount: int) -> void:
 	while _player.xp >= _player.nextXp:
 		_player.xp -= _player.nextXp
 		_player.level += 1
-		_player.points += 3
 		_player.nextXp = _level_threshold(_player.level)
 		_player.maxHp += 13
 		_player.maxMana += 7
 		_player.hp = mini(_player.maxHp,_player.hp+maxi(13,ceili(_player.maxHp*0.30)))
 		_player.mana = mini(_player.maxMana,_player.mana+maxi(7,ceili(_player.maxMana*0.30)))
+		_sync_unlocks()
 		_update_stats()
 		_effect("level", _player, "Nível %d" % _player.level)
-		_record("Você alcançou o nível %d. +3 pontos de habilidade." % _player.level, "reward")
+		_record("Você alcançou o nível %d." % _player.level, "reward")
 		_update_quest()
 
 
@@ -763,6 +833,12 @@ func _pickup(loot: Dictionary) -> void:
 		return
 	state.loot.erase(loot)
 	_player.gold += loot.gold
+	if _player.huntReport.active and Content.ENEMY_TYPES.has(loot.get("corpseType")):
+		_player.huntReport.gold+=int(loot.gold)
+		for id in loot.items:
+			if Content.ITEMS[id].kind!="quest": _player.huntReport.value+=int(Content.ITEMS[id].get("sell",0))*int(loot.items[id])
+			_player.huntReport.items[id]=int(_player.huntReport.items.get(id,0))+int(loot.items[id])
+	if loot.gold>0: _practice_passive("fortune")
 	for item_id in loot.get("rolls",{}):
 		if Content.ITEMS.has(item_id) and loot.items.has(item_id):
 			_player.quality[item_id] = maxi(int(_player.quality.get(item_id,0)),clampi(int(loot.rolls[item_id]),0,3))
@@ -892,6 +968,13 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 				extra = ["eclipse_armor","eclipse_amulet"].pick_random()
 			if Content.ITEMS.has(extra):
 				items[extra] = 1
+	# Regional armor pieces and rings complement the original weapon loot.
+	if randf() < (0.55 if boss else 0.10):
+		var armor_tier: int = clampi(1+floori(float(tier-1)/2.0),1,4)
+		items[["helm","legs","boots","ring"].pick_random()+"_%d" % armor_tier]=1
+	var exclusive: Dictionary = Content.HUNT_DROPS.get(enemy.type,{})
+	if not exclusive.is_empty() and randf()<float(exclusive.chance):
+		items[exclusive.item]=1
 	var rolls: Dictionary = {}
 	for id in items:
 		if Content.ITEMS[id].kind == "equipment":
@@ -903,10 +986,14 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		items.rune_fragment = 2 if boss else 1
 	_player.bestiary[enemy.type] = int(_player.bestiary.get(enemy.type,0))+1
 	_reputation("wardens", 8 if boss else 1)
-	state.loot.append({"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "rolls":rolls, "gold": spec.gold + (int(spec.gold * 0.15) if _player.faction == "traders" and _player.reputation >= 100 else 0)})
+	state.loot.append({"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "rolls":rolls, "corpseType":enemy.type,"gold": spec.gold + (int(spec.gold * 0.15) if _player.faction == "traders" and _player.reputation >= 100 else 0)})
 	_next_loot_id += 1
 	var overlevel: int = maxi(0,int(_player.level)-int(_terrain.get("max_level",_player.level))-3)
 	var xp_earned: int = maxi(1,roundi(float(spec.xp)*maxf(0.2,1.0-overlevel*0.055)*(1.1 if _player.pet=="owl" else 1.0)))
+	if _player.huntReport.active:
+		_player.huntReport.kills+=1
+		_player.huntReport.xp+=xp_earned
+		_player.huntReport.species[enemy.type]=int(_player.huntReport.species.get(enemy.type,0))+1
 	_record("%s derrotado · +%d XP." % [spec.name,xp_earned],"combat")
 	_award_xp(xp_earned)
 	if state.mapId=="cave" and enemy.type!="warden":
@@ -943,7 +1030,7 @@ func _damage_enemy(enemy: Dictionary, amount: int, kind: String) -> void:
 
 
 func _basic_attack(enemy: Dictionary) -> void:
-	if state.cooldowns.attack > 0:
+	if state.cooldowns.attack > 0 or not enemy.alive or not _within_range(_point(_player),_point(enemy),_player.range):
 		return
 	_face(_player, _point(enemy))
 	state.cooldowns.attack = _player.attackDelay
@@ -952,6 +1039,7 @@ func _basic_attack(enemy: Dictionary) -> void:
 	if randf() < 0.05 + int(_player.passives.get("precision",0)) * 0.03:
 		damage *= 2
 	_damage_enemy(enemy, damage, "damage")
+	_practice_weapon_hit(_weapon_branch())
 	if enemy.alive:
 		match _player.element:
 			"ice": enemy.slow = 2.0
@@ -1047,6 +1135,7 @@ func _follow_action() -> void:
 func _lose_fight() -> void:
 	var loss: int = mini(_player.gold, ceili(_player.gold * 0.15))
 	_player.gold -= loss
+	if _player.huntReport.active: _player.huntReport.loss+=loss
 	_player.hp = _player.maxHp
 	_player.mana = _player.maxMana
 	_player.facing = "down"
@@ -1188,18 +1277,14 @@ func _valid_player(map: Dictionary, player: Variant) -> bool:
 		var id = player.equipment.get(slot)
 		if not player.inventory.has(id) or Content.ITEMS[id].get("slot") != slot:
 			return false
-	if player.equipment.has("shield"):
-		var shield = player.equipment.shield
-		if not player.inventory.has(shield) or Content.ITEMS[shield].get("slot") != "shield":
+	for slot in player.equipment:
+		var equipped = player.equipment[slot]
+		if not Content.GEAR_SLOTS.has(slot) or not player.inventory.has(equipped) or Content.ITEMS[equipped].get("slot")!=slot:
 			return false
-	if not _nonnegative_integer(player.get("points")) or not player.get("mastery") is Dictionary or not player.get("skills") is Dictionary:
+	if not player.get("mastery") is Dictionary or not player.get("skills") is Dictionary:
 		return false
 	for branch in Content.BRANCHES:
 		if not _nonnegative_integer(player.mastery.get(branch)) or not _nonnegative_integer(player.skills.get(branch, 0)) or player.skills.get(branch, 0) > 10:
-			return false
-	if player.equipment.has("accessory"):
-		var accessory = player.equipment.accessory
-		if not player.inventory.has(accessory) or Content.ITEMS[accessory].get("slot") != "accessory":
 			return false
 	return player.get("selectedSkill") == "basic" or Content.BRANCHES.has(player.get("selectedSkill"))
 
@@ -1228,11 +1313,57 @@ func _valid_world(map: Dictionary, world: Variant) -> bool:
 	return true
 
 
+func _new_hunt_report() -> Dictionary:
+	return {"active":false,"seconds":0.0,"kills":0,"xp":0,"gold":0,"value":0,"supplies":0,"loss":0,"species":{},"items":{}}
+
+
+func begin_hunt() -> bool:
+	if state.is_empty() or _player.huntReport.active: return false
+	_player.huntReport=_new_hunt_report()
+	_player.huntReport.active=true
+	_record("Caçada iniciada. O registro contará XP, espólios e suprimentos.")
+	return true
+
+
+func end_hunt() -> bool:
+	if state.is_empty() or not _player.huntReport.active: return false
+	_player.huntReport.active=false
+	_record("Caçada encerrada. Confira seu relatório no menu.")
+	return true
+
+
+func _hunt_supply(id: String) -> void:
+	if _player.huntReport.active:
+		_player.huntReport.supplies+=int(Content.ITEMS[id].get("buy",Content.ITEMS[id].get("sell",0)))
+
+
 func _prepare_player(player: Dictionary) -> void:
+	if not player.get("huntReport") is Dictionary: player.huntReport=_new_hunt_report()
+	var report: Dictionary=player.huntReport
+	report.active=bool(report.get("active",false))
+	report.seconds=clampf(float(report.get("seconds",0)),0.0,1000000000.0)
+	for field in ["kills","xp","gold","value","supplies","loss"]:
+		report[field]=clampi(int(report.get(field,0)),0,1000000000)
+	for field in ["species","items"]:
+		if not report.get(field) is Dictionary: report[field]={}
+		for id in report[field].keys():
+			if (field=="species" and not Content.ENEMY_TYPES.has(id)) or (field=="items" and not Content.ITEMS.has(id)) or not _nonnegative_integer(report[field][id]):
+				report[field].erase(id)
+	if player.has("points"):
+		player.retiredPoints = maxi(int(player.get("retiredPoints",0)),maxi(0,int(player.points)))
+		player.erase("points")
+	for key in ["masteryPractice","techniquePractice","advancedPractice","passivePractice"]:
+		if not player.get(key) is Dictionary: player[key]={}
 	if player.get("mastery") is Dictionary:
 		for id in Content.BRANCHES:
 			if not player.mastery.has(id):
 				player.mastery[id] = 0
+			elif _nonnegative_integer(player.mastery[id]):
+				player.mastery[id]=int(player.mastery[id])
+	if player.get("skills") is Dictionary:
+		for id in Content.BRANCHES:
+			if player.skills.has(id) and _nonnegative_integer(player.skills[id]):
+				player.skills[id]=int(player.skills[id])
 	for key in ["professions", "passives", "discovered", "resourceCooldowns", "advancedRanks", "quality", "refinements", "bestiary", "pets", "mounts", "farm", "contracts", "achievements"]:
 		if not player.get(key) is Dictionary:
 			player[key] = {}
@@ -1243,7 +1374,9 @@ func _prepare_player(player: Dictionary) -> void:
 		prof.level = clampi(int(prof.get("level",1)),1,100)
 		prof.xp = maxi(0,int(prof.get("xp",0)))
 	for id in Content.PASSIVES:
+		# Rank remains unchanged; only the new progress counter is initialized.
 		player.passives[id] = clampi(int(player.passives.get(id,0)),0,10)
+		player.passivePractice[id]=clampi(int(player.passivePractice.get(id,0)),0,passive_required(player.passives[id])-1) if player.passives[id]<Content.PASSIVES[id].max else 0
 	if not Content.FACTIONS.has(player.get("faction")):
 		player.faction = ""
 	player.reputation = maxi(0,int(player.get("reputation",0)))
@@ -1259,6 +1392,12 @@ func _prepare_player(player: Dictionary) -> void:
 	player.mount = str(player.get("mount","")) if Content.MOUNTS.has(player.get("mount")) and player.mounts.has(player.get("mount")) else ""
 	for branch in Content.ADVANCED:
 		player.advancedRanks[branch] = clampi(int(player.advancedRanks.get(branch,0)),0,5)
+		var m: int = int(player.mastery.get(branch,0)) if player.get("mastery") is Dictionary else 0
+		var rank: int = int(player.skills.get(branch,0)) if player.get("skills") is Dictionary else 0
+		var adv: int = int(player.advancedRanks[branch])
+		player.masteryPractice[branch]=clampi(int(player.masteryPractice.get(branch,0)),0,mastery_required(m)-1) if m>=0 and m<MASTERY_CAP else 0
+		player.techniquePractice[branch]=clampi(int(player.techniquePractice.get(branch,0)),0,technique_required(rank)-1) if rank>0 and rank<TECHNIQUE_CAP else 0
+		player.advancedPractice[branch]=clampi(int(player.advancedPractice.get(branch,0)),0,advanced_required(adv)-1) if adv>0 and adv<ADVANCED_CAP else 0
 	for item_id in player.quality.keys():
 		if not player.get("inventory",{}).has(item_id): player.quality.erase(item_id)
 		else: player.quality[item_id] = clampi(int(player.quality[item_id]),0,3)
@@ -1334,15 +1473,6 @@ func craft(id: String) -> bool:
 	return true
 
 
-func train_passive(id: String) -> bool:
-	if not Content.PASSIVES.has(id) or _player.points < 1 or _player.passives[id] >= Content.PASSIVES[id].max:
-		return false
-	_player.points -= 1
-	_player.passives[id] += 1
-	_update_stats()
-	return true
-
-
 func join_faction(id: String) -> bool:
 	if state.mapId != "capital" or not Content.FACTIONS.has(id) or not _player.faction.is_empty():
 		_record("Escolha uma facção na Vigília de Aurora. A adesão é permanente.")
@@ -1379,6 +1509,9 @@ func _hurt(damage: int) -> void:
 		return
 	if state.cooldowns.guard > 0:
 		damage = maxi(1,int(damage*0.45))
+	if damage>0:
+		_practice_passive("vigor")
+		if _weapon_branch()=="sword" and _player.equipment.has("shield"): _practice_mastery("shield")
 	_player.hp = maxi(0,_player.hp-damage)
 	_effect("hurt",_player,-damage)
 	if _player.hp == 0:
@@ -1412,22 +1545,6 @@ func dodge() -> bool:
 	state.cooldowns.dodge = 3.0
 	state.cooldowns.evade = 0.65
 	_effect("heal",_player,"Esquiva")
-	return true
-
-
-func train_advanced(branch: String) -> bool:
-	if not Content.ADVANCED.has(branch) or _player.level < 20 or int(_player.mastery.get(branch,0)) < 10 or int(_player.skills.get(branch,0)) < 3:
-		return false
-	var rank: int = _player.advancedRanks[branch]
-	var cost: int = 5+rank*2
-	if rank>=5 or _player.points<cost:
-		return false
-	_player.points -= cost
-	_player.advancedRanks[branch] = rank+1
-	if _skill_compatible(branch):
-		_player.advancedBranch = branch
-	_update_stats()
-	_record("Técnica avançada: "+Content.ADVANCED[branch].name,"reward")
 	return true
 
 
@@ -1469,6 +1586,10 @@ func cast_advanced(branch: String) -> bool:
 		var recovered: int = mini(_player.maxHp-_player.hp,_player.maxHp/5+rank*10)
 		_player.hp += recovered
 		_effect("heal",_player,"Muralha +%d" % recovered)
+		if not _nearest_enemy(5).is_empty():
+			_practice_mastery(branch,3)
+			_practice_passive("arcane")
+			_practice_technique(branch,true)
 		return true
 	_face(_player,_point(enemy))
 	_strike_effect(enemy,"ability")
@@ -1488,6 +1609,9 @@ func cast_advanced(branch: String) -> bool:
 		"stun": enemy.stun = 2.0
 		"slow": enemy.slow = 5.0
 	_damage_enemy(enemy,damage,"skill")
+	_practice_weapon_hit(branch,3)
+	if branch!="staff": _practice_passive("arcane")
+	_practice_technique(branch,true)
 	return true
 
 
@@ -1669,6 +1793,7 @@ func toggle_torch() -> bool:
 			_record("Você não tem uma tocha. Compre, fabrique ou encontre uma na mina.")
 			return false
 		_remove_item("torch")
+		_hunt_supply("torch")
 		_player.torchTime = TORCH_SECONDS
 	_player.torchLit = true
 	_record("Você acendeu a tocha.","loot")

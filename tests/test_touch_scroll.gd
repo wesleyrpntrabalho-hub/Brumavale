@@ -134,7 +134,7 @@ func _run() -> void:
 		check(model.state.player.inventory.get("health",0)+model.state.player.inventory.get("mana",0)==count-1,"ordinary potion tap still works")
 	ui._close_panel()
 	# All in-game lists reuse the same scroll recognizer.
-	for pane in ["journal","skills","map","professions","factions","commerce","companions","property","bestiary","settings","coop"]:
+	for pane in ["journal","skills","map","professions","factions","commerce","companions","property","bestiary","hunt","settings","coop"]:
 		ui.toggle_panel(pane)
 		await settle()
 		var s: FeedScroll=ui._panel_scroll

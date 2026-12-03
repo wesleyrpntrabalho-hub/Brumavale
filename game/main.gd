@@ -241,20 +241,20 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"use_item":
 			model.use_item(payload)
 			_save_game()
-		"train":
-			model.train(payload)
+		"unequip":
+			model.unequip(str(payload))
 			_save_game()
-		"upgrade_skill":
-			model.upgrade_skill(payload)
+		"begin_hunt":
+			model.begin_hunt()
+			_save_game()
+		"end_hunt":
+			model.end_hunt()
 			_save_game()
 		"select_skill":
 			model.select_skill(payload)
 			_save_game()
 		"advanced": _run_action(model.advanced,"Técnica avançada ainda não está disponível.")
 		"dodge": _run_action(model.dodge,"Vigor insuficiente ou esquiva recarregando.")
-		"train_advanced":
-			model.train_advanced(payload)
-			_save_game()
 		"select_advanced":
 			model.select_advanced(payload)
 			_save_game()
@@ -290,9 +290,6 @@ func handle_action(name: String, payload: Variant = null) -> void:
 			_save_game()
 		"craft":
 			model.craft(payload)
-			_save_game()
-		"train_passive":
-			model.train_passive(payload)
 			_save_game()
 		"join_faction":
 			model.join_faction(payload)

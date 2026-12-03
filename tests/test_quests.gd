@@ -108,6 +108,8 @@ func _run() -> void:
 	# Legacy six-kill save remains compatible and unique trophy is recovered.
 	var legacy = model.save()
 	legacy.version=3
+	legacy.player.points=29
+	legacy.player.erase("retiredPoints")
 	legacy.quest.expeditions.crypt={"stage":"hunt","kills":6}
 	legacy.quest.huntHistory={}
 	legacy.quest.stage="warden"
@@ -125,7 +127,7 @@ func _run() -> void:
 		for loot in restored._worlds.cave.loot:
 			if loot.items.has("relic"): found=true
 		check(found,"recover missing unique seal")
-		check(restored.state.player.level==legacy.player.level and restored.state.player.points==legacy.player.points,"preserve level and points")
+		check(restored.state.player.level==legacy.player.level and restored.state.player.retiredPoints==legacy.player.points and not restored.state.player.has("points"),"preserve level and archive unused points")
 		check(absf(float(restored.state.player.xp)/restored.state.player.nextXp-0.45)<0.01,"preserve XP progress fraction")
 		print("All 14 missions audited.")
 	print("BRUMAVALE QUEST TESTS: ","OK" if failures==0 else str(failures)+" errors")

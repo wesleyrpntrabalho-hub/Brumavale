@@ -3,6 +3,7 @@ extends Control
 signal action(name: String, payload: Variant)
 
 const Content = preload("res://game/content.gd")
+const Model = preload("res://game/model.gd")
 
 const INK := Color("101711")
 const PAPER := Color("f4e8ce")
@@ -12,10 +13,15 @@ const BORDER := Color("505a46")
 const PANEL := Color("1c251e")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
-const TITLES := {"inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário"}
+const TITLES := {"inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada"}
 const MapView = preload("res://game/map_view.gd")
 const FeedScroll = preload("res://game/feed_scroll.gd")
 const ICONS = {
+	"equipped":preload("res://assets/ui/icons/equipped.svg"),
+	"head":preload("res://assets/ui/icons/head.svg"),
+	"legs":preload("res://assets/ui/icons/legs.svg"),
+	"boots":preload("res://assets/ui/icons/boots.svg"),
+	"ring":preload("res://assets/ui/icons/ring.svg"),
 	"all":preload("res://assets/ui/icons/all.svg"),
 	"weapon":preload("res://assets/ui/icons/weapon.svg"),
 	"armor":preload("res://assets/ui/icons/armor.svg"),
@@ -31,7 +37,7 @@ const ICONS = {
 	"interact":preload("res://assets/ui/icons/interact.svg")
 }
 const INVENTORY_CATEGORIES = [
-	["all","Tudo"],["weapon","Armas"],["armor","Armaduras"],["shield","Escudos/joias"],
+	["all","Tudo"],["equipped","Em uso"],["weapon","Armas"],["armor","Armaduras"],["shield","Escudos/joias"],
 	["potion","Poções"],["tool","Tochas"],["material","Materiais"],["quest","Missões"]
 ]
 const PALETTES := [
@@ -250,7 +256,7 @@ func update_state(state: Dictionary) -> void:
 		objective += " A mina fica a nordeste."
 	_objective_label.text = objective
 	_objective_label.tooltip_text=objective
-	_money.text = "%d moedas · %d pts" % [player.get("gold", 0), player.get("points", 0)]
+	_money.text = "%d moedas" % player.get("gold",0)
 	var found_target := false
 	var target_id: Variant = state.get("targetId")
 	if target_id != null and target_id != "":
@@ -673,7 +679,7 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 		if not locked: label = str(ability.get("short",ability.get("name","Poder")))
 		if cooldown>0 and not locked: label = "%.1fs %s" % [cooldown,label]
 		if button.text!=label: button.text=label
-		button.tooltip_text = ("Desbloqueie a técnica em Talentos." if locked else "%s · %d mana · %s · recarga compartilhada por grupo" % [ability.get("name","Poder"),ability.get("cost",0),ability.get("description",ability.get("desc",""))])
+		button.tooltip_text = ("Técnica liberada automaticamente por nível e prática; consulte Habilidades." if locked else "%s · %d mana · %s · recarga compartilhada por grupo" % [ability.get("name","Poder"),ability.get("cost",0),ability.get("description",ability.get("desc",""))])
 		button.disabled = locked or cooldown>0 or player.get("mana",0)<ability.get("cost",0)
 	var dodge_cd: float = float(cds.get("dodge",0))
 	_hotbar.dodge.text = "Esquiva %.1fs" % dodge_cd if dodge_cd>0 else "Esquiva %d" % int(player.get("stamina",100))
@@ -716,7 +722,7 @@ func _build_panel() -> void:
 	body.add_child(_inventory_status)
 	_inventory_status.hide()
 	_inventory_tabs = GridContainer.new()
-	_inventory_tabs.columns = 4
+	_inventory_tabs.columns = 5
 	_inventory_tabs.add_theme_constant_override("h_separation",4)
 	_inventory_tabs.add_theme_constant_override("v_separation",4)
 	body.add_child(_inventory_tabs)
@@ -837,7 +843,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	icon_frame.add_theme_stylebox_override("panel",_box(Color("152019"),GOLD if worn and kind=="use" else Color("677b61"),1,6,7))
 	heading.add_child(icon_frame)
 	var icon := _texture()
-	icon.texture = ICONS[_category_for(item)]
+	icon.texture = ICONS.get(item.get("slot",""),ICONS[_category_for(item)])
 	icon.custom_minimum_size=Vector2(34,34)
 	icon_frame.add_child(icon)
 	var name_label:=_wrap(title,17,GOLD if worn and kind=="use" else PAPER)
@@ -854,11 +860,15 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 		tags.append("+%d defesa" % item.defense)
 	if item.has("rarity"):
 		tags.append(item.rarity)
+	if item.kind=="equipment": tags.append(str(Content.GEAR_SLOTS.get(item.slot,item.slot)))
 	if item.has("level"):
 		tags.append("Nv. %d · Maestria %d" % [item.level,item.get("mastery",0)])
 	if not tags.is_empty():
 		body.add_child(_wrap(" · ".join(tags), 12, GOLD))
 	body.add_child(_wrap(str(item.get("description", "")), 13, QUIET))
+	for species in Content.HUNT_DROPS:
+		if Content.HUNT_DROPS[species].item==id:
+			body.add_child(_wrap("Espólio exclusivo: "+Content.ENEMY_TYPES[species].name,12,GOLD))
 	var choice: Button
 	if kind == "buy":
 		choice = _button("Comprar · %d moedas" % item.buy, _command.bind("buy", id), 34)
@@ -903,7 +913,7 @@ func _refresh_panel() -> void:
 		"journal":
 			signature += str([quest, log, _state.get("mapId"), player.get("inventory")])
 		"skills":
-			signature += str([player.get("level"),player.get("points"),player.get("mastery"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch")])
+			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch")])
 		"map":
 			signature += str([_state.mapId,player.x,player.y])
 		"professions":
@@ -920,6 +930,10 @@ func _refresh_panel() -> void:
 			signature += str([player.get("gold"),player.get("house"),player.get("farm"),player.get("inventory"),_state.mapId,floori(Time.get_unix_time_from_system()) if not player.get("farm",{}).is_empty() else 0])
 		"bestiary":
 			signature += str([player.get("bestiary"),player.get("achievements"),player.get("level"),player.get("discovered"),player.get("refinements"),quest.get("expeditions")])
+		"hunt":
+			var report: Dictionary=player.get("huntReport",{}).duplicate(true)
+			report.seconds=floori(float(report.get("seconds",0)))
+			signature += str(report)
 		"settings":
 			signature += str(_state.get("muted",false))
 	if signature == _pane_signature:
@@ -972,11 +986,14 @@ func _refresh_panel() -> void:
 			_render_property(player)
 		"bestiary":
 			_render_bestiary(player)
+		"hunt":
+			_render_hunt(player)
 		"settings":
 			_panel_body.add_child(_button("◇ Atlas e mapa local",toggle_panel.bind("map")))
 			_panel_body.add_child(_button("◆ Profissões e fabricação",toggle_panel.bind("professions")))
 			_panel_body.add_child(_button("⚑ Facções e reputação",toggle_panel.bind("factions")))
 			_panel_body.add_child(_button("◈ Banco e contratos",toggle_panel.bind("commerce")))
+			_panel_body.add_child(_button("⚔ Registro de caçada",toggle_panel.bind("hunt")))
 			_panel_body.add_child(_button("♞ Companheiros e montarias",toggle_panel.bind("companions")))
 			_panel_body.add_child(_button("⌂ Propriedade e cultivo",toggle_panel.bind("property")))
 			_panel_body.add_child(_button("☷ Bestiário",toggle_panel.bind("bestiary")))
@@ -990,66 +1007,68 @@ func _refresh_panel() -> void:
 	_panel_scroll.set_deferred("scroll_vertical", scroll)
 
 
+func _practice_bar(parent: Container, amount: int, required: int, label: String, complete: bool = false) -> void:
+	parent.add_child(_wrap(label+" · "+("Máximo" if complete else "%d/%d" % [amount,required]),12,QUIET))
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size.y=12
+	bar.max_value=maxi(1,required)
+	bar.value=required if complete else amount
+	bar.show_percentage=false
+	bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("background",_box(Color("152019"),Color("56644b"),1,3,0))
+	bar.add_theme_stylebox_override("fill",_box(Color("a7b66f"),Color("d9d998"),1,3,0))
+	parent.add_child(bar)
+
+
 func _render_skills(player: Dictionary) -> void:
-	var points: int = int(player.get("points",0))
 	var level: int = int(player.get("level",1))
 	var mastery: Dictionary = player.get("mastery",{})
 	var skills: Dictionary = player.get("skills",{})
 	var selected: String = player.get("selectedSkill","basic")
 	var weapon: String = Content.ITEMS[player.equipment.weapon].get("branch","sword")
-	_panel_body.add_child(_label("%d pontos disponíveis" % points,20,GOLD,true))
-	_panel_body.add_child(_wrap("Ganhe 3 pontos a cada nível. Maestrias fortalecem equipamentos e ataques. A partir do nível 10 e maestria 5, desbloqueie uma técnica e melhore seu dano.",13,QUIET))
-	var basic := _button("✓ Habilidade inicial" if selected == "basic" else "Usar habilidade inicial",_command.bind("select_skill","basic"),34)
+	_panel_body.add_child(_label("Maestria viva",20,GOLD,true))
+	_panel_body.add_child(_wrap("Use suas armas e poderes para evoluir. XP aumenta o nível do personagem; a prática aumenta as habilidades. Não há pontos para gastar.",13,QUIET))
+	var basic := _button("✓ Habilidade inicial" if selected == "basic" else "Selecionar habilidade inicial",_command.bind("select_skill","basic"),34)
 	basic.disabled = selected == "basic"
 	_panel_body.add_child(basic)
 	for id in Content.BRANCHES:
 		var spec: Dictionary = Content.BRANCHES[id]
 		var rank: int = int(skills.get(id,0))
 		var m: int = int(mastery.get(id,0))
-		var card := _list_card()
-		_panel_body.add_child(card)
-		var body := _box_column(5)
-		card.add_child(body)
-		body.add_child(_label("%s · Maestria %d" % [spec.name,m],16,GOLD,true))
-		body.add_child(_wrap("+%d %s" % [m if id == "shield" else m*2,"defesa com escudo" if id == "shield" else "ataque com arma"],13,QUIET))
-		var train := _button("Treinar +1 · 1 ponto",_command.bind("train",id),34)
-		train.disabled = points < 1
-		body.add_child(train)
-		body.add_child(_wrap("%s · %s" % [spec.skill,"Graduação %d/10" % rank if rank else "Bloqueada"],14))
+		var compatible: bool = id == weapon or (id=="shield" and weapon=="sword" and player.equipment.has("shield"))
+		var body := _entry_body(_panel_body,GOLD if compatible else Color("899678"))
+		body.add_child(_wrap("%s · Maestria %d%s" % [spec.name,m," · Em uso" if compatible else ""],16,GOLD))
+		body.add_child(_wrap("+%d %s · %s" % [m if id=="shield" else m*2,"defesa com escudo" if id=="shield" else "ataque com arma","Receba golpes com escudo ou use suas técnicas." if id=="shield" else "Acerte inimigos com essa arma."],13,QUIET))
+		_practice_bar(body,int(player.get("masteryPractice",{}).get(id,0)),Model.mastery_required(m),"Prática até a próxima maestria",m>=Model.MASTERY_CAP)
+		body.add_child(_wrap("%s · %s" % [spec.skill,"Grau %d/10" % rank if rank else "Bloqueada"],14,GOLD))
 		body.add_child(_wrap(spec.description,12,QUIET))
-		var cost: int = 2+rank
-		var improve := _button(("Desbloquear" if rank == 0 else "Melhorar +6 de dano") + " · %d pts" % cost,_command.bind("upgrade_skill",id),34)
-		improve.disabled = level < 10 or m < 5 or points < cost or rank >= 10
-		body.add_child(improve)
 		if rank:
-			var compatible: bool = id == weapon or (id == "shield" and weapon == "sword" and player.equipment.has("shield"))
-			var equip := _button("✓ Técnica ativa" if selected == id else "Ativar técnica",_command.bind("select_skill",id),34)
+			_practice_bar(body,int(player.get("techniquePractice",{}).get(id,0)),Model.technique_required(rank),"Usos da técnica",rank>=Model.TECHNIQUE_CAP)
+			var equip := _button("✓ Técnica selecionada" if selected == id else "Selecionar técnica",_command.bind("select_skill",id),34)
 			equip.disabled = not compatible or selected == id
 			body.add_child(equip)
-
+		else:
+			body.add_child(_wrap("Liberação automática: nível %d/10 · maestria %d/5." % [mini(level,10),mini(m,5)],12,QUIET))
 		var adv: Dictionary = Content.ADVANCED[id]
 		var advanced_rank: int = int(player.get("advancedRanks",{}).get(id,0))
-		var adv_cost: int = 5+advanced_rank*2
-		body.add_child(_wrap("✧ %s · %d/5" % [adv.name,advanced_rank],14,GOLD))
-		body.add_child(_wrap(adv.desc+" Nv. 20, maestria 10, técnica grau 3.",12,QUIET))
-		var unlock := _button("Treinar avançada · %d pts" % adv_cost,_command.bind("train_advanced",id),33)
-		unlock.disabled = level<20 or m<10 or rank<3 or points<adv_cost or advanced_rank>=5
-		body.add_child(unlock)
-		if advanced_rank>0:
+		body.add_child(_wrap("✧ %s · %s" % [adv.name,"Grau %d/5" % advanced_rank if advanced_rank else "Bloqueada"],14,GOLD))
+		body.add_child(_wrap(adv.desc,12,QUIET))
+		if advanced_rank:
+			_practice_bar(body,int(player.get("advancedPractice",{}).get(id,0)),Model.advanced_required(advanced_rank),"Usos da técnica avançada",advanced_rank>=Model.ADVANCED_CAP)
 			var active: bool = player.get("advancedBranch")==id
-			var use_adv := _button("✓ Avançada ativa" if active else "Ativar avançada",_command.bind("select_advanced",id),32)
-			use_adv.disabled = active or not (id==weapon or (id=="shield" and weapon=="sword" and player.equipment.has("shield")))
+			var use_adv := _button("✓ Avançada selecionada" if active else "Selecionar avançada",_command.bind("select_advanced",id),32)
+			use_adv.disabled = active or not compatible
 			body.add_child(use_adv)
-
+		else:
+			body.add_child(_wrap("Liberação automática: nível %d/20 · maestria %d/10 · técnica %d/3." % [mini(level,20),mini(m,10),mini(rank,3)],12,QUIET))
 	_panel_body.add_child(_label("Talentos passivos",18,GOLD,true))
 	for id in Content.PASSIVES:
 		var spec: Dictionary = Content.PASSIVES[id]
 		var rank: int = int(player.passives.get(id,0))
 		var entry := _entry_body(_panel_body)
-		entry.add_child(_wrap("%s · %d/%d — %s" % [spec.name,rank,spec.max,spec.description],14))
-		var button := _button("Treinar · 1 ponto",_command.bind("train_passive",id),33)
-		button.disabled = points < 1 or rank >= spec.max
-		entry.add_child(button)
+		entry.add_child(_wrap("%s · %d/%d" % [spec.name,rank,spec.max],15,GOLD))
+		entry.add_child(_wrap(spec.description+" "+spec.practice,13))
+		_practice_bar(entry,int(player.get("passivePractice",{}).get(id,0)),Model.passive_required(rank),"Prática",rank>=spec.max)
 
 
 func _render_map(player: Dictionary) -> void:
@@ -1354,6 +1373,30 @@ func _render_property(p: Dictionary) -> void:
 			entry.add_child(_wrap("Custo: 1 recurso + 5 moedas. Cresce em 1 minuto.",12,QUIET))
 
 
+func _render_hunt(player: Dictionary) -> void:
+	var report: Dictionary=player.get("huntReport",{})
+	var active: bool=bool(report.get("active",false))
+	var seconds: int=int(report.get("seconds",0))
+	_panel_body.add_child(_label("Caçada em andamento" if active else "Última caçada",18,GOLD,true))
+	_panel_body.add_child(_wrap("Acompanhe o XP de combate, moedas e valor estimado dos itens coletados. O registro é salvo ao sair.",13,QUIET))
+	var gold: int=int(report.get("gold",0))
+	var value: int=int(report.get("value",0))
+	var spent: int=int(report.get("supplies",0))
+	var losses: int=int(report.get("loss",0))
+	for line in ["Duração: %02d:%02d:%02d" % [seconds/3600,(seconds/60)%60,seconds%60],"Criaturas derrotadas: %d" % report.get("kills",0),"XP de combate: %d" % report.get("xp",0),"Moedas coletadas: %d" % gold,"Valor estimado dos itens: %d mo" % value,"Suprimentos consumidos: %d mo" % spent,"Perdas ao desmaiar: %d mo" % losses,"Saldo estimado: %+d mo" % (gold+value-spent-losses)]:
+		_entry_body(_panel_body).add_child(_wrap(line,14,PAPER))
+	var button:=_button("Encerrar caçada" if active else "Começar nova caçada",_command.bind("end_hunt" if active else "begin_hunt"),42,"GoldButton")
+	_panel_body.add_child(button)
+	if not report.get("species",{}).is_empty():
+		_panel_body.add_child(_label("Criaturas derrotadas",17,GOLD,true))
+		for id in report.species:
+			_entry_body(_panel_body).add_child(_wrap("%s ×%d" % [Content.ENEMY_TYPES[id].name,report.species[id]],14))
+	if not report.get("items",{}).is_empty():
+		_panel_body.add_child(_label("Espólios coletados",17,GOLD,true))
+		for id in report.items:
+			_entry_body(_panel_body).add_child(_wrap("%s ×%d" % [Content.ITEMS[id].name,report.items[id]],14))
+
+
 func _render_bestiary(p: Dictionary) -> void:
 	var bestiary: Dictionary = p.get("bestiary",{})
 	_panel_body.add_child(_label("Conquistas",18,GOLD,true))
@@ -1381,7 +1424,9 @@ func _render_bestiary(p: Dictionary) -> void:
 	for id in Content.ENEMY_TYPES:
 		var spec: Dictionary = Content.ENEMY_TYPES[id]
 		if bestiary.has(id):
-			_entry_body(_panel_body).add_child(_wrap("%s · %d derrotado(s) · %d PV · %d XP" % [spec.name,bestiary[id],spec.hp,spec.xp],14,GOLD if spec.get("boss",false) else PAPER))
+			var entry:=_entry_body(_panel_body)
+			entry.add_child(_wrap("%s · %d derrotado(s) · %d PV · %d XP" % [spec.name,bestiary[id],spec.hp,spec.xp],14,GOLD if spec.get("boss",false) else PAPER))
+			if Content.HUNT_DROPS.has(id): entry.add_child(_wrap("Espólio raro: "+Content.ITEMS[Content.HUNT_DROPS[id].item].name,12,QUIET))
 		else:
 			_entry_body(_panel_body,Color("546252")).add_child(_wrap("??? · não encontrada",13,QUIET))
 
@@ -1390,7 +1435,7 @@ func _category_for(item: Dictionary) -> String:
 		"equipment":
 			match item.get("slot",""):
 				"weapon": return "weapon"
-				"armor": return "armor"
+				"armor","head","legs","boots": return "armor"
 				_: return "shield"
 		"consumable": return "potion"
 		"quest": return "quest"
@@ -1415,10 +1460,30 @@ func _select_inventory_category(id: String) -> void:
 	_refresh_panel()
 
 
+func _render_equipped(player: Dictionary) -> void:
+	_panel_body.add_child(_wrap("Seu equipamento · alterações mantêm os objetos na mochila.",13,QUIET))
+	for slot in Content.GEAR_SLOTS:
+		var id: String = str(player.get("equipment",{}).get(slot,""))
+		if id.is_empty():
+			var empty:=_entry_body(_panel_body,Color("576652"))
+			empty.add_child(_wrap(Content.GEAR_SLOTS[slot]+" · Vazio",15,QUIET))
+			continue
+		var card := _item_card(id,int(player.inventory.get(id,1)),player,"use")
+		_panel_body.add_child(card)
+		var body: VBoxContainer=card.get_child(0)
+		if slot=="shield" and Content.ITEMS[player.equipment.weapon].get("branch")!="sword":
+			body.add_child(_wrap("Escudo equipado, mas inativo com a arma atual.",12,QUIET))
+		if not slot in ["weapon","armor"]:
+			body.add_child(_button("Remover "+Content.GEAR_SLOTS[slot],_command.bind("unequip",slot),36))
+
+
 func _render_inventory(player: Dictionary) -> void:
 	for id in _inventory_buttons:
 		_inventory_buttons[id].set_pressed_no_signal(id==_inventory_filter)
 	_panel_body.add_child(_wrap("%d moedas  ·  Ataque %d  ·  Defesa %d" % [player.get("gold",0),player.get("attack",0),player.get("defense",0)],14,GOLD))
+	if _inventory_filter=="equipped":
+		_render_equipped(player)
+		return
 	var inventory: Dictionary = player.get("inventory",{})
 	if _inventory_filter in ["all","tool"] and float(player.get("torchTime",0))>0:
 		var remaining: int = ceili(float(player.torchTime))

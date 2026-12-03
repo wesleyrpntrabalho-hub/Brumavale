@@ -1,6 +1,15 @@
-# BRUMAVALE — 1.2.1: Luz na Bruma
+# BRUMAVALE — 1.3.0: Maestria Viva
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades da 1.3.0 — Maestria Viva
+
+- A compra de talentos com pontos foi removida. XP continua elevando o nível de personagem, enquanto cada ataque bem-sucedido treina apenas a arma em uso. Escudos evoluem quando o personagem recebe golpes com espada e escudo; esquivas não contam. Cajados e habilidades gastando mana treinam Arcanismo; acertos à distância treinam Precisão; ataques corpo a corpo treinam Ferocidade; golpes recebidos treinam Vigor e espólios recolhidos treinam Fortuna. Alquimia e pesca continuam evoluindo pela atividade.
+- Maestria até 60 com curva de prática crescente, técnica de grau 1 liberada automaticamente no nível 10 e maestria 5, graduação até 10 por uso real. Técnicas avançadas liberadas no nível 20, maestria 10 e técnica grau 3; evolução até grau 5 por uso. Confira barras e requisitos em Habilidades.
+- Mochila → Em uso: oito slots — capacete, armadura, calças, botas, arma, escudo, amuleto e anel. São 22 itens novos (16 de progressão regional, 6 exclusivos de criaturas). Itens equipados podem ser removidos dos slots opcionais sem serem descartados. Arma e armadura básicas permanecem equipadas.
+- Corpos de criaturas derrotadas ficam disponíveis para recolher espólios, com loot regional adicional e itens raros exclusivos. Após registrar a criatura no bestiário, consulte o nome do espólio raro.
+- Menu → Registro de caçada: inicie e encerre sessões manualmente. Acompanhe duração em jogo, criaturas derrotadas, XP de combate, moedas e espólios recolhidos, custos estimados de suprimentos consumidos e perdas ao desmaiar. O saldo estimado usa o preço de venda dos itens (exclui troféus de missão) e não pressupõe venda realizada.
+- Save v5 aceita v1–v4. Mantém nível, experiência do personagem, itens, ranks investidos, profissões e missões. Os pontos antigos ainda não gastos ficam arquivados, sem possibilidade de comprar habilidades; os novos contadores de prática iniciam em zero nos ranks preservados. Nenhuma mudança no modo cooperativo experimental.
 
 ## Novidades da 1.2.1 — Interface de toque
 
@@ -23,7 +32,7 @@ A prioridade é a experiência solo. O grupo cooperativo existente permanece dis
 
 - **18 mapas** (13 expedições), com Santuário dos Ecos, Caldeira de Ignivar (níveis 60–80) e Refúgio do Vale.
 - Iluminação dinâmica, relógio persistente com ciclo de dia/noite, brasas, detalhes de cenário, brilho de loot e armas refinadas, ataques telegrafados. Trilha sonora original sintetizada (script em `tools/compose_music.py`) e efeitos de áudio; silencie no Menu.
-- Nove técnicas secundárias avançadas (nível 20, maestria 10, graduação 3 na técnica anterior, pontos de talento). Cada uma tem cinco graduações. Use R ou o segundo botão na tela. Esquiva em Shift ou botão Esquiva: gasta 25 de vigor, move até três tiles e oferece breve invulnerabilidade.
+- Nove técnicas secundárias avançadas (nível 20, maestria 10, graduação 3 na técnica anterior; liberação automática desde a 1.3.0). Cada uma tem cinco graduações. Use R ou o segundo botão na tela. Esquiva em Shift ou botão Esquiva: gasta 25 de vigor, move até três tiles e oferece breve invulnerabilidade.
 - Chefes entram em fúria abaixo de 50% de vida, aumentando dano, área e frequência de habilidades.
 - Equipamentos encontrados podem ter qualidade Fina, Excepcional ou Perfeita. A mochila continua agrupando por item-base e retém a melhor qualidade enquanto houver pelo menos um exemplar. Na cidade, refine até +10 usando ouro e fragmentos rúnicos.
 - Banco para guardar moedas, seis contratos diários locais de materiais, bestiário e nove conquistas resgatáveis.
@@ -36,13 +45,13 @@ A prioridade é a experiência solo. O grupo cooperativo existente permanece dis
 - **15 regiões conectadas**, incluindo Pântano dos Esquecidos, Porto da Maré, Deserto das Cinzas, Reino Subterrâneo, Ilhas Perdidas, Montanhas de Valdren, Vigília de Aurora, Terras do Eclipse, Cripta do Inverno e Cidadela da Bruma.
 - **11 expedições** além da história do selo: caçadas, guia, chefes, troféus e recompensas. A Cidadela é a expedição final (nível recomendado 55–70).
 - **132 itens**, oito graus de equipamento, nove maestrias (espada, escudo, arco, cajado, adaga, machado, lança, besta e espada grande), cajados elementais e três conjuntos de armadura/amuleto. Loot de equipamento, chance crítica e bônus de conjunto.
-- **Talentos**: 3 pontos por nível; técnicas desbloqueadas no nível 10 com 5 de maestria e 2 pontos; graduação até 10. Cinco passivos adicionais.
+- **Talentos (sistema original substituído na 1.3.0)**: técnicas no nível 10 e maestria 5; graduação até 10. Cinco passivos adicionais.
 - **Seis profissões**: mineração, lenhador, pesca, herbalismo, forja e alquimia. 54 receitas. Toque nos recursos para coletar; os recursos regeneram e patamares maiores exigem experiência. Fabrique em cidades seguras.
 - **Três facções** na capital, reputação por atividade, recompensa única e benefício no grau 3. Adesão permanente.
 - **Arte 2D original ampliada**: clima, partículas, água animada, detalhes de solo, novos monstros, recursos visíveis, armas equipadas e ataques de área telegrafados.
 - **Atlas**: mapa local com exploração em neblina, rotas, regiões e nível recomendado.
 - **Grupo online experimental gratuito**: até 4 jogadores, LAN ou conexão direta por UDP 24520. Não é um MMO com servidor persistente. A campanha, XP e loot são do anfitrião; visitantes usam avatares temporários e acompanham o anfitrião entre mapas. Para jogar pela internet, o anfitrião pode precisar habilitar encaminhamento de porta e firewall. Sem matchmaking, conta ou custo de servidor.
-- **Saves**: versão 4, com migração de versões 1 a 3. Exporte um backup antes de reinstalar.
+- **Saves**: versão 5, com migração de versões 1 a 4. Exporte um backup antes de reinstalar.
 
 ## Abrir no PC
 
@@ -50,8 +59,8 @@ Godot 4.7.2 → importar project.godot → F5. Primeiro fale com a Anciã Amara.
 
 ### Controles
 
-- WASD/setas: movimento; Espaço: ataque; Q: técnica; R: técnica avançada; Shift: esquiva; E: interagir; B: mochila; J: diário; K: talentos; M: atlas; P: profissões; F: facções; Esc: menu/fechar mochila; 1/2: poções; T: tocha.
-- Celular: toque no terreno para se mover; toque no NPC, inimigo, recurso ou loot para interagir. Use a barra inferior para poderes e consumíveis. Menu abre atlas, profissões, facções, banco e contratos, companheiros, propriedade, bestiário e grupo online.
+- WASD/setas: movimento; Espaço: ataque; Q: técnica; R: técnica avançada; Shift: esquiva; E: interagir; B: mochila; J: diário; K: habilidades; M: atlas; P: profissões; F: facções; Esc: menu/fechar mochila; 1/2: poções; T: tocha.
+- Celular: toque no terreno para se mover; toque no NPC, inimigo, recurso ou loot para interagir. Use a barra inferior para poderes e consumíveis. Menu abre atlas, profissões, facções, banco e contratos, companheiros, propriedade, bestiário, registro de caçada e grupo online.
 - Coop: anfitrião abre Menu → Grupo online → Hospedar aventura. Visitantes digitam o IP apresentado e entram. O visitante não altera nem substitui seu save local.
 
 ## Atualizações gratuitas via GitHub
@@ -78,6 +87,7 @@ godot --headless --script tests/test_game.gd
 godot --headless --script tests/test_quests.gd
 godot --headless --script tests/test_interface.gd
 godot --headless --script tests/test_touch_scroll.gd
+godot --headless --script tests/test_progression.gd
 godot --headless --script tests/test_coop.gd -- --host &
 godot --headless --script tests/test_coop.gd
 ```

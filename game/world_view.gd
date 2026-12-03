@@ -83,7 +83,7 @@ func interaction_tile(point: Vector2) -> Vector2i:
 			"npc":
 				hitbox = Rect2(foot - Vector2(9, 36), Vector2(18, 39))
 			"loot", "resource":
-				hitbox = Rect2(foot - Vector2(6, 10), Vector2(12, 13))
+				hitbox = Rect2(foot - Vector2(12, 12), Vector2(24, 16)) if actor.kind=="loot" and actor.data.has("corpseType") else Rect2(foot - Vector2(6, 10), Vector2(12, 13))
 			"enemy":
 				var boss: bool = _is_boss(actor.data.get("type",""))
 				var half_width := 15.0 if boss else 8.0
@@ -459,6 +459,18 @@ func _draw_loot(foot: Vector2, loot: Dictionary) -> void:
 		var hue := [Color.TRANSPARENT,Color("#a8e18b"),Color("#a2d7ff"),Color("#efbbff")][quality] as Color
 		_overlay.draw_circle(foot+Vector2(0,-3),8,Color(hue,0.20+sin(_time*4)*0.04))
 		_overlay.draw_line(foot+Vector2(0,-8),foot+Vector2(0,-22-quality*3),Color(hue,0.55),1.8)
+	if CONTENT.ENEMY_TYPES.has(loot.get("corpseType")):
+		var spec: Dictionary=CONTENT.ENEMY_TYPES[loot.corpseType]
+		var shade:=Color(spec.get("tint","#9c8f71")).darkened(0.35)
+		var large:bool=_is_boss(loot.corpseType)
+		var width:float=24.0 if large else 15.0
+		_shadow(foot,width*0.6)
+		_overlay.draw_rect(Rect2(foot-Vector2(width*0.5,5),Vector2(width,4)),shade.darkened(0.45))
+		_overlay.draw_rect(Rect2(foot-Vector2(width*0.43,9),Vector2(width*0.82,6)),shade)
+		_overlay.draw_rect(Rect2(foot+Vector2(width*0.28,-8),Vector2(4,4)),shade.lightened(0.20))
+		_overlay.draw_line(foot+Vector2(-width*0.4,-2),foot+Vector2(width*0.4,-2),Color("#593f36"),1)
+		_overlay.draw_circle(foot+Vector2(0,-11),2.2,Color("#f3cd85"))
+		return
 	_shadow(foot, 5.0)
 	_overlay.draw_rect(Rect2(foot - Vector2(4, 6), Vector2(8, 6)), Color("#45322f"))
 	_overlay.draw_rect(Rect2(foot - Vector2(3, 5), Vector2(6, 4)), Color("#be8a56"))

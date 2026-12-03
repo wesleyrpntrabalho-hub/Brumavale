@@ -1,0 +1,2357 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#151b16">
+  <title>Sentinelas de Brumavale</title>
+  <style>
+:root {
+  color-scheme: dark;
+  --ink: #151a15;
+  --panel: #191f18;
+  --edge: #465043;
+  --paper: #f2e8d4;
+  --quiet: #b9baa7;
+  --gold: #e6bd79;
+  --mono: ui-monospace, 'Cascadia Mono', monospace;
+  --serif: Georgia, 'Times New Roman', serif;
+  font-family: system-ui, sans-serif;
+  color: var(--paper);
+  background: var(--ink);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+button, input { font: inherit; }
+button { cursor: pointer; color: inherit; touch-action: manipulation; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+button:disabled { opacity: .48; cursor: default; }
+p, h1, h2, h3 { margin: 0; }
+.game { width: 100%; height: 100vh; height: 100dvh; position: relative; overflow: hidden; isolation: isolate; }
+#world, .vignette { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#world { background: #253629; image-rendering: pixelated; touch-action: none; }
+.vignette { pointer-events: none; box-shadow: inset 0 0 140px #080d08ae; }
+.start { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; background: linear-gradient(90deg,#101511 0%,#101511 18%,#101511f4 29%,#101511b5 42%,#10151140 62%,transparent 80%),linear-gradient(0deg,#101511d9,transparent 27%); }
+.start-header { display: flex; align-items: center; gap: 13px; padding: 25px 4.2vw; font: 700 12px var(--mono); letter-spacing: .14em; color: #f2dbad; }
+.crest { display: inline-grid; margin: 3px; width: 27px; height: 27px; place-items: center; transform: rotate(45deg); border: 1px solid #d2a761; background: #463921; box-shadow: inset 0 0 0 3px #22261c; }
+.crest span { transform: rotate(-45deg); font-size: 16px; }
+.edition { color: #bcbda4; font-size: 10px; border-left: 1px solid #515747; margin-left: 4px; padding-left: 15px; }
+.create-area { width: min(100%, 526px); padding: 5px 31px 27px 4.2vw; }
+.intro { margin-bottom: 20px; }
+.eyebrow, .field-label, .map-caption div > span { font: 700 11px var(--mono); letter-spacing: .16em; color: var(--gold); }
+h1 { font: 600 clamp(46px, 6.3vw, 83px)/.98 var(--serif); letter-spacing: -.067em; color: #f7e7ca; text-shadow: 0 5px 18px #0a0d09; margin: 7px 0 10px; }
+.intro p { color: #d2ccb8; line-height: 1.45; font-size: 15px; max-width: 320px; }
+.creation-card { position: relative; padding: 19px 20px 14px; background: #1c231cf5; border: 1px solid var(--edge); box-shadow: 0 12px 44px #05080585, inset 0 1px #93987b28; }
+.creation-card::before { content: ''; position: absolute; top: -1px; left: 17px; width: 37px; height: 2px; background: #b68a4c; }
+.card-heading { display: flex; align-items: flex-start; justify-content: space-between; min-height: 30px; margin-bottom: 3px; }
+.card-heading h2, .panel-head h2 { font: 600 23px/1.17 var(--serif); letter-spacing: -.02em; }
+.avatar-frame { width: 65px; height: 65px; background: radial-gradient(ellipse at 50% 55%,#444630,#202a20 75%); border: 1px solid #65684c; position: absolute; right: 20px; top: 16px; display: grid; place-items: center; }
+.avatar-frame canvas, .hud-avatar canvas { image-rendering: pixelated; width: 100%; height: 100%; }
+.creation-card > input:not([type=file]) { display: block; width: calc(100% - 79px); background: #141a14; border: 1px solid #515846; padding: 8px 10px; margin: 5px 0 12px; height: 38px; border-radius: 0; color: var(--paper); font-size: 16px; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.class-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+.class-choice { padding: 7px 2px 6px; display: grid; justify-items: center; gap: 4px; border: 1px solid #4d5745; background: #232e24; color: #d4d6bd; font-size: 12px; font-weight: 650; }
+.class-choice span { font-size: 17px; line-height: 1; color: var(--gold); }
+.class-choice[aria-pressed=true] { color: #ffe5ad; border-color: #bd9257; background: #423821; box-shadow: inset 0 -2px #b28b55; }
+.class-description { color: #cbccb7; font-size: 12px; min-height: 17px; line-height: 1.3; }
+.colors { display: flex; flex-wrap: wrap; gap: 9px 15px; margin: 12px 0 13px; }
+.swatches { display: flex; gap: 5px; margin-top: 5px; }
+.swatch { width: 25px; height: 25px; padding: 0; border: 2px solid #202820; box-shadow: 0 0 0 1px #58604b; background: var(--swatch); }
+.swatch[aria-pressed=true] { box-shadow: 0 0 0 1px var(--gold); }
+.primary { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid #e2bc7e; color: #211a0f; background: linear-gradient(#f1ce93,#d4a866); font-size: 14px; font-weight: 750; padding: 10px 13px; min-height: 42px; width: 100%; }
+.primary:hover { background: #f5d69c; }
+.resume-tools { display: flex; gap: 9px 14px; justify-content: center; flex-wrap: wrap; margin-top: 9px; }
+.resume-tools button { border: 0; padding: 3px 0; background: none; color: #dbd4bd; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.start-message { color: #ffd5a4; font-size: 13px; margin-top: 8px; }
+.map-caption { position: absolute; pointer-events: none; right: 4.2vw; bottom: 5vh; display: flex; gap: 11px; align-items: center; color: #f6e4bd; text-shadow: 0 2px 5px #070805; }
+.map-marker { display: grid; place-items: center; width: 41px; height: 41px; font-size: 23px; border: 1px solid #b49361; background: #22251bc9; }
+.map-caption div { display: grid; gap: 4px; }
+.map-caption strong { font: 600 25px/1 var(--serif); }
+.play { position: absolute; inset: 0; pointer-events: none; }
+.play button, .play .panel { pointer-events: auto; }
+.hud { position: absolute; top: max(14px,env(safe-area-inset-top)); left: max(14px,env(safe-area-inset-left)); right: max(14px,env(safe-area-inset-right)); display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+.player-card, .hud-tabs, .location, .target, .toast, .field-guide { background: #171d17ee; border: 1px solid #59604a; box-shadow: 0 4px 16px #06090674; }
+.player-card { display: flex; align-items: center; padding: 8px; gap: 9px; width: min(258px, 47vw); }
+.hud-avatar { flex: 0 0 46px; width: 46px; height: 46px; border: 1px solid #69634d; background: radial-gradient(#454936,#222a22); }
+.player-status { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.player-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1px 5px; line-height: 1.13; }
+.player-line strong { color: #f2dfae; font-size: 14px; overflow-wrap: anywhere; }
+.player-line > span { font: 600 10px var(--mono); color: #d9d6b9; }
+.meter { height: 12px; position: relative; background: #101410; overflow: hidden; }
+.meter span:first-child { height: 100%; display: block; width: 0; transition: width .15s; }
+.meter span:last-child { position: absolute; inset: 0; display: grid; place-items: center; font: 700 9px/1 var(--mono); color: #fff4e1; text-shadow: 1px 1px #111; white-space: nowrap; }
+.hp span:first-child { background: #a64740; }
+.mana span:first-child { background: #40679f; }
+.xp span:first-child { background: #8c713a; }
+.location { position: absolute; left: 50%; transform: translateX(-50%); padding: 8px 13px; color: #f1e2ba; font: 600 15px var(--serif); white-space: nowrap; }
+.location span { color: var(--gold); }
+.hud-tabs { margin-left: auto; display: flex; }
+.hud-tabs button { min-width: 56px; display: grid; gap: 3px; justify-items: center; padding: 6px 7px; font-size: 11px; background: transparent; border: 0; border-left: 1px solid #515945; }
+.hud-tabs button:first-child { border-left: 0; }
+.hud-tabs button span:first-child { color: var(--gold); font-size: 16px; }
+.hud-tabs button:hover, .hud-tabs button[aria-expanded=true] { background: #4c4027; }
+.target, .toast { position: absolute; left: 50%; transform: translateX(-50%); max-width: calc(100% - 26px); padding: 7px 12px; text-align: center; font-size: 13px; }
+.target { top: 60px; color: #ffcfb3; }
+.toast { bottom: max(114px,calc(env(safe-area-inset-bottom) + 104px)); min-width: 145px; color: #f3dbad; }
+.controls { position: absolute; inset: auto max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left)); display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 10px; align-items: end; }
+.dpad { display: grid; grid-template-columns: repeat(3, 36px); grid-template-rows: repeat(3, 32px); color: #f0dea9; touch-action: none; }
+.dpad > * { background: #242d22eb; border: 1px solid #6e7154; display: grid; place-items: center; font-size: 13px; }
+.dpad > :nth-child(1) { grid-area: 1 / 2; }
+.dpad > :nth-child(2) { grid-area: 2 / 1; }
+.dpad > :nth-child(3) { grid-area: 2 / 2; }
+.dpad > :nth-child(4) { grid-area: 2 / 3; }
+.dpad > :nth-child(5) { grid-area: 3 / 2; }
+.dpad > span { background: #1a221be6; color: #a99461; }
+.field-guide { justify-self: center; max-width: 390px; text-align: center; padding: 6px 11px 8px; }
+.field-guide p { font-size: 13px; line-height: 1.35; }
+.field-guide small { display: block; color: #d1c8b0; margin-top: 3px; font-size: 10px; }
+.gold { font: 700 11px var(--mono); color: #f2c471; }
+.actions { display: flex; align-items: flex-end; gap: 6px; }
+.actions button { display: grid; justify-items: center; align-content: center; gap: 4px; width: clamp(54px,7vw,76px); min-height: 52px; padding: 4px 2px; border: 1px solid #7d744f; background: #273127f4; color: #fff0c5; box-shadow: 0 3px 12px #0b0f0ac0; }
+.actions button:last-child { min-height: 60px; background: #4b3128fa; border-color: #b1835c; }
+.actions button > span { font-size: 21px; line-height: 1; }
+.actions button > small { font-size: 10px; text-align: center; line-height: 1.05; max-width: 100%; overflow-wrap: anywhere; }
+.dpad button:active, .actions button:active { background: #766242; }
+.actions button[data-cooling=true] > span { opacity: .48; }
+.panel, .dialog { background: #1b231bf9; border: 1px solid #6a6e52; color: var(--paper); box-shadow: 0 10px 32px #050805ca; }
+.panel { position: absolute; top: max(78px,calc(env(safe-area-inset-top) + 68px)); right: max(14px,env(safe-area-inset-right)); width: min(350px, calc(100% - 28px)); max-height: calc(100% - 192px); display: flex; flex-direction: column; }
+.dialog { padding: 0; width: min(430px, calc(100% - 24px)); max-height: min(74dvh, 540px); }
+.dialog::backdrop { background: #090d09b5; }
+.panel-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 9px 12px; border-bottom: 1px solid #5a614b; background: #273126; }
+.panel-head h2 { font-size: 22px; }
+.icon-button { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid #687055; background: #171f18; font-size: 22px; }
+.panel-body { display: grid; gap: 10px; padding: 12px; overflow: auto; overscroll-behavior: contain; font-size: 14px; line-height: 1.45; }
+.panel-body h3 { font: 600 17px var(--serif); color: #ffe2a6; }
+.panel-body .muted { color: #cbcab7; font-size: 13px; }
+.panel-body article { border: 1px solid #4f5947; background: #222d23; padding: 8px; display: grid; gap: 4px; }
+.item-line, .item-actions { display: flex; justify-content: space-between; align-items: center; gap: 7px; flex-wrap: wrap; }
+.item-name { color: #eee0bd; font-weight: 680; }
+.item-tag { color: #e4bd7f; font-size: 12px; }
+.secondary { color: #f0e3be; background: #354131; border: 1px solid #6e7558; min-height: 34px; padding: 4px 9px; font-size: 13px; }
+.secondary:not(:disabled):hover { background: #465540; }
+.inline-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+.game-log { list-style: none; display: grid; gap: 5px; margin: 0; padding: 0; color: #d2d3bc; font-size: 13px; }
+.game-log li { border-bottom: 1px solid #404a3b; padding: 0 0 5px; }
+.game-log li:last-child { border-bottom: 0; }
+.game-log [data-kind=loot], .game-log [data-kind=quest] { color: #f0cb87; }
+@media (max-width: 620px) {
+  .start { background: linear-gradient(0deg,#111711 0%,#111711e8 35%,#111711bb 69%,#11171125 100%); }
+  .start-header { padding: max(14px,env(safe-area-inset-top)) 15px 12px; }
+  .create-area { padding: 5px 15px max(22px,env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto; }
+  .intro { margin: 5px 0 15px; }
+  h1 { font-size: clamp(48px,14vw,67px); }
+  .creation-card { padding: 15px 13px 11px; }
+  .avatar-frame { right: 13px; top: 12px; }
+  .map-caption { display: none; }
+  .hud { left: 8px; right: 8px; top: max(8px,env(safe-area-inset-top)); }
+  .location { top: 83px; font-size: 13px; padding: 4px 8px; }
+  .hud-tabs button { min-width: 43px; padding: 5px 4px; font-size: 9px; }
+  .hud-avatar { display: none; }
+  .player-card { width: min(170px, 50vw); padding: 6px; }
+  .target { top: 113px; }
+  .controls { left: 7px; right: 7px; bottom: max(8px,env(safe-area-inset-bottom)); gap: 3px; }
+  .dpad { grid-column: 1; grid-row: 2; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 37px); }
+  .actions { grid-column: 3; grid-row: 2; justify-self: end; gap: 3px; }
+  .actions button { width: 49px; }
+  .actions button > small { font-size: 9px; }
+  .field-guide { grid-column: 1 / -1; grid-row: 1; padding: 4px 8px 5px; margin: 0 22px 5px; }
+  .field-guide p { font-size: 11px; }
+  .field-guide .keyboard-guide { display: none; }
+  .toast { bottom: max(179px,calc(env(safe-area-inset-bottom) + 165px)); }
+  .panel { right: 8px; top: 105px; max-height: calc(100% - 250px); }
+}
+@media (max-height: 480px) {
+  .panel { top: 61px; max-height: calc(100% - 160px); }
+  .start-header { padding-top: 10px; padding-bottom: 7px; }
+  .dpad { grid-template-columns: repeat(3, 32px); grid-template-rows: repeat(3, 29px); }
+}
+</style>
+</head>
+<body>
+  <main id="game" class="game">
+    <canvas id="world" aria-label="Mapa de Brumavale"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <section id="start" class="start" aria-label="Criação de personagem">
+      <header class="start-header"><span class="crest"><span>✦</span></span><span>BRUMAVALE</span><span class="edition">RPG OFFLINE</span></header>
+      <div class="create-area">
+        <div class="intro"><span class="eyebrow">UMA AVENTURA EM</span><h1>Brumavale</h1><p>A mina voltou a brilhar. A vila precisa de alguém que descubra por quê.</p></div>
+        <form id="creator" class="creation-card" autocomplete="off">
+          <div class="card-heading"><h2>Crie seu personagem</h2><div class="avatar-frame"><canvas id="avatar" width="64" height="64" aria-label="Prévia do personagem"></canvas></div></div>
+          <label class="field-label" for="hero-name">NOME</label>
+          <input id="hero-name" maxlength="18" placeholder="Nome do aventureiro" value="Ari" required>
+          <fieldset><legend class="field-label">CLASSE</legend><div class="class-options" id="class-options"></div><p id="class-description" class="class-description"></p></fieldset>
+          <div id="colors" class="colors"></div>
+          <button id="new-game" class="primary" type="submit">Começar aventura <span aria-hidden="true">✦</span></button>
+          <div id="resume-tools" class="resume-tools"><button id="continue" type="button" hidden>Continuar aventura</button><button id="load" type="button">Importar save</button></div>
+          <input id="save-file" type="file" accept=".json,application/json" hidden>
+          <p id="start-message" class="start-message" role="status" hidden></p>
+        </form>
+      </div>
+      <div class="map-caption" aria-hidden="true"><span class="map-marker">✧</span><div><span>REGIÃO DE BRUMAVALE</span><strong>Vila do Vale</strong></div></div>
+    </section>
+
+    <section id="play" class="play" aria-label="Jogo" hidden>
+      <header class="hud">
+        <div class="player-card">
+          <div class="hud-avatar"><canvas id="portrait" width="48" height="48" aria-hidden="true"></canvas></div>
+          <div class="player-status"><div class="player-line"><strong id="player-name"></strong><span id="player-class"></span></div>
+            <div class="meter hp"><span id="hp-fill"></span><span id="hp-text"></span></div>
+            <div class="meter mana"><span id="mana-fill"></span><span id="mana-text"></span></div>
+            <div class="meter xp"><span id="xp-fill"></span><span id="xp-text"></span></div>
+          </div>
+        </div>
+        <div class="location"><span aria-hidden="true">◇</span> <strong id="location-name"></strong></div>
+        <div class="hud-tabs" aria-label="Painéis do jogo">
+          <button type="button" data-panel="inventory" aria-label="Mochila" title="Mochila (B)"><span aria-hidden="true">▣</span><span>Mochila</span></button>
+          <button type="button" data-panel="journal" aria-label="Diário" title="Diário (J)"><span aria-hidden="true">☷</span><span>Diário</span></button>
+          <button type="button" data-panel="settings" aria-label="Menu" title="Menu (Esc)"><span aria-hidden="true">⚙</span><span>Menu</span></button>
+        </div>
+      </header>
+
+      <div id="toast" class="toast" role="status" hidden></div>
+      <div id="target" class="target" hidden></div>
+
+      <aside id="panel" class="panel" hidden><div class="panel-head"><h2 id="panel-title"></h2><button id="close-panel" type="button" class="icon-button" aria-label="Fechar painel">×</button></div><div id="panel-body" class="panel-body"></div></aside>
+
+      <footer class="controls">
+        <div id="dpad" class="dpad" aria-label="Mover personagem">
+          <button type="button" data-dx="0" data-dy="-1" aria-label="Andar para cima">▲</button>
+          <button type="button" data-dx="-1" data-dy="0" aria-label="Andar para esquerda">◀</button>
+          <span aria-hidden="true">✦</span>
+          <button type="button" data-dx="1" data-dy="0" aria-label="Andar para direita">▶</button>
+          <button type="button" data-dx="0" data-dy="1" aria-label="Andar para baixo">▼</button>
+        </div>
+        <div class="field-guide"><span id="gold" class="gold"></span><p id="field-hint"></p><small class="keyboard-guide">WASD mover · Espaço atacar · Q habilidade · E interagir</small></div>
+        <div class="actions" aria-label="Ações do personagem">
+          <button id="inspect" type="button" title="Conversar, coletar ou selecionar (E)"><span aria-hidden="true">◇</span><small>Interagir</small></button>
+          <button id="ability" type="button" title="Habilidade (Q)"><span aria-hidden="true">✦</span><small id="ability-label">Habilidade</small></button>
+          <button id="strike" type="button" title="Atacar (Espaço)"><span aria-hidden="true">⚔</span><small>Atacar</small></button>
+        </div>
+      </footer>
+    </section>
+    <dialog id="dialog" class="dialog"><div class="panel-head"><h2 id="dialog-title"></h2><button id="close-dialog" type="button" class="icon-button" aria-label="Fechar diálogo">×</button></div><div id="dialog-body" class="panel-body"></div></dialog>
+  </main>
+  <script>
+const BLOCKED_TILES = new Set(["~", "T", "^", "H", "W", "D", "#", "F", "b", "o", "c", "x"]);
+
+function createWorldMap({ id, name, subtitle, width, height, terrain, start, npcs = [], enemies = [], exits = [], build }) {
+  const cells = Array.from({ length: height }, () => Array(width).fill(terrain));
+  const set = (x, y, tile) => { cells[y][x] = tile; };
+  const fill = (left, top, right, bottom, tile) => {
+    for (let y = top; y <= bottom; y += 1) {
+      for (let x = left; x <= right; x += 1) set(x, y, tile);
+    }
+  };
+  const place = (tile, points) => {
+    for (const [x, y] of points) set(x, y, tile);
+  };
+  build({ set, fill, place, cells });
+  const tiles = cells.map(row => row.join(""));
+  return {
+    id, name, subtitle, width, height, tiles, start, npcs, enemies, exits,
+    isWalkable(x, y) {
+      return Number.isInteger(x) && Number.isInteger(y) && y >= 0 && y < height &&
+        x >= 0 && x < width && !BLOCKED_TILES.has(tiles[y][x]);
+    }
+  };
+}
+
+const villageMap = createWorldMap({
+  id: "village",
+  name: "Vila do Vale",
+  subtitle: "Abrigo dos viajantes",
+  width: 36,
+  height: 26,
+  terrain: ".",
+  start: { x: 14, y: 14 },
+  npcs: [
+    { id: "elder", x: 14, y: 10, name: "Anciã Amara", kind: "quest" },
+    { id: "merchant", x: 9, y: 13, name: "Bento", kind: "merchant" }
+  ],
+  exits: [{ x: 30, y: 7, to: "cave", spawn: { x: 4, y: 13 } }],
+  build({ set, fill, place, cells }) {
+    for (let y = 1; y < 25; y += 1) {
+      for (let x = 1; x < 35; x += 1) {
+        const patch = (x * x * 11 + y * y * 7 + x * y * 13) % 53;
+        if (patch < 13 || ((x + y) % 6 < 2 && x > 19 && x < 27)) set(x, y, ",");
+      }
+    }
+
+    const riverLeft = [24, 24, 23, 23, 22, 22, 21, 21, 21, 22, 22, 23, 23, 22, 22, 23, 23, 23, 22, 22, 21, 21, 21, 20, 20, 20];
+    riverLeft.forEach((left, y) => {
+      const wide = y >= 16 && y <= 20;
+      fill(left, y, left + (wide ? 3 : 1), y, "~");
+    });
+    place("~", [[26, 17], [27, 18], [26, 20]]);
+
+    for (let x = 0; x < 36; x += 1) {
+      if (cells[0][x] !== "~") set(x, 0, x % 4 === 0 ? "^" : "T");
+      if (cells[25][x] !== "~") set(x, 25, x % 3 === 0 ? "T" : "^");
+    }
+    for (let y = 1; y < 25; y += 1) {
+      set(0, y, y % 3 === 0 ? "T" : "^");
+      set(35, y, y % 4 === 0 ? "^" : "T");
+    }
+    place("T", [
+      [2, 2], [4, 2], [5, 3], [2, 5], [3, 6], [2, 8], [4, 9], [1, 11], [2, 12],
+      [1, 16], [3, 17], [2, 19], [5, 21], [2, 23], [4, 23], [7, 24],
+      [8, 2], [10, 1], [13, 3], [15, 2], [18, 2], [20, 1], [19, 3],
+      [17, 20], [17, 22], [18, 24], [24, 23], [27, 22], [29, 21], [31, 23], [33, 24],
+      [34, 18], [32, 17], [34, 15], [33, 12], [34, 9], [32, 9], [34, 7], [33, 3]
+    ]);
+    place("^", [
+      [3, 2], [6, 1], [1, 4], [3, 9], [2, 10], [5, 6], [6, 4], [1, 18], [3, 21],
+      [3, 24], [6, 23], [9, 24], [9, 3], [11, 2], [17, 1], [20, 5],
+      [18, 21], [17, 24], [26, 24], [28, 23], [30, 22], [32, 24], [34, 20], [33, 18],
+      [34, 12], [34, 5], [32, 2], [29, 1], [28, 2]
+    ]);
+    place("b", [
+      [6, 5], [5, 10], [5, 15], [7, 16], [12, 6], [16, 5], [20, 11], [20, 18],
+      [7, 22], [10, 21], [12, 22], [26, 15], [31, 15], [29, 19], [27, 21], [31, 8]
+    ]);
+    place("#", [[28, 5], [29, 4], [29, 5], [29, 6], [29, 7], [30, 4], [30, 5], [30, 6],
+      [31, 5], [31, 6], [31, 7], [32, 5], [32, 6]]);
+    place("o", [[5, 11], [12, 4], [19, 19], [25, 5], [27, 7], [27, 12], [32, 10], [28, 20]]);
+
+    fill(4, 14, 31, 15, ":");
+    fill(12, 12, 17, 16, ":");
+    fill(13, 8, 14, 23, ":");
+    fill(8, 11, 10, 14, ":");
+    fill(16, 11, 17, 12, ":");
+    fill(29, 9, 30, 15, ":");
+    set(30, 8, ":");
+    fill(21, 14, 24, 15, "=");
+    set(30, 7, ">");
+
+    const house = (left, top, right, door) => {
+      fill(left, top, right, top + 2, "H");
+      fill(left, top + 3, right, top + 3, "W");
+      set(door, top + 3, "D");
+    };
+    house(6, 7, 11, 8);
+    house(16, 7, 20, 17);
+    house(6, 17, 10, 8);
+    house(26, 9, 28, 27);
+    place("F", [[6, 12], [6, 13], [11, 12], [11, 13], [15, 17], [16, 17], [17, 17],
+      [18, 17], [19, 17], [19, 16], [19, 13], [19, 12], [28, 17], [29, 17], [30, 17]]);
+    place("*", [[7, 11], [11, 11], [12, 9], [12, 10], [15, 9], [18, 11], [18, 12], [20, 13],
+      [5, 16], [6, 16], [11, 16], [12, 17], [14, 18], [15, 18], [16, 18], [16, 19],
+      [24, 12], [25, 13], [26, 13], [27, 16], [28, 16], [30, 16], [31, 16], [31, 19]]);
+  }
+});
+
+const caveMap = createWorldMap({
+  id: "cave",
+  name: "Mina do Breu",
+  subtitle: "Túneis sob o vale",
+  width: 40,
+  height: 25,
+  terrain: "#",
+  start: { x: 4, y: 13 },
+  exits: [{ x: 3, y: 13, to: "village", spawn: { x: 30, y: 8 } }],
+  enemies: [
+    { id: "fungo-entrada", type: "mushling", x: 10, y: 12 },
+    { id: "fungo-camara", type: "mushling", x: 13, y: 14 },
+    { id: "rato-camara", type: "rat", x: 16, y: 12 },
+    { id: "fungo-norte", type: "mushling", x: 15, y: 5 },
+    { id: "rato-norte", type: "rat", x: 18, y: 5 },
+    { id: "fungo-sul", type: "mushling", x: 12, y: 19 },
+    { id: "rato-sul", type: "rat", x: 16, y: 20 },
+    { id: "sentinela-ponte", type: "sentinel", x: 28, y: 12 },
+    { id: "rato-lago", type: "rat", x: 29, y: 17 },
+    { id: "sentinela-leste", type: "sentinel", x: 32, y: 9 },
+    { id: "guardiao-bruma", type: "warden", x: 36, y: 13 }
+  ],
+  build({ set, fill, place }) {
+    const roomRows = [
+      [3, 14, 17], [4, 12, 19], [5, 11, 20], [6, 11, 19], [7, 13, 19], [8, 14, 18], [9, 11, 19],
+      [10, 9, 21], [11, 8, 21], [12, 6, 21], [13, 3, 21], [14, 4, 22], [15, 8, 21],
+      [16, 9, 21], [17, 10, 20], [18, 10, 20], [19, 10, 19], [20, 11, 19], [21, 12, 17], [22, 13, 16]
+    ];
+    const farRoomRows = [
+      [6, 31, 35], [7, 29, 36], [8, 28, 37], [9, 28, 38], [10, 27, 38], [11, 27, 38],
+      [12, 26, 38], [13, 26, 38], [14, 26, 38], [15, 27, 38], [16, 27, 37],
+      [17, 27, 36], [18, 28, 35], [19, 29, 33], [20, 30, 32]
+    ];
+    for (const [y, left, right] of [...roomRows, ...farRoomRows]) fill(left, y, right, y, ".");
+    const poolRows = [
+      [8, 21, 25], [9, 21, 26], [10, 22, 26], [11, 21, 26], [12, 21, 26], [13, 21, 26],
+      [14, 21, 26], [15, 22, 26], [16, 22, 26], [17, 22, 26], [18, 22, 25], [19, 23, 24]
+    ];
+    for (const [y, left, right] of poolRows) fill(left, y, right, y, "~");
+
+    fill(20, 13, 27, 14, "=");
+    place("c", [[9, 11], [11, 10], [12, 5], [13, 4], [19, 5], [18, 8], [19, 11],
+      [12, 17], [11, 20], [16, 22], [19, 18], [29, 10], [29, 12], [29, 18], [32, 18],
+      [32, 7], [36, 8], [37, 9], [37, 11], [37, 16], [35, 17], [38, 13]]);
+    place("x", [[10, 10], [12, 6], [16, 3], [18, 6], [20, 10], [19, 16],
+      [10, 18], [18, 20], [10, 13], [15, 17], [28, 11], [30, 8], [34, 8], [34, 16]]);
+    place("!", [[6, 13], [9, 15], [13, 12], [15, 9], [17, 18], [20, 12], [20, 15],
+      [27, 12], [27, 15], [31, 11], [32, 15], [34, 11], [34, 15], [35, 10], [35, 16]]);
+    set(3, 13, "<");
+  }
+});
+
+const MAPS = { village: villageMap, cave: caveMap };
+
+
+/* The simulation uses tile coordinates and seconds. UI and storage stay in the caller. */
+const BrumaEngine = (() => {
+  const CLASSES = {
+    guardian: {
+      name: 'Guardião', description: 'Luta de perto e aguenta mais golpes.',
+      hp: 112, mana: 34, damage: 10, armor: 3, range: 1, attackDelay: 0.68,
+      weapon: 'sword', skillName: 'Golpe de escudo',
+      skillDescription: 'Causa dano e atordoa o alvo por dois segundos.', skillCost: 11, skillDelay: 4,
+    },
+    scout: {
+      name: 'Batedor', description: 'Dispara à distância e ataca mais rápido.',
+      hp: 88, mana: 45, damage: 9, armor: 1, range: 3, attackDelay: 0.53,
+      weapon: 'bow', skillName: 'Tiro perfurante',
+      skillDescription: 'Dispara a longa distância e reduz a velocidade do alvo.', skillCost: 13, skillDelay: 3.7,
+    },
+    mystic: {
+      name: 'Místico', description: 'Usa magia à distância e atinge grupos de inimigos.',
+      hp: 79, mana: 73, damage: 12, armor: 0, range: 3, attackDelay: 0.81,
+      weapon: 'staff', skillName: 'Pulso arcano',
+      skillDescription: 'Atinge o alvo e os inimigos próximos com energia arcana.', skillCost: 19, skillDelay: 4.3,
+    },
+  };
+
+  const ITEMS = {
+    sword: { name: 'Espada simples', kind: 'equipment', slot: 'weapon', classId: 'guardian', attack: 3, sell: 3, icon: 'sword', description: 'Uma lâmina curta de ferro.' },
+    bow: { name: 'Arco de freixo', kind: 'equipment', slot: 'weapon', classId: 'scout', attack: 3, sell: 3, icon: 'bow', description: 'Um arco leve para a primeira caçada.' },
+    staff: { name: 'Cajado de aprendiz', kind: 'equipment', slot: 'weapon', classId: 'mystic', attack: 3, sell: 3, icon: 'staff', description: 'Canaliza a magia do seu portador.' },
+    vest: { name: 'Colete de linho', kind: 'equipment', slot: 'armor', defense: 1, sell: 2, icon: 'armor', description: 'Proteção leve para viajantes.' },
+    mail: { name: 'Couraça do vigia', kind: 'equipment', slot: 'armor', defense: 4, buy: 42, sell: 21, icon: 'armor', description: 'Couro rígido reforçado com anéis de cobre.' },
+    ironblade: { name: 'Lâmina da vigília', kind: 'equipment', slot: 'weapon', classId: 'guardian', attack: 8, buy: 46, sell: 23, icon: 'sword', description: 'Lâmina longa forjada em Brumavale.' },
+    longbow: { name: 'Arco da vigília', kind: 'equipment', slot: 'weapon', classId: 'scout', attack: 8, buy: 46, sell: 23, icon: 'bow', description: 'Madeira escura e corda trançada.' },
+    runestaff: { name: 'Cajado da vigília', kind: 'equipment', slot: 'weapon', classId: 'mystic', attack: 8, buy: 46, sell: 23, icon: 'staff', description: 'Seu cristal concentra energia arcana.' },
+    health: { name: 'Poção de vida', kind: 'consumable', heal: 48, buy: 12, sell: 5, icon: 'health', description: 'Recupera 48 pontos de vida.' },
+    mana: { name: 'Poção de mana', kind: 'consumable', mana: 38, buy: 10, sell: 4, icon: 'mana', description: 'Recupera 38 pontos de mana.' },
+    spore: { name: 'Esporo luminoso', kind: 'material', sell: 4, icon: 'spore', description: 'O brilho do esporo atrai compradores na vila.' },
+    fang: { name: 'Presa da névoa', kind: 'material', sell: 5, icon: 'fang', description: 'Presa afiada de um rato da névoa.' },
+    shard: { name: 'Lasca de âmbar', kind: 'material', sell: 8, icon: 'gem', description: 'Um fragmento encontrado nas galerias da mina.' },
+    relic: { name: 'Selo de Brumavale', kind: 'quest', icon: 'gem', description: 'Prova da queda do Guardião da Bruma.' },
+  };
+
+  const SHOP_ITEMS = ['health', 'mana', 'mail', 'ironblade', 'longbow', 'runestaff'];
+  const ENEMY_TYPES = {
+    mushling: { name: 'Cogumelo Errante', hp: 25, damage: 7, xp: 17, gold: 4, drop: 'spore', radius: 4, speed: 0.7, respawn: 13 },
+    rat: { name: 'Rato da Névoa', hp: 34, damage: 9, xp: 21, gold: 6, drop: 'fang', radius: 5, speed: 0.48, respawn: 15 },
+    sentinel: { name: 'Sentinela de Pedra', hp: 73, damage: 13, xp: 44, gold: 11, drop: 'shard', radius: 5, speed: 0.7, respawn: 18 },
+    warden: { name: 'Guardião da Bruma', hp: 179, damage: 19, xp: 106, gold: 32, drop: 'relic', radius: 7, speed: 0.69, respawn: 0 },
+  };
+
+  const DIRECTIONS = [[0, -1], [-1, 0], [0, 1], [1, 0]];
+  const SAVE_VERSION = 1;
+  const GRID_STEP = 0.15;
+  const QUEST_TITLE = 'O selo da bruma';
+  const QUEST_OBJECTIVES = {
+    available: () => 'Fale com a anciã em Brumavale.',
+    hunt: quest => quest.kills < 3 ? `Derrote criaturas da bruma (${quest.kills}/3).` : 'Volte à anciã para receber sua recompensa.',
+    warden: quest => quest.bossDefeated ? 'Recolha o selo e leve-o à anciã.' : 'Encontre o Guardião da Bruma na Mina do Breu.',
+    complete: () => 'O selo está a salvo em Brumavale.',
+  };
+
+  function distance(first, second) {
+    return Math.abs(first.x - second.x) + Math.abs(first.y - second.y);
+  }
+
+  function clone(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  function levelThreshold(level) {
+    return 44 + (level - 1) * 22;
+  }
+
+  function normalizeAvatar(avatar) {
+    function color(value, fallback) {
+      return /^#[0-9a-f]{6}$/i.test(String(value)) ? value : fallback;
+    }
+
+    return {
+      name: String(avatar?.name ?? '').trim().slice(0, 20) || 'Andarilho',
+      classId: Object.hasOwn(CLASSES, avatar?.classId) ? avatar.classId : 'guardian',
+      skin: color(avatar?.skin, '#c78662'),
+      hair: color(avatar?.hair, '#3b2630'),
+      tunic: color(avatar?.tunic, '#527d73'),
+    };
+  }
+
+  function mapSpawns(map) {
+    return (map.enemies || map.spawns || []).map((spawn, index) => {
+      const spec = ENEMY_TYPES[spawn.type];
+      return {
+        id: spawn.id || `${spawn.type}-${index}`, type: spawn.type,
+        x: spawn.x, y: spawn.y, homeX: spawn.x, homeY: spawn.y,
+        hp: spec.hp, maxHp: spec.hp, alive: true, facing: 'down',
+        moveWait: 0.25 + index % 3 * 0.13, attackWait: 0.8, stun: 0, slow: 0, respawn: 0,
+      };
+    });
+  }
+
+  function init(maps, avatar, saved) {
+    const initialAvatar = normalizeAvatar(avatar);
+    const initialClass = CLASSES[initialAvatar.classId];
+    const worlds = saved?.worlds || Object.fromEntries(Object.entries(maps).map(([id, map]) => [id, { enemies: mapSpawns(map), loot: [] }]));
+    const player = saved?.player || {
+      avatar: initialAvatar, ...maps.village.start, facing: 'down',
+      hp: initialClass.hp, maxHp: initialClass.hp, mana: initialClass.mana, maxMana: initialClass.mana,
+      level: 1, xp: 0, nextXp: levelThreshold(1), gold: 14,
+      inventory: { [initialClass.weapon]: 1, vest: 1, health: 3, mana: 1 },
+      equipment: { weapon: initialClass.weapon, armor: 'vest' },
+    };
+    const quest = saved?.quest || { title: QUEST_TITLE, stage: 'available', kills: 0, bossDefeated: false };
+    const state = {
+      mapId: saved?.mapId || 'village', player, quest,
+      time: 0, effects: [], notice: null, path: [], targetId: null,
+      log: saved?.log || [{ text: 'Você chegou a Brumavale.', kind: 'info' }],
+      cooldowns: { attack: 0, skill: 0 },
+      get enemies() { return worlds[this.mapId].enemies; },
+      get loot() { return worlds[this.mapId].loot; },
+    };
+
+    let terrain = maps[state.mapId];
+    let movementWait = 0;
+    let routeWait = 0;
+    let ambientTime = 0;
+    let action = null;
+    let nextLootId = saved?.nextLootId || 1;
+
+    function walkable(x, y) {
+      if (x < 0 || y < 0 || x >= terrain.width || y >= terrain.height) return false;
+      if (terrain.isWalkable) return terrain.isWalkable(x, y);
+      return typeof isWalkable === 'function' && isWalkable(state.mapId, x, y);
+    }
+
+    function occupied(x, y, ignoredId) {
+      return (terrain.npcs || []).some(npc => npc.x === x && npc.y === y)
+        || state.enemies.some(enemy => enemy.alive && enemy.id !== ignoredId && enemy.x === x && enemy.y === y);
+    }
+
+    function record(message, kind = 'info') {
+      state.log.unshift({ text: message, kind });
+      state.log.length = Math.min(state.log.length, 10);
+    }
+
+    function effect(kind, position, value = '') {
+      state.effects.push({ kind, x: position.x, y: position.y, text: String(value), ttl: 0.84 });
+    }
+
+    function updateStats() {
+      const spec = CLASSES[player.avatar.classId];
+      player.attack = spec.damage + (player.level - 1) * 2 + (ITEMS[player.equipment.weapon]?.attack || 0);
+      player.defense = spec.armor + Math.floor((player.level - 1) / 2) + (ITEMS[player.equipment.armor]?.defense || 0);
+      player.range = spec.range;
+    }
+
+    function updateQuest() {
+      quest.objective = QUEST_OBJECTIVES[quest.stage](quest);
+    }
+
+    function addItem(id, amount) {
+      player.inventory[id] = (player.inventory[id] || 0) + amount;
+    }
+
+    function removeItem(id) {
+      player.inventory[id] -= 1;
+      if (player.inventory[id] <= 0) delete player.inventory[id];
+    }
+
+    function awardXp(amount) {
+      player.xp += amount;
+      while (player.xp >= player.nextXp) {
+        player.xp -= player.nextXp;
+        player.level += 1;
+        player.nextXp = levelThreshold(player.level);
+        player.maxHp += 13;
+        player.maxMana += 7;
+        player.hp = player.maxHp;
+        player.mana = player.maxMana;
+        updateStats();
+        effect('level', player, 'Nível ' + player.level);
+        record(`Você alcançou o nível ${player.level}. Vida e mana recuperadas.`, 'reward');
+      }
+    }
+
+    function clearAction() {
+      action = null;
+      state.targetId = null;
+      state.path = [];
+      routeWait = 0;
+    }
+
+    function destination(mapId, x, y) {
+      if (!maps[mapId]) return;
+      state.mapId = mapId;
+      terrain = maps[mapId];
+      player.x = x;
+      player.y = y;
+      state.effects = [];
+      clearAction();
+      record(`Você chegou a ${terrain.name}.`);
+    }
+
+    function openNotice(kind, title, description) {
+      state.notice = { kind, title, text: description };
+    }
+
+    function openNpc(npc) {
+      if (npc.id === 'merchant') {
+        openNotice('shop', npc.name, 'Escolha o que comprar ou vender com suas moedas.');
+        return;
+      }
+
+      if (npc.id !== 'elder') {
+        openNotice('dialog', npc.name, npc.dialogue || 'Tome cuidado com as criaturas, viajante.');
+        return;
+      }
+
+      let dialogue;
+      if (quest.stage === 'available') {
+        quest.stage = 'hunt';
+        dialogue = 'A névoa trouxe criaturas à Mina do Breu. Atravesse a ponte a leste e siga para o norte. Derrote três delas e volte para conversar comigo.';
+        record(`Missão aceita · ${QUEST_TITLE}`, 'quest');
+      } else if (quest.stage === 'hunt' && quest.kills >= 3) {
+        quest.stage = 'warden';
+        player.gold += 24;
+        addItem('health', 2);
+        awardXp(30);
+        dialogue = 'A trilha está mais segura. A Mina do Breu guarda o selo da vila. Enfrente o Guardião da Bruma e traga o selo de volta.';
+        record('Recompensa da missão · 24 moedas, 2 poções de vida e 30 XP.', 'reward');
+      } else if (quest.stage === 'warden' && player.inventory.relic > 0) {
+        quest.stage = 'complete';
+        removeItem('relic');
+        player.gold += 75;
+        awardXp(80);
+        dialogue = 'O selo voltou para casa. As trilhas de Brumavale estão livres da bruma, graças a você.';
+        record('Missão concluída · 75 moedas e 80 XP.', 'reward');
+      } else if (quest.stage === 'hunt') {
+        dialogue = `Você derrotou ${quest.kills} de 3 criaturas. Procure na mina, a nordeste da vila.`;
+      } else if (quest.stage === 'warden') {
+        dialogue = 'Siga pela trilha até a Mina do Breu. O selo está com o Guardião da Bruma.';
+      } else {
+        dialogue = 'Brumavale se lembra de quem trouxe o selo de volta.';
+      }
+      updateQuest();
+      openNotice('quest', npc.name, dialogue);
+    }
+
+    function pickup(loot) {
+      const index = state.loot.indexOf(loot);
+      if (index < 0) return;
+      state.loot.splice(index, 1);
+      player.gold += loot.gold;
+      const items = Object.entries(loot.items).map(([id, amount]) => {
+        addItem(id, amount);
+        return amount > 1 ? `${amount}× ${ITEMS[id].name.toLowerCase()}` : ITEMS[id].name.toLowerCase();
+      });
+      if (loot.gold) items.unshift(`${loot.gold} moedas`);
+      effect('loot', loot, '+' + loot.gold + ' moedas');
+      record(`Você recolheu ${items.join(', ')}.`, 'loot');
+    }
+
+    function takeStep(x, y) {
+      if (!walkable(x, y) || occupied(x, y)) return false;
+      const dx = x - player.x;
+      const dy = y - player.y;
+      player.facing = dx > 0 ? 'right' : dx < 0 ? 'left' : dy > 0 ? 'down' : 'up';
+      player.x = x;
+      player.y = y;
+      const exit = (terrain.exits || []).find(entry => entry.x === x && entry.y === y);
+      if (exit) {
+        destination(exit.to || exit.map, exit.spawn?.x ?? exit.xTo, exit.spawn?.y ?? exit.yTo);
+        return true;
+      }
+      for (const loot of [...state.loot]) {
+        if (loot.x === x && loot.y === y) pickup(loot);
+      }
+      return true;
+    }
+
+    function findPath(goal) {
+      const width = terrain.width;
+      const size = width * terrain.height;
+      const first = player.x + player.y * width;
+      const previous = new Int32Array(size).fill(-1);
+      const queue = new Int32Array(size);
+      const exits = terrain.exits || [];
+      const obstacles = new Set();
+      for (const npc of terrain.npcs || []) obstacles.add(npc.x + npc.y * width);
+      for (const enemy of state.enemies) {
+        if (enemy.alive) obstacles.add(enemy.x + enemy.y * width);
+      }
+      let tail = 1;
+      previous[first] = first;
+      queue[0] = first;
+      for (let head = 0; head < tail; head += 1) {
+        const index = queue[head];
+        const x = index % width;
+        const y = Math.floor(index / width);
+        if (goal(x, y)) {
+          const path = [];
+          for (let step = index; step !== first; step = previous[step]) {
+            path.push({ x: step % width, y: Math.floor(step / width) });
+          }
+          return path.reverse();
+        }
+        if (index !== first && exits.some(exit => exit.x === x && exit.y === y)) continue;
+        for (const [dx, dy] of DIRECTIONS) {
+          const nextX = x + dx;
+          const nextY = y + dy;
+          const next = nextX + nextY * width;
+          if (!walkable(nextX, nextY) || previous[next] !== -1 || obstacles.has(next)) continue;
+          previous[next] = index;
+          queue[tail] = next;
+          tail += 1;
+        }
+      }
+      return null;
+    }
+
+    function lineOfSight(first, second) {
+      let { x, y } = first;
+      const dx = Math.abs(second.x - x);
+      const dy = -Math.abs(second.y - y);
+      const sx = x < second.x ? 1 : -1;
+      const sy = y < second.y ? 1 : -1;
+      let error = dx + dy;
+      while (x !== second.x || y !== second.y) {
+        const twice = 2 * error;
+        if (twice >= dy) {
+          error += dy;
+          x += sx;
+        }
+        if (twice <= dx) {
+          error += dx;
+          y += sy;
+        }
+        if (!walkable(x, y)) return false;
+      }
+      return true;
+    }
+
+    function withinRange(first, second, range) {
+      return distance(first, second) <= range && lineOfSight(first, second);
+    }
+
+    function faceEnemy(enemy) {
+      const dx = enemy.x - player.x;
+      const dy = enemy.y - player.y;
+      player.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    }
+
+    function defeatEnemy(enemy) {
+      const spec = ENEMY_TYPES[enemy.type];
+      enemy.alive = false;
+      enemy.respawn = spec.respawn;
+      const items = { [spec.drop]: 1 };
+      if (enemy.type === 'sentinel' || Math.random() < 0.18) items.health = 1;
+      if (enemy.type === 'warden') items.shard = 2;
+      state.loot.push({ id: `loot-${nextLootId++}`, x: enemy.x, y: enemy.y, items, gold: spec.gold });
+      record(`${spec.name} derrotado · +${spec.xp} XP.`, 'combat');
+      awardXp(spec.xp);
+      if (quest.stage === 'hunt' && quest.kills < 3) {
+        quest.kills += 1;
+        if (quest.kills === 3) record('Caçada concluída. Fale com a anciã.', 'quest');
+      }
+      if (enemy.type === 'warden') {
+        quest.bossDefeated = true;
+        record('Recolha o selo no espólio do guardião e volte à vila.', 'quest');
+      }
+      updateQuest();
+      if (state.targetId === enemy.id) clearAction();
+    }
+
+    function damageEnemy(enemy, amount, kind) {
+      enemy.hp = Math.max(0, enemy.hp - amount);
+      effect(kind, enemy, amount);
+      enemy.attackWait = Math.min(enemy.attackWait, 0.8);
+      if (enemy.hp === 0) defeatEnemy(enemy);
+    }
+
+    function basicAttack(enemy) {
+      if (!enemy || state.cooldowns.attack > 0 || !withinRange(player, enemy, player.range)) return false;
+      faceEnemy(enemy);
+      state.cooldowns.attack = CLASSES[player.avatar.classId].attackDelay;
+      damageEnemy(enemy, player.attack + Math.floor(Math.random() * 4), 'damage');
+      return true;
+    }
+
+    function nearestEnemy(radius = 8) {
+      return state.enemies.filter(enemy => enemy.alive && distance(player, enemy) <= radius)
+        .sort((first, second) => distance(player, first) - distance(player, second))[0];
+    }
+
+    function targetEnemy(enemy) {
+      if (!enemy?.alive) return false;
+      state.targetId = enemy.id;
+      action = { kind: 'attack', id: enemy.id };
+      state.path = [];
+      routeWait = 0;
+      followAction();
+      return true;
+    }
+
+    function followAction() {
+      if (!action || state.notice) return;
+      let location;
+      let goal;
+      if (action.kind === 'attack') {
+        const enemy = state.enemies.find(candidate => candidate.id === action.id && candidate.alive);
+        if (!enemy) return clearAction();
+        if (withinRange(player, enemy, player.range)) {
+          state.path = [];
+          basicAttack(enemy);
+          return;
+        }
+        location = enemy;
+        goal = (x, y) => withinRange({ x, y }, location, player.range);
+      } else if (action.kind === 'talk') {
+        location = (terrain.npcs || []).find(npc => npc.id === action.id);
+        if (!location) return clearAction();
+        if (distance(player, location) <= 1) {
+          clearAction();
+          openNpc(location);
+          return;
+        }
+        goal = (x, y) => distance({ x, y }, location) === 1;
+      } else if (action.kind === 'loot') {
+        location = state.loot.find(loot => loot.id === action.id);
+        if (!location) return clearAction();
+        if (distance(player, location) <= 1) {
+          clearAction();
+          pickup(location);
+          return;
+        }
+        goal = (x, y) => distance({ x, y }, location) <= 1;
+      } else {
+        location = action;
+        if (distance(player, location) === 0) return clearAction();
+        goal = (x, y) => x === location.x && y === location.y;
+      }
+
+      if (routeWait > 0) return;
+      routeWait = action.kind === 'attack' ? 0.26 : 0.45;
+      const path = findPath(goal);
+      if (!path && action.kind !== 'attack') {
+        record('Não há caminho até ali.');
+        clearAction();
+        return;
+      }
+      state.path = path || [];
+    }
+
+    function loseFight() {
+      const loss = Math.min(player.gold, Math.ceil(player.gold * 0.10));
+      player.gold -= loss;
+      player.hp = player.maxHp;
+      player.mana = player.maxMana;
+      player.facing = 'down';
+      state.cooldowns.attack = 0;
+      state.cooldowns.skill = 0;
+      destination('village', maps.village.start.x, maps.village.start.y);
+      record(loss ? `Você desmaiou e perdeu ${loss} moedas.` : 'Você desmaiou e voltou à vila.');
+      openNotice('dialog', 'De volta à vila', loss ? `Você recuperou vida e mana. Perdeu ${loss} moedas na fuga.` : 'Você recuperou vida e mana ao voltar à vila.');
+    }
+
+    function updateEnemy(enemy, dt, wander) {
+      const spec = ENEMY_TYPES[enemy.type];
+      if (!enemy.alive) {
+        if (!spec.respawn) return;
+        enemy.respawn -= dt;
+        if (enemy.respawn <= 0 && distance(player, { x: enemy.homeX, y: enemy.homeY }) > 2
+          && !occupied(enemy.homeX, enemy.homeY, enemy.id)) {
+          enemy.x = enemy.homeX;
+          enemy.y = enemy.homeY;
+          enemy.hp = enemy.maxHp;
+          enemy.alive = true;
+          enemy.stun = 0;
+          enemy.slow = 0;
+        }
+        return;
+      }
+
+      enemy.stun = Math.max(0, enemy.stun - dt);
+      enemy.slow = Math.max(0, enemy.slow - dt);
+      enemy.moveWait -= dt;
+      enemy.attackWait -= dt;
+      if (enemy.stun > 0) return;
+      const range = distance(player, enemy);
+      if (range === 1) {
+        if (enemy.attackWait <= 0) {
+          enemy.attackWait = 1.12;
+          const damage = Math.max(2, spec.damage + Math.floor(Math.random() * 3) - player.defense);
+          player.hp = Math.max(0, player.hp - damage);
+          effect('hurt', player, -damage);
+          if (!player.hp) loseFight();
+        }
+        return;
+      }
+
+      if (enemy.moveWait > 0) return;
+      enemy.moveWait = spec.speed * (enemy.slow > 0 ? 1.8 : 1);
+      const home = { x: enemy.homeX, y: enemy.homeY };
+      const seesPlayer = range <= spec.radius && lineOfSight(enemy, player);
+      const chase = seesPlayer && distance(enemy, home) < spec.radius + 3;
+      if (!chase && distance(enemy, home) < 2 && !wander) return;
+      const goal = chase ? player : home;
+      const immediate = DIRECTIONS.map(([dx, dy]) => ({ x: enemy.x + dx, y: enemy.y + dy }))
+        .filter(next => walkable(next.x, next.y) && distance(next, player) > 0 && !occupied(next.x, next.y, enemy.id)
+          && !(terrain.exits || []).some(exit => exit.x === next.x && exit.y === next.y));
+      const next = immediate.sort((a, b) => distance(a, goal) - distance(b, goal))[0];
+      if (!next) return;
+      if (distance(next, goal) >= distance(enemy, goal)) return;
+      enemy.facing = next.x < enemy.x ? 'left' : next.x > enemy.x ? 'right' : next.y < enemy.y ? 'up' : 'down';
+      enemy.x = next.x;
+      enemy.y = next.y;
+    }
+
+    function tick(seconds) {
+      const dt = Math.max(0, Math.min(0.12, Number(seconds) || 0));
+      state.time += dt;
+      for (const visual of state.effects) visual.ttl -= dt;
+      state.effects = state.effects.filter(visual => visual.ttl > 0);
+      if (state.notice) return;
+
+      movementWait = Math.max(0, movementWait - dt);
+      routeWait = Math.max(0, routeWait - dt);
+      state.cooldowns.attack = Math.max(0, state.cooldowns.attack - dt);
+      state.cooldowns.skill = Math.max(0, state.cooldowns.skill - dt);
+      followAction();
+      if (state.path.length && movementWait <= 0) {
+        const next = state.path.shift();
+        movementWait = GRID_STEP;
+        if (!takeStep(next.x, next.y)) {
+          state.path = [];
+          routeWait = 0;
+        }
+        followAction();
+      }
+      if (state.notice) return;
+
+      ambientTime += dt;
+      const recover = ambientTime >= 1;
+      if (recover) {
+        ambientTime -= 1;
+        const danger = nearestEnemy(5);
+        player.mana = Math.min(player.maxMana, player.mana + (danger ? 1 : 3));
+        if (!danger) player.hp = Math.min(player.maxHp, player.hp + 3);
+      }
+      const activeMap = state.mapId;
+      for (const enemy of state.enemies) {
+        updateEnemy(enemy, dt, recover);
+        if (state.mapId !== activeMap || state.notice) break;
+      }
+    }
+
+    function move(dx, dy) {
+      if (state.notice || !DIRECTIONS.some(([x, y]) => x === dx && y === dy)) return false;
+      clearAction();
+      if (movementWait > 0) return false;
+      movementWait = GRID_STEP;
+      return takeStep(player.x + dx, player.y + dy);
+    }
+
+    function goTo(x, y) {
+      if (state.notice || !Number.isInteger(x) || !Number.isInteger(y) || !walkable(x, y)) return false;
+      clearAction();
+      action = { kind: 'walk', x, y };
+      followAction();
+      return Boolean(action);
+    }
+
+    function talk(npcId) {
+      if (state.notice || !(terrain.npcs || []).some(npc => npc.id === npcId)) return false;
+      clearAction();
+      action = { kind: 'talk', id: npcId };
+      followAction();
+      return true;
+    }
+
+    function interact(x, y) {
+      if (state.notice) return false;
+      const onTile = Number.isInteger(x) && Number.isInteger(y);
+      const candidate = onTile ? { x, y } : player;
+      const reach = onTile ? 0 : 1;
+      const npc = (terrain.npcs || []).find(person => distance(candidate, person) <= reach);
+      if (npc) return talk(npc.id);
+      const enemy = state.enemies.find(creature => creature.alive && distance(candidate, creature) <= reach);
+      if (enemy) return targetEnemy(enemy);
+      const loot = state.loot.find(pile => distance(candidate, pile) <= reach);
+      if (loot) {
+        clearAction();
+        action = { kind: 'loot', id: loot.id };
+        followAction();
+        return true;
+      }
+      return onTile && goTo(x, y);
+    }
+
+    function attack() {
+      if (state.notice) return false;
+      const enemy = state.enemies.find(candidate => candidate.alive && candidate.id === state.targetId) || nearestEnemy();
+      if (!enemy) return false;
+      return targetEnemy(enemy);
+    }
+
+    function skill() {
+      if (state.notice || state.cooldowns.skill > 0) return false;
+      const spec = CLASSES[player.avatar.classId];
+      if (player.mana < spec.skillCost) {
+        record('Mana insuficiente.');
+        return false;
+      }
+      const enemy = state.enemies.find(candidate => candidate.alive && candidate.id === state.targetId) || nearestEnemy();
+      const skillRange = spec.range === 1 ? 1 : 5;
+      if (!enemy || !withinRange(player, enemy, skillRange)) {
+        record('Aproxime-se de um alvo para usar a habilidade.');
+        return false;
+      }
+      faceEnemy(enemy);
+      player.mana -= spec.skillCost;
+      state.cooldowns.skill = spec.skillDelay;
+      state.cooldowns.attack = Math.max(state.cooldowns.attack, 0.25);
+      if (player.avatar.classId === 'guardian') enemy.stun = 2;
+      if (player.avatar.classId === 'scout') enemy.slow = 3;
+      if (player.avatar.classId === 'mystic') {
+        for (const other of state.enemies) {
+          if (other.id !== enemy.id && other.alive && withinRange(enemy, other, 2)) {
+            damageEnemy(other, player.attack + 4, 'skill');
+          }
+        }
+      }
+      damageEnemy(enemy, player.attack * 2 + 4, 'skill');
+      if (enemy.alive) targetEnemy(enemy);
+      return true;
+    }
+
+    function useItem(id) {
+      const item = ITEMS[id];
+      if (!item || !player.inventory[id]) return false;
+      if (item.kind === 'equipment') {
+        if (item.classId && item.classId !== player.avatar.classId) {
+          record(`Equipamento de ${CLASSES[item.classId].name.toLowerCase()}.`);
+          return false;
+        }
+        if (player.equipment[item.slot] === id) return false;
+        player.equipment[item.slot] = id;
+        updateStats();
+        record(`${item.name} equipado.`, 'loot');
+        return true;
+      }
+      if (item.kind !== 'consumable') return false;
+      if (item.heal && player.hp === player.maxHp || item.mana && player.mana === player.maxMana) {
+        record(item.heal ? 'Sua vida já está cheia.' : 'Sua mana já está cheia.');
+        return false;
+      }
+      removeItem(id);
+      const before = item.heal ? player.hp : player.mana;
+      if (item.heal) player.hp = Math.min(player.maxHp, player.hp + item.heal);
+      if (item.mana) player.mana = Math.min(player.maxMana, player.mana + item.mana);
+      effect('heal', player, '+' + ((item.heal ? player.hp : player.mana) - before));
+      record(`${item.name} usada.`, 'loot');
+      return true;
+    }
+
+    function buy(id) {
+      const item = ITEMS[id];
+      if (state.notice?.kind !== 'shop' || !item?.buy || !SHOP_ITEMS.includes(id)) return false;
+      if (item.classId && item.classId !== player.avatar.classId) return false;
+      if (player.gold < item.buy) {
+        record('Você precisa de mais moedas.');
+        return false;
+      }
+      player.gold -= item.buy;
+      addItem(id, 1);
+      record(`Você comprou ${item.name.toLowerCase()}.`, 'loot');
+      return true;
+    }
+
+    function sell(id) {
+      const item = ITEMS[id];
+      if (state.notice?.kind !== 'shop' || !item?.sell || !player.inventory[id]) return false;
+      if (Object.values(player.equipment).includes(id) && player.inventory[id] <= 1) return false;
+      removeItem(id);
+      player.gold += item.sell;
+      record(`Você vendeu ${item.name.toLowerCase()} por ${item.sell} moedas.`, 'loot');
+      return true;
+    }
+
+    function save() {
+      return clone({ version: SAVE_VERSION, mapId: state.mapId, player, quest, worlds, log: state.log, nextLootId });
+    }
+
+    updateStats();
+    updateQuest();
+    return {
+      state, tick, move, goTo, interact, attack, skill, selectNearest: attack,
+      useItem, buy, sell, talk, save, dismissNotice() { state.notice = null; },
+    };
+  }
+
+  function nonnegativeInteger(value) {
+    return Number.isSafeInteger(value) && value >= 0;
+  }
+
+  function validPosition(map, value) {
+    return nonnegativeInteger(value?.x) && nonnegativeInteger(value?.y)
+      && value.x < map.width && value.y < map.height;
+  }
+
+  function validInventory(inventory) {
+    return Boolean(inventory && typeof inventory === 'object' && !Array.isArray(inventory)
+      && Object.entries(inventory).every(([itemId, count]) => Object.hasOwn(ITEMS, itemId) && nonnegativeInteger(count) && count > 0));
+  }
+
+  function validPlayer(map, player) {
+    if (!player?.avatar || !validPosition(map, player) || !validInventory(player.inventory)) return false;
+    if (!['hp', 'maxHp', 'mana', 'maxMana', 'level', 'xp', 'nextXp', 'gold'].every(key => nonnegativeInteger(player[key]))) return false;
+    if (player.hp === 0 || player.hp > player.maxHp || player.mana > player.maxMana
+      || player.level < 1 || player.nextXp !== levelThreshold(player.level) || player.xp >= player.nextXp) return false;
+    return ['weapon', 'armor'].every(slot => {
+      const itemId = player.equipment?.[slot];
+      return ITEMS[itemId]?.slot === slot && player.inventory[itemId] > 0;
+    });
+  }
+
+  function validWorld(map, world) {
+    if (!Array.isArray(world?.enemies) || !Array.isArray(world?.loot)) return false;
+    const spawns = mapSpawns(map);
+    if (world.enemies.length !== spawns.length) return false;
+    const validEnemies = world.enemies.every((enemy, index) => {
+      const spawn = spawns[index];
+      return validPosition(map, enemy) && enemy.id === spawn.id && enemy.type === spawn.type
+        && enemy.homeX === spawn.homeX && enemy.homeY === spawn.homeY && enemy.maxHp === spawn.maxHp
+        && nonnegativeInteger(enemy.hp) && enemy.hp <= spawn.maxHp && enemy.alive === (enemy.hp > 0)
+        && ['moveWait', 'attackWait', 'stun', 'slow', 'respawn'].every(key => Number.isFinite(enemy[key]));
+    });
+    return validEnemies && world.loot.every(loot => validPosition(map, loot) && typeof loot.id === 'string'
+      && nonnegativeInteger(loot.gold) && validInventory(loot.items));
+  }
+
+  function restore(maps, value) {
+    try {
+      const saved = typeof value === 'string' ? JSON.parse(value) : clone(value);
+      if (saved?.version !== SAVE_VERSION || !Object.hasOwn(maps, saved.mapId)
+        || !validPlayer(maps[saved.mapId], saved.player)) return null;
+      if (!saved.quest || !Object.hasOwn(QUEST_OBJECTIVES, saved.quest.stage)
+        || !nonnegativeInteger(saved.quest.kills) || saved.quest.kills > 3 || typeof saved.quest.bossDefeated !== 'boolean') return null;
+      if (!Array.isArray(saved.log) || !saved.log.every(entry => typeof entry?.text === 'string' && typeof entry.kind === 'string')
+        || !nonnegativeInteger(saved.nextLootId) || saved.nextLootId === 0) return null;
+      if (!Object.entries(maps).every(([id, map]) => validWorld(map, saved.worlds?.[id]))) return null;
+      saved.player.avatar = normalizeAvatar(saved.player.avatar);
+      return init(maps, saved.player.avatar, saved);
+    } catch {
+      return null;
+    }
+  }
+
+  return { CLASSES, ITEMS, ENEMY_TYPES, SHOP_ITEMS, create: (maps, avatar) => init(maps, avatar), restore };
+})();
+globalThis.BrumaEngine = BrumaEngine;
+
+
+const BRUMAVALE_TILE = 16;
+
+const BRUMAVALE_EARTH = {
+  grass: ['#4c6240', '#546b44', '#506842', '#566943'],
+  moist: ['#405a43', '#465f44', '#425d47', '#4a6446'],
+  trail: ['#9b7851', '#a98055', '#9d7b53', '#a58259'],
+  cave: ['#30333b', '#353640', '#33343d', '#373841']
+};
+
+function brumaHash(x, y, salt = 0) {
+  let seed = Math.imul(x + 651, 374761393) ^ Math.imul(y + 113, 668265263) ^ Math.imul(salt + 11, 1103515245);
+  seed = Math.imul(seed ^ (seed >>> 13), 1274126177);
+  return (seed ^ (seed >>> 16)) >>> 0;
+}
+
+function brumaPixel(ctx, color, x, y, w = 1, h = 1) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+}
+
+function brumaPolygon(ctx, color, vertices) {
+  ctx.beginPath();
+  ctx.moveTo(vertices[0][0], vertices[0][1]);
+  for (const [x, y] of vertices.slice(1)) ctx.lineTo(x, y);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function brumaShadow(ctx, x, y, width, height = 3) {
+  ctx.fillStyle = '#131b2170';
+  ctx.beginPath();
+  ctx.ellipse(x, y, width, height, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function brumaShade(hex, factor) {
+  if (typeof hex !== 'string' || !/^#[\da-f]{6}$/i.test(hex)) return hex;
+  const value = Number.parseInt(hex.slice(1), 16);
+  const red = Math.min(255, Math.round((value >> 16) * factor));
+  const green = Math.min(255, Math.round(((value >> 8) & 255) * factor));
+  const blue = Math.min(255, Math.round((value & 255) * factor));
+  return `rgb(${red} ${green} ${blue})`;
+}
+
+function brumaColor(value, palette) {
+  if (Number.isInteger(value)) return palette[value] || palette[0];
+  return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value : palette[0];
+}
+
+function brumaTerrain(map, x, y) {
+  return map.tiles[y]?.[x] || ' ';
+}
+
+function brumaNeighbors(map, x, y, accepts) {
+  let result = 0;
+  if (accepts(brumaTerrain(map, x, y - 1))) result |= 1;
+  if (accepts(brumaTerrain(map, x + 1, y))) result |= 2;
+  if (accepts(brumaTerrain(map, x, y + 1))) result |= 4;
+  if (accepts(brumaTerrain(map, x - 1, y))) result |= 8;
+  return result;
+}
+
+function brumaGround(ctx, kind, seed) {
+  const palette = BRUMAVALE_EARTH[kind];
+  brumaPixel(ctx, palette[seed % 4], 0, 0, 16, 16);
+  const flecks = kind === 'cave' ? ['#2c2d35', '#42434a', '#4a4a51'] : ['#60734a', '#526342', '#65734c', '#455d40'];
+  for (let i = 0; i < 15; i++) {
+    const noise = brumaHash(seed, i);
+    const x = noise & 15;
+    const y = (noise >>> 5) & 15;
+    brumaPixel(ctx, flecks[(noise >>> 9) % flecks.length], x, y, i % 6 === 0 ? 3 : 1);
+    if (kind !== 'cave' && i < 2 && y < 15) brumaPixel(ctx, '#788050', x + 1, y - 1);
+  }
+  if (kind === 'cave' && seed % 3 === 0) {
+    brumaPixel(ctx, '#282a32', 2, 10, 5);
+    brumaPixel(ctx, '#48484e', 3, 11, 4);
+    brumaPixel(ctx, '#282a32', 7, 9, 2);
+  }
+}
+
+function brumaTrail(ctx, neighbors, seed) {
+  const color = BRUMAVALE_EARTH.trail[seed % 4];
+  brumaPixel(ctx, '#687347', 0, 3, 16, 10);
+  brumaPixel(ctx, '#687347', 3, 0, 10, 16);
+  brumaPixel(ctx, '#7c7950', 2, 2, 12, 12);
+  brumaPixel(ctx, '#7c7950', 3, 1, 10, 14);
+  brumaPixel(ctx, color, 2, 3, 12, 10);
+  brumaPixel(ctx, color, 3, 2, 10, 12);
+  if (neighbors & 1) brumaPixel(ctx, color, 2, 0, 12, 5);
+  if (neighbors & 2) brumaPixel(ctx, color, 11, 2, 5, 12);
+  if (neighbors & 4) brumaPixel(ctx, color, 2, 11, 12, 5);
+  if (neighbors & 8) brumaPixel(ctx, color, 0, 2, 5, 12);
+  if ((neighbors & 3) === 3) brumaPixel(ctx, color, 13, 0, 3, 3);
+  if ((neighbors & 6) === 6) brumaPixel(ctx, color, 13, 13, 3, 3);
+  if ((neighbors & 12) === 12) brumaPixel(ctx, color, 0, 13, 3, 3);
+  if ((neighbors & 9) === 9) brumaPixel(ctx, color, 0, 0, 3, 3);
+  for (let i = 0; i < 11; i++) {
+    const grain = brumaHash(seed, i, 9);
+    const x = 2 + grain % 12;
+    const y = 2 + (grain >>> 5) % 12;
+    brumaPixel(ctx, i % 3 === 0 ? '#836a49' : '#b59365', x, y, i % 4 === 0 ? 2 : 1);
+  }
+  if (seed % 3 === 0) {
+    brumaPixel(ctx, '#77756a', 10, 10, 3);
+    brumaPixel(ctx, '#aaa18a', 10, 9, 2);
+  }
+}
+
+function brumaWater(ctx, neighbors, seed, cave) {
+  const border = cave ? '#414653' : '#777b55';
+  const bank = cave ? '#2f4852' : '#496f61';
+  brumaPixel(ctx, border, 1, 1, 14, 14);
+  brumaPixel(ctx, bank, 2, 2, 12, 12);
+  brumaPixel(ctx, cave ? '#25414e' : '#386665', 3, 3, 10, 10);
+  if (neighbors & 1) brumaPixel(ctx, bank, 1, 0, 14, 4);
+  if (neighbors & 2) brumaPixel(ctx, bank, 12, 1, 4, 14);
+  if (neighbors & 4) brumaPixel(ctx, bank, 1, 12, 14, 4);
+  if (neighbors & 8) brumaPixel(ctx, bank, 0, 1, 4, 14);
+  const mid = cave ? '#284954' : '#376b69';
+  brumaPixel(ctx, mid, neighbors & 8 ? 0 : 3, neighbors & 1 ? 0 : 3,
+    (neighbors & 8 ? 3 : 0) + 10 + (neighbors & 2 ? 3 : 0),
+    (neighbors & 1 ? 3 : 0) + 10 + (neighbors & 4 ? 3 : 0));
+  if ((neighbors & 3) === 3) brumaPixel(ctx, mid, 13, 0, 3, 3);
+  if ((neighbors & 6) === 6) brumaPixel(ctx, mid, 13, 13, 3, 3);
+  if ((neighbors & 12) === 12) brumaPixel(ctx, mid, 0, 13, 3, 3);
+  if ((neighbors & 9) === 9) brumaPixel(ctx, mid, 0, 0, 3, 3);
+  brumaPixel(ctx, cave ? '#3e5962' : '#518179', 3 + seed % 6, 5 + seed % 7, 3);
+}
+
+function brumaPlanks(ctx, neighbors, seed, cave) {
+  const vertical = (neighbors & 5) > 0 && (neighbors & 10) === 0;
+  const outer = cave ? '#3a2d36' : '#40302b';
+  const grain = cave ? '#80604e' : '#a47a50';
+  ctx.save();
+  if (vertical) {
+    ctx.translate(16, 0);
+    ctx.rotate(Math.PI / 2);
+  }
+  brumaPixel(ctx, outer, 0, 1, 16, 14);
+  for (let x = 0; x < 16; x += 4) {
+    brumaPixel(ctx, grain, x, 2, 3, 12);
+    brumaPixel(ctx, '#c09566', x, 3, 1, 4 + (seed + x) % 5);
+    brumaPixel(ctx, '#553e36', x + 1, 11);
+  }
+  brumaPixel(ctx, '#674b39', 0, 1, 16, 2);
+  brumaPixel(ctx, '#ba8e5c', 0, 13, 16, 1);
+  ctx.restore();
+}
+
+function brumaRoof(ctx, neighbors, seed, variant, chimney) {
+  const stone = variant ? ['#344e56', '#45626a', '#5d7776', '#263e45'] : ['#773d39', '#995243', '#ba7051', '#563632'];
+  brumaPixel(ctx, stone[3], 0, 0, 16, 16);
+  for (let row = 0; row < 4; row++) {
+    const shift = row % 2 ? 3 : 0;
+    for (let col = -1; col < 3; col++) {
+      const x = col * 6 + shift;
+      brumaPixel(ctx, stone[(seed + row * 3 + col + 4) % 7 === 0 ? 2 : 1], x, row * 4, 5, 3);
+      brumaPixel(ctx, stone[2], x, row * 4, 4);
+      brumaPixel(ctx, stone[0], x + 4, row * 4 + 1, 1, 2);
+    }
+  }
+  if (!(neighbors & 1)) {
+    brumaPixel(ctx, stone[3], 0, 0, 16, 1);
+    brumaPixel(ctx, stone[2], 0, 1, 16, 1);
+  }
+  if (!(neighbors & 2)) brumaPixel(ctx, stone[3], 14, 0, 2, 16);
+  if (!(neighbors & 8)) {
+    brumaPixel(ctx, stone[3], 0, 0, 2, 16);
+    brumaPixel(ctx, stone[2], 2, 1, 1, 14);
+  }
+  if (!(neighbors & 4)) {
+    brumaPixel(ctx, stone[3], 0, 14, 16, 2);
+    brumaPixel(ctx, stone[2], 1, 13, 14);
+  }
+  if (chimney) {
+    brumaPixel(ctx, '#29232e66', 8, 7, 7, 8);
+    brumaPixel(ctx, '#4f4443', 5, 3, 6, 10);
+    brumaPixel(ctx, '#8f7b66', 5, 4, 4, 7);
+    brumaPixel(ctx, '#a79276', 4, 2, 8, 4);
+    brumaPixel(ctx, '#4d3f3e', 5, 3, 6, 2);
+    brumaPixel(ctx, '#b09b7e', 5, 7, 3);
+  }
+}
+
+function brumaHouseWall(ctx, glyph, seed) {
+  brumaPixel(ctx, '#31292a', 0, 0, 16, 15);
+  brumaPixel(ctx, '#b79a6c', 1, 1, 14, 11);
+  brumaPixel(ctx, '#d3b781', 2, 3, 12, 7);
+  brumaPixel(ctx, '#655247', 0, 12, 16, 3);
+  brumaPixel(ctx, '#70513e', 0, 1, 2, 12);
+  brumaPixel(ctx, '#4b3530', 14, 0, 2, 13);
+  brumaPixel(ctx, '#876145', 0, 2, 16, 2);
+  if (glyph === 'D') {
+    brumaPixel(ctx, '#573b33', 3, 4, 10, 10);
+    brumaPixel(ctx, '#76513a', 5, 5, 6, 9);
+    brumaPixel(ctx, '#8f6343', 7, 5, 1, 8);
+    brumaPixel(ctx, '#dcb975', 10, 9);
+    brumaPixel(ctx, '#a29071', 3, 14, 10, 2);
+  } else if (seed % 4 !== 0) {
+    brumaPixel(ctx, '#483635', 5, 5, 6, 6);
+    brumaPixel(ctx, '#e5bd74', 6, 6, 4, 4);
+    brumaPixel(ctx, '#997047', 7, 6, 1, 4);
+    brumaPixel(ctx, '#694c3f', 4, 10, 8, 1);
+  } else {
+    brumaPixel(ctx, '#9d794e', 5, 6, 4);
+    brumaPixel(ctx, '#c29d66', 7, 8, 5);
+  }
+}
+
+function brumaRockWall(ctx, neighbors, seed, cave) {
+  const dark = cave ? '#1c202a' : '#41473e';
+  const face = cave ? '#343441' : '#666756';
+  const top = cave ? '#4d4a57' : '#8c8974';
+  const light = cave ? '#625b65' : '#a39c81';
+  brumaPixel(ctx, dark, 0, 0, 16, 16);
+  if (!(neighbors & 4)) {
+    brumaPixel(ctx, '#181c2688', 0, 13, 16, 3);
+    brumaPixel(ctx, face, 0, 5, 16, 8);
+    brumaPixel(ctx, face, 2, 12, 12, 2);
+    brumaPixel(ctx, dark, 3 + seed % 6, 10, 1, 4);
+  }
+  const inset = neighbors & 8 ? 0 : 2;
+  const opposite = neighbors & 2 ? 16 : 14;
+  brumaPixel(ctx, top, inset, neighbors & 1 ? 0 : 2, opposite - inset, neighbors & 4 ? 16 : 8);
+  brumaPixel(ctx, light, inset + 1, neighbors & 1 ? 0 : 2, Math.max(2, opposite - inset - 4));
+  for (let i = 0; i < 4; i++) {
+    const rocky = brumaHash(seed, i, 40);
+    brumaPixel(ctx, i % 2 === 0 ? light : face, inset + rocky % Math.max(2, opposite - inset - 3), 3 + (rocky >>> 7) % 5, 2 + rocky % 2);
+  }
+  brumaPixel(ctx, face, Math.max(inset, 7 - seed % 2), 5, 1, 3);
+  brumaPixel(ctx, dark, 1, 15, 14);
+}
+
+function brumaEntrance(ctx, down) {
+  if (down) {
+    brumaPixel(ctx, '#37393a', 0, 0, 16, 13);
+    brumaPixel(ctx, '#79766a', 2, 0, 12, 3);
+    brumaPixel(ctx, '#928979', 4, 0, 8, 1);
+    brumaPixel(ctx, '#21252b', 4, 3, 8, 11);
+    brumaPixel(ctx, '#10171e', 6, 4, 4, 8);
+    brumaPixel(ctx, '#634c3e', 3, 4, 2, 11);
+    brumaPixel(ctx, '#8f6747', 3, 3, 10, 2);
+    brumaPixel(ctx, '#72543d', 11, 4, 2, 11);
+    for (let y = 10; y < 16; y += 2) brumaPixel(ctx, '#a8835b', 5, y, 6);
+  } else {
+    brumaPixel(ctx, '#222630', 2, 1, 12, 14);
+    for (let step = 0; step < 4; step++) {
+      brumaPixel(ctx, '#756453', 4 - (step === 3 ? 1 : 0), 3 + step * 3, 8 + (step === 3 ? 2 : 0), 2);
+      brumaPixel(ctx, '#a38b68', 4, 3 + step * 3, 8);
+    }
+  }
+}
+
+function brumaFloorTile(ctx, token, neighbors, seed, cave, roofVariant, chimney) {
+  brumaGround(ctx, cave ? 'cave' : [',', '~'].includes(token) ? 'moist' : 'grass', seed);
+  if (token === ':') brumaTrail(ctx, neighbors, seed);
+  if (token === '~') brumaWater(ctx, neighbors, seed, cave);
+  if (token === '=') brumaPlanks(ctx, neighbors, seed, cave);
+  if (token === 'H') brumaRoof(ctx, neighbors, seed, roofVariant, chimney);
+  if (token === 'W' || token === 'D') brumaHouseWall(ctx, token, seed);
+  if (token === '#') brumaRockWall(ctx, neighbors, seed, cave);
+  if (token === '>' || token === '<') brumaEntrance(ctx, token === '>');
+  if (token === 'F') {
+    ctx.save();
+    if ((neighbors & 5) && !(neighbors & 10)) {
+      ctx.translate(16, 0);
+      ctx.rotate(Math.PI / 2);
+    }
+    brumaPixel(ctx, '#40363a', 0, 6, 16, 5);
+    brumaPixel(ctx, '#846341', 0, 6, 16, 2);
+    brumaPixel(ctx, '#a88558', 0, 9, 16);
+    brumaPixel(ctx, '#503e33', 3, 3, 4, 10);
+    brumaPixel(ctx, '#b18a55', 3, 3, 2, 9);
+    brumaPixel(ctx, '#533c35', 4, 7, 2);
+    ctx.restore();
+  }
+  if (token === '*') {
+    for (let i = 0; i < 9; i++) {
+      const plant = brumaHash(seed, i, 28);
+      const x = 2 + plant % 12;
+      const y = 2 + (plant >>> 7) % 12;
+      brumaPixel(ctx, '#809050', x, y, 1, 2);
+      brumaPixel(ctx, i % 3 === 0 ? '#ecd196' : i % 2 === 0 ? '#d99f86' : '#bfa0bb', x - 1, y, 2);
+    }
+  }
+}
+
+function brumaTree(ctx, x, groundY, pine, seed) {
+  const green = ['#334a3a', '#3d5b42', '#54734b', '#6d8651', '#83935c'];
+  brumaShadow(ctx, x + 2, groundY - 1, 9, 4);
+  brumaPixel(ctx, '#4d3a31', x - 2, groundY - 12, 4, 11);
+  brumaPixel(ctx, '#89654a', x - 2, groundY - 9, 1, 7);
+  if (pine) {
+    for (let layer = 2; layer >= 0; layer--) {
+      const top = groundY - 31 + layer * 6;
+      const width = 7 + layer;
+      brumaPolygon(ctx, '#283e38', [[x, top], [x + width, top + 12], [x + width - 1, top + 14], [x - width, top + 14], [x - width - 1, top + 12]]);
+      brumaPolygon(ctx, green[layer === 2 ? 1 : 2], [[x, top + 1], [x + 2, top + 10], [x - width + 1, top + 12], [x - width + 2, top + 9]]);
+      brumaPixel(ctx, green[3], x - 2, top + 5, 2);
+      brumaPixel(ctx, green[2], x + 3, top + 10, 3);
+    }
+    return;
+  }
+  const yellow = seed % 5 === 2;
+  if (yellow) green.splice(1, 4, '#5b6242', '#768054', '#93945a', '#b19c5c');
+  brumaPolygon(ctx, '#293e35', [[x - 11, groundY - 9], [x - 13, groundY - 15], [x - 10, groundY - 21], [x - 7, groundY - 24], [x, groundY - 27], [x + 7, groundY - 24], [x + 12, groundY - 20], [x + 14, groundY - 14], [x + 9, groundY - 9], [x + 2, groundY - 7], [x - 5, groundY - 6]]);
+  const crowns = [[-8, -15], [-5, -20], [0, -23], [6, -19], [9, -14], [3, -12], [-3, -13], [1, -18]];
+  for (const [index, [dx, dy]] of crowns.entries()) {
+    const color = green[1 + ((index + seed) % 2)];
+    brumaPixel(ctx, color, x + dx - 3, groundY + dy - 2, 7, 5);
+    brumaPixel(ctx, color, x + dx - 2, groundY + dy - 3, 5, 7);
+    brumaPixel(ctx, green[3], x + dx - 2, groundY + dy - 2, 4, 2);
+    brumaPixel(ctx, green[4], x + dx - 1, groundY + dy - 2, 2);
+    brumaPixel(ctx, green[0], x + dx + 1, groundY + dy + 3, 3);
+  }
+}
+
+function brumaProp(ctx, x, y, token, time, seed) {
+  if (token === 'T' || token === '^') brumaTree(ctx, x, y, token === '^', seed);
+  if (token === 'b') {
+    brumaShadow(ctx, x, y, 6, 2);
+    brumaPixel(ctx, '#324b39', x - 6, y - 5, 12, 5);
+    brumaPixel(ctx, '#55734a', x - 5, y - 6, 10, 4);
+    brumaPixel(ctx, '#779154', x - 3, y - 8, 6, 4);
+    brumaPixel(ctx, seed % 2 === 0 ? '#ac6b5d' : '#98a463', x - 3, y - 5, 2);
+    brumaPixel(ctx, '#70864e', x + 2, y - 7, 2);
+  }
+  if (token === 'o' || token === 'x') {
+    brumaShadow(ctx, x, y - 1, 6, 3);
+    brumaPolygon(ctx, '#51545b', [[x - 7, y - 1], [x - 6, y - 6], [x - 2, y - 9], [x + 4, y - 8], [x + 7, y - 3], [x + 5, y]]);
+    brumaPixel(ctx, '#8c8881', x - 4, y - 7, 7, 3);
+    brumaPixel(ctx, '#686a69', x - 5, y - 4, 7, 3);
+    brumaPixel(ctx, '#303440', x + 2, y - 2, 4, 2);
+    if (token === 'x') {
+      brumaPixel(ctx, '#b48665', x - 4, y - 6, 2, 2);
+      brumaPixel(ctx, '#e2ad77', x + 1, y - 5, 2);
+      brumaPixel(ctx, '#a4705c', x + 3, y - 3, 2);
+    }
+  }
+  if (token === 'c') {
+    brumaShadow(ctx, x, y, 6, 2);
+    const glint = Math.floor(time / 580 + seed) % 4 === 0;
+    for (const [dx, height, width] of [[-5, 6, 3], [-1, 11, 4], [3, 7, 3]]) {
+      brumaPolygon(ctx, '#4a7285', [[x + dx, y], [x + dx, y - height + 3], [x + dx + 2, y - height], [x + dx + width, y - height + 4], [x + dx + width, y - 2]]);
+      brumaPixel(ctx, glint ? '#b8e3dc' : '#86bdc3', x + dx + 1, y - height + 3, 1, height - 3);
+    }
+  }
+  if (token === '!') {
+    const sway = Math.floor(time / 110 + seed) % 3;
+    const halo = ctx.createRadialGradient(x, y - 9, 0, x, y - 9, 23);
+    halo.addColorStop(0, '#ffbf6340');
+    halo.addColorStop(0.55, '#f6b15a12');
+    halo.addColorStop(1, '#f6b15a00');
+    brumaPixel(ctx, halo, x - 23, y - 32, 46, 46);
+    brumaPixel(ctx, '#3b2629', x - 1, y - 9, 3, 9);
+    brumaPixel(ctx, '#ac7951', x - 1, y - 6, 1, 5);
+    brumaPixel(ctx, '#e38343', x - 2, y - 12, 5, 4);
+    brumaPixel(ctx, '#fcd287', x - 1 + sway, y - 15, 2, 5);
+    brumaPixel(ctx, '#ffe1a0', x, y - 11, 2, 2);
+  }
+}
+
+function brumaHero(ctx, x, feet, appearance, facing = 'down', walk = 0) {
+  const hair = brumaColor(appearance.hair ?? appearance.hairColor, ['#3b2630', '#6f4434', '#c0834f', '#d7bdb4', '#25262d']);
+  const skin = brumaColor(appearance.skin ?? appearance.skinColor, ['#c78662', '#e6ac85', '#a6644b', '#774839', '#f0bf9a']);
+  const tunic = brumaColor(appearance.tunic ?? appearance.outfit ?? appearance.outfitColor ?? appearance.color, ['#527d73', '#ae604f', '#6a6499', '#5f794d', '#c09451']);
+  const classId = appearance.classId || appearance.heroClass || 'guardian';
+  const boot = '#302d35';
+  const body = feet - Math.abs(walk);
+  const fromBack = facing === 'up';
+  const mirror = facing === 'left' ? -1 : 1;
+  ctx.save();
+  ctx.translate(x, body);
+  ctx.scale(mirror, 1);
+  brumaPixel(ctx, boot, -4, -3 + walk, 3, 3);
+  brumaPixel(ctx, '#524139', 1, -3 - walk, 3, 3);
+  brumaPixel(ctx, '#222831', -6, -11, 12, 8);
+  brumaPixel(ctx, brumaShade(tunic, 0.73), -5, -11, 10, 7);
+  brumaPixel(ctx, tunic, -4, -11, 8, 6);
+  brumaPixel(ctx, brumaShade(tunic, 1.19), -4, -10, 6, 2);
+  brumaPixel(ctx, '#573f37', -4, -6, 8, 1);
+  brumaPixel(ctx, '#d6ae62', -1, -6, 2);
+  brumaPixel(ctx, skin, -6, -8, 2, 3);
+  brumaPixel(ctx, brumaShade(skin, 0.85), 4, -8, 2, 3);
+  brumaPixel(ctx, '#29252c', -4, -20, 8, 8);
+  brumaPixel(ctx, hair, -4, -19, 8, fromBack ? 8 : 4);
+  brumaPixel(ctx, brumaShade(hair, 1.35), -3, -19, 4);
+  if (!fromBack) {
+    brumaPixel(ctx, skin, -3, -16, 6, 4);
+    brumaPixel(ctx, brumaShade(skin, 1.2), -2, -16, 4, 1);
+    brumaPixel(ctx, '#332b30', facing === 'down' ? -2 : 0, -15);
+    brumaPixel(ctx, '#332b30', 2, -15);
+    brumaPixel(ctx, brumaShade(skin, 0.8), -1, -12, 3);
+    brumaPixel(ctx, hair, -4, -16, 1, 3);
+  }
+  if (classId === 'guardian') {
+    brumaPixel(ctx, '#303137', 4, -10, 5, 7);
+    brumaPixel(ctx, '#c3aa73', 4, -10, 4, 5);
+    brumaPixel(ctx, '#765447', 5, -9, 2, 4);
+    brumaPixel(ctx, '#e8c680', 5, -8, 2);
+    brumaPixel(ctx, '#d1d6cd', -8, -14, 1, 6);
+    brumaPixel(ctx, '#dcc386', -9, -8, 3);
+  } else if (classId === 'scout') {
+    brumaPixel(ctx, '#c49a65', 7, -13, 1, 8);
+    brumaPixel(ctx, '#966645', 8, -11, 1, 4);
+    brumaPixel(ctx, '#e0c68e', 6, -14, 1, 2);
+    brumaPixel(ctx, '#e0c68e', 6, -6, 1, 2);
+    brumaPixel(ctx, '#d8b580', -5, -11, 7);
+  } else if (classId === 'mystic') {
+    brumaPixel(ctx, '#926e58', 7, -13, 1, 13);
+    brumaPixel(ctx, '#6ea8ac', 6, -16, 3, 4);
+    brumaPixel(ctx, '#d1ede0', 7, -17, 1, 4);
+    brumaPixel(ctx, '#d1b78b', -3, -10, 6);
+  }
+  ctx.restore();
+}
+
+function brumaEnemy(ctx, x, feet, enemy, time, walk) {
+  const y = feet - Math.abs(walk);
+  const bop = Math.floor(time / 280 + enemy.x + enemy.y) % 2;
+  if (enemy.type === 'rat') {
+    brumaShadow(ctx, x, y - 1, 6, 2);
+    brumaPixel(ctx, '#312a34', x - 6, y - 5, 11, 4);
+    brumaPixel(ctx, '#85645e', x - 4, y - 7, 7, 5);
+    brumaPixel(ctx, '#ae8274', x - 3, y - 8, 6, 2);
+    brumaPixel(ctx, '#9d8377', x + 2, y - 5, 4, 3);
+    brumaPixel(ctx, '#f6ac78', x + 3, y - 5);
+    brumaPixel(ctx, '#96695f', x - 8, y - 3 - bop, 3);
+    return;
+  }
+  if (enemy.type === 'mushling') {
+    brumaShadow(ctx, x, y, 7, 2);
+    brumaPixel(ctx, '#866a57', x - 3, y - 7, 6, 6);
+    brumaPixel(ctx, '#d4bc8a', x - 3, y - 6, 5, 4);
+    brumaPixel(ctx, '#55403b', x - 2, y - 4);
+    brumaPixel(ctx, '#55403b', x + 1, y - 4);
+    brumaPixel(ctx, '#642d3a', x - 7, y - 10 - bop, 14, 4);
+    brumaPixel(ctx, '#9e4b4c', x - 6, y - 12 - bop, 12, 5);
+    brumaPixel(ctx, '#c36d60', x - 3, y - 14 - bop, 6, 4);
+    brumaPixel(ctx, '#f0b78b', x - 4, y - 11 - bop, 2);
+    brumaPixel(ctx, '#eab189', x + 2, y - 10 - bop, 2);
+    return;
+  }
+  const boss = enemy.type === 'warden';
+  const shell = boss ? '#6e577a' : '#69747e';
+  const light = boss ? '#a0789b' : '#95a19b';
+  const core = boss ? '#ffc178' : '#a4d0bf';
+  brumaShadow(ctx, x, y, boss ? 13 : 8, 3);
+  ctx.save();
+  ctx.translate(x, y);
+  if (boss) ctx.scale(1.45, 1.45);
+  brumaPixel(ctx, '#292631', -6, -5 + walk, 4, 5);
+  brumaPixel(ctx, '#292631', 2, -5 - walk, 4, 5);
+  brumaPixel(ctx, '#2d2b3a', -9, -16, 18, 10);
+  brumaPixel(ctx, shell, -6, -15, 12, 10);
+  brumaPixel(ctx, light, -7, -14, 5, 2);
+  brumaPixel(ctx, light, 2, -14, 5, 2);
+  brumaPixel(ctx, '#423942', -2, -12, 4, 6);
+  brumaPixel(ctx, core, -1, -11, 2, 3);
+  brumaPixel(ctx, shell, -5, -21 + bop, 10, 7);
+  brumaPixel(ctx, '#34313b', -4, -18 + bop, 8, 3);
+  brumaPixel(ctx, core, -3, -17 + bop, 2);
+  brumaPixel(ctx, core, 1, -17 + bop, 2);
+  if (boss) {
+    brumaPixel(ctx, '#c5af94', -6, -23 + bop, 2, 5);
+    brumaPixel(ctx, '#c5af94', 4, -23 + bop, 2, 5);
+    brumaPixel(ctx, '#a98882', -7, -24 + bop, 2, 2);
+    brumaPixel(ctx, '#a98882', 5, -24 + bop, 2, 2);
+  }
+  ctx.restore();
+}
+
+class BrumavaleRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d', { alpha: false });
+    this.tiles = new Map();
+    this.positions = new Map();
+    this.camera = { x: 0, y: 0 };
+    this.activeMap = null;
+  }
+
+  drawAvatar(ctx, x, y, appearance = {}, scale = 2, time = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    brumaShadow(ctx, 0, 0, 8, 2);
+    brumaHero(ctx, 0, -1, appearance, 'down', Math.floor(time / 420) % 2);
+    ctx.restore();
+  }
+
+  tileAt(clientX, clientY) {
+    const bounds = this.canvas.getBoundingClientRect();
+    return {
+      x: Math.floor(((clientX - bounds.left) * this.canvas.width / bounds.width + this.camera.x) / BRUMAVALE_TILE),
+      y: Math.floor(((clientY - bounds.top) * this.canvas.height / bounds.height + this.camera.y) / BRUMAVALE_TILE)
+    };
+  }
+
+  drawMenu(map, time = 0) {
+    if (!map) return;
+    const entry = map.menuCamera || { x: 14, y: 12 };
+    const wide = this.canvas.getBoundingClientRect().width > 790;
+    const player = map.menuActor || { x: entry.x + 2, y: entry.y + 2 };
+    this.draw({
+      map,
+      camera: { x: wide ? entry.x - 3 : entry.x, y: entry.y },
+      player: { ...player, avatar: { classId: 'guardian', tunic: '#739580' }, facing: 'down' },
+      menu: true
+    }, time);
+  }
+
+  measure(map) {
+    const bounds = this.canvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return false;
+    const heightScale = bounds.height / (map.tiles.length * BRUMAVALE_TILE);
+    const scale = Math.max(1.5, Math.min(2.65, Math.max(bounds.width / 470, heightScale)));
+    const width = Math.round(bounds.width / scale);
+    const height = Math.round(bounds.height / scale);
+    if (width !== this.canvas.width || height !== this.canvas.height) {
+      this.canvas.width = width;
+      this.canvas.height = height;
+    }
+    this.ctx.imageSmoothingEnabled = false;
+    return true;
+  }
+
+  floorTile(map, token, x, y) {
+    const joined = token === '~' ? (kind) => kind === '~' || kind === '=' : (kind) => kind === token;
+    const neighbors = brumaNeighbors(map, x, y, joined);
+    const seed = brumaHash(x, y, 3) % 20;
+    const cave = map.id !== 'village';
+    let roofStart = x;
+    if (token === 'H') while (brumaTerrain(map, roofStart - 1, y) === 'H') roofStart--;
+    const roofVariant = token === 'H' && roofStart % 3 === 1;
+    const chimney = token === 'H' && !(neighbors & 1) && x === roofStart + 1;
+    const key = `${map.id}/${token}/${neighbors}/${seed}/${+roofVariant}/${+chimney}`;
+    if (!this.tiles.has(key)) {
+      const tile = document.createElement('canvas');
+      tile.width = BRUMAVALE_TILE;
+      tile.height = BRUMAVALE_TILE;
+      brumaFloorTile(tile.getContext('2d'), token, neighbors, seed, cave, roofVariant, chimney);
+      this.tiles.set(key, tile);
+    }
+    return this.tiles.get(key);
+  }
+
+  position(id, actor, time) {
+    let movement = this.positions.get(id);
+    if (!movement) {
+      movement = { x: actor.x, y: actor.y, fromX: actor.x, fromY: actor.y, at: time - 140 };
+      this.positions.set(id, movement);
+    }
+    if (movement.x !== actor.x || movement.y !== actor.y) {
+      const singleStep = Math.abs(movement.x - actor.x) + Math.abs(movement.y - actor.y) === 1;
+      movement.fromX = singleStep ? movement.x : actor.x;
+      movement.fromY = singleStep ? movement.y : actor.y;
+      movement.x = actor.x;
+      movement.y = actor.y;
+      movement.at = time;
+    }
+    const fraction = Math.max(0, Math.min(1, (time - movement.at) / 135));
+    return {
+      x: movement.fromX + (movement.x - movement.fromX) * fraction,
+      y: movement.fromY + (movement.y - movement.fromY) * fraction,
+      step: fraction < 1 && (movement.fromX !== movement.x || movement.fromY !== movement.y)
+        ? (actor.x + actor.y) % 2 === 0 ? 1 : -1
+        : 0
+    };
+  }
+
+  draw(view, time = 0) {
+    if (!view.map?.tiles?.length || !this.measure(view.map)) return;
+    const { ctx } = this;
+    const { width, height } = this.canvas;
+    const { map, player } = view;
+    const cave = map.id !== 'village';
+    const mapWidth = map.tiles[0].length;
+    const mapHeight = map.tiles.length;
+    const scene = `${map.id}/${Boolean(view.menu)}`;
+    if (this.activeMap !== scene) {
+      this.activeMap = scene;
+      this.positions.clear();
+    }
+    const playerPosition = player ? this.position('player', player, time) : null;
+    const focus = view.camera || playerPosition || map.start || { x: mapWidth / 2, y: mapHeight / 2 };
+    const cameraX = (focus.x + 0.5) * 16 - width / 2;
+    const cameraY = (focus.y + 0.5) * 16 - height / 2;
+    this.camera = {
+      x: Math.round(view.menu ? Math.max(-80, cameraX) : width >= mapWidth * 16
+        ? (mapWidth * 16 - width) / 2
+        : Math.max(0, Math.min(cameraX, mapWidth * 16 - width))),
+      y: Math.round(height >= mapHeight * 16 ? (mapHeight * 16 - height) / 2 : Math.max(0, Math.min(cameraY, mapHeight * 16 - height)))
+    };
+    brumaPixel(ctx, cave ? '#1c202a' : '#324739', 0, 0, width, height);
+    const left = Math.max(0, Math.floor(this.camera.x / 16) - 1);
+    const top = Math.max(0, Math.floor(this.camera.y / 16) - 1);
+    const right = Math.min(mapWidth, Math.ceil((this.camera.x + width) / 16) + 1);
+    const bottom = Math.min(mapHeight, Math.ceil((this.camera.y + height) / 16) + 2);
+    const layers = [];
+    const tiledX = (x) => Math.round(x * 16) - this.camera.x;
+    const tiledY = (y) => Math.round(y * 16) - this.camera.y;
+
+    for (let y = top; y < bottom; y++) {
+      for (let x = left; x < right; x++) {
+        const tile = brumaTerrain(map, x, y);
+        const screenX = tiledX(x);
+        const screenY = tiledY(y);
+        ctx.drawImage(this.floorTile(map, tile, x, y), screenX, screenY);
+        const seed = brumaHash(x, y);
+        if (tile === '~' && seed % 3 !== 0) {
+          const wave = Math.floor(time / 410 + seed % 16) % 7;
+          const waveX = screenX + 3 + (seed % 3) + wave;
+          const waveY = screenY + 5 + seed % 7;
+          brumaPixel(ctx, cave ? '#68939671' : '#a3bba678', waveX, waveY, 2 + (wave % 3));
+          if (seed % 3 === 2) brumaPixel(ctx, cave ? '#556d82' : '#548078', waveX - 2, waveY + 3, 3);
+        }
+        if ('T^boxc!'.includes(tile)) {
+          layers.push({ y: screenY + 14, paint: () => brumaProp(ctx, screenX + 8, screenY + 14, tile, time, seed) });
+        }
+      }
+    }
+
+    if (Array.isArray(view.path) && view.path.length) {
+      const end = view.path[view.path.length - 1];
+      if (end?.x != null && end?.y != null) {
+        const destinationX = tiledX(end.x);
+        const destinationY = tiledY(end.y);
+        brumaPixel(ctx, '#e7cb8c7a', destinationX + 6, destinationY + 7, 4, 2);
+        brumaPixel(ctx, '#e7cb8c7a', destinationX + 7, destinationY + 6, 2, 4);
+      }
+    }
+
+    for (const loot of view.loot || []) {
+      const x = tiledX(loot.x) + 8;
+      const y = tiledY(loot.y) + 13;
+      const spark = Math.floor(time / 420 + loot.x) % 3 === 0;
+      layers.push({ y: y - 1, paint: () => {
+        brumaShadow(ctx, x, y, 5, 2);
+        brumaPixel(ctx, '#45322f', x - 4, y - 6, 8, 6);
+        brumaPixel(ctx, '#be8a56', x - 3, y - 5, 6, 4);
+        brumaPixel(ctx, '#e2b776', x - 2, y - 7, 4, 2);
+        if (spark) brumaPixel(ctx, '#ffe3a1', x + 4, y - 8);
+      } });
+    }
+
+    if (playerPosition) this.addHero(layers, player, playerPosition, tiledX, tiledY);
+    for (const npc of map.npcs || view.npcs || []) {
+      this.addNpc(layers, npc, tiledX(npc.x) + 8, tiledY(npc.y) + 14, time, view.quest);
+    }
+    for (const enemy of view.enemies || []) {
+      if (enemy.alive === false || enemy.hp <= 0) continue;
+      const at = this.position(`enemy:${enemy.id}`, enemy, time);
+      const x = tiledX(at.x) + 8;
+      const y = tiledY(at.y) + 14;
+      const targeted = enemy.id === view.targetId;
+      layers.push({ y, paint: () => {
+        if (targeted) this.paintTarget(x, y, enemy.type === 'warden');
+        brumaEnemy(ctx, x, y, enemy, time, at.step);
+        if (targeted || enemy.hp < enemy.maxHp) this.paintHealth(x, y - (enemy.type === 'warden' ? 39 : 23), enemy.hp / enemy.maxHp);
+      } });
+    }
+
+    layers.sort((first, second) => first.y - second.y);
+    for (const layer of layers) layer.paint();
+    this.paintAmbience(time, cave, view.menu);
+    for (const effect of view.effects || []) this.paintEffect(effect, tiledX(effect.x) + 8, tiledY(effect.y) - 6);
+  }
+
+  addHero(layers, player, position, tiledX, tiledY) {
+    const x = tiledX(position.x) + 8;
+    const y = tiledY(position.y) + 14;
+    layers.push({ y, paint: () => {
+      brumaShadow(this.ctx, x + 1, y, 7);
+      brumaHero(this.ctx, x, y, player.avatar || player.appearance || player, player.facing, position.step);
+    } });
+  }
+
+  addNpc(layers, npc, x, y, time, quest) {
+    const trader = ['merchant', 'shop', 'trader'].includes(npc.kind);
+    const keeper = npc.kind === 'quest' || npc.kind === 'warden' || npc.id === 'warden';
+    layers.push({ y, paint: () => {
+      const { ctx } = this;
+      const role = trader ? { tunic: '#92704d', hair: '#664d40', classId: 'mystic' } : { tunic: '#7e6b85', hair: '#a88f88', classId: keeper ? 'guardian' : 'scout' };
+      brumaShadow(ctx, x + 1, y, 7);
+      brumaHero(ctx, x, y, role, 'down', 0);
+      const float = y - 25 - Math.floor(time / 420) % 2;
+      const icon = trader ? '#e7bf75' : '#e9dba4';
+      brumaPixel(ctx, '#222d33ce', x - 4, float - 6, 8, 8);
+      if (trader) {
+        brumaPixel(ctx, icon, x - 2, float - 3, 4, 4);
+        brumaPixel(ctx, '#9e724f', x - 1, float - 4, 2, 4);
+      } else {
+        brumaPixel(ctx, icon, x - 1, float - 5, 2, 4);
+        if (quest?.status !== 'complete') brumaPixel(ctx, icon, x - 1, float, 2);
+      }
+    } });
+  }
+
+  paintTarget(x, y, boss) {
+    const { ctx } = this;
+    const size = boss ? 11 : 8;
+    ctx.strokeStyle = '#eea473';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(x, y - 1, size, 4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  paintHealth(x, y, ratio) {
+    const { ctx } = this;
+    brumaPixel(ctx, '#222331', x - 7, y, 14, 3);
+    brumaPixel(ctx, '#cd7c70', x - 6, y + 1, Math.round(Math.max(0, Math.min(1, ratio || 0)) * 12));
+  }
+
+  paintAmbience(time, cave, menu) {
+    const { ctx } = this;
+    const { width, height } = this.canvas;
+    const span = Math.max(width, height);
+    const haze = ctx.createRadialGradient(width * 0.54, height * 0.43, span * 0.16, width * 0.52, height * 0.47, span * 0.68);
+    haze.addColorStop(0, cave ? '#25214200' : '#35363000');
+    haze.addColorStop(1, cave ? '#141725bd' : menu ? '#121c2ac2' : '#17282967');
+    brumaPixel(ctx, haze, 0, 0, width, height);
+    if (cave) return;
+    const flecks = menu ? 22 : 10;
+    for (let i = 0; i < flecks; i++) {
+      const noise = brumaHash(i, 27);
+      const drift = time * (0.002 + (i % 3) * 0.001);
+      const x = ((noise % width) + drift) % width;
+      const y = (((noise >>> 8) % height) + drift * 0.5 + Math.sin(time / 760 + i) * 4 + height) % height;
+      if (Math.sin(time / 1100 + i) > 0.3) brumaPixel(ctx, i % 2 ? '#f5d6969c' : '#bfcf9177', Math.floor(x), Math.floor(y));
+    }
+  }
+
+  paintEffect(effect, x, y) {
+    const { ctx } = this;
+    const ttl = Math.min(1, Math.max(0, effect.ttl ?? 0.7));
+    const lift = Math.round((0.9 - ttl) * 18);
+    const good = ['xp', 'heal', 'level', 'loot', 'reward'].includes(effect.kind);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, ttl * 4);
+    if (effect.text) {
+      ctx.font = 'bold 8px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#22232a';
+      ctx.strokeText(effect.text, x, y - lift);
+      ctx.fillStyle = good ? '#ebd68f' : '#f4b38e';
+      ctx.fillText(effect.text, x, y - lift);
+    }
+    if (ttl > 0.5 && !good) {
+      brumaPixel(ctx, '#ffe5b4', x - 6, y + 11, 3);
+      brumaPixel(ctx, '#d38363', x + 6, y + 14, 2);
+    }
+    ctx.restore();
+  }
+}
+
+
+(() => {
+  'use strict';
+
+  const { CLASSES, ITEMS, ENEMY_TYPES, SHOP_ITEMS } = BrumaEngine;
+  const $ = id => document.getElementById(id);
+  const worldCanvas = $('world');
+  const renderer = new BrumavaleRenderer(worldCanvas);
+  const saveKey = 'brumavale-offline-v1';
+  const classIcons = { guardian: '⚔', scout: '➶', mystic: '✦' };
+  const itemIcons = { sword: '⚔', bow: '➶', staff: '✦', armor: '▧', health: '♥', mana: '◆', spore: '✺', fang: '◈', gem: '◇' };
+  const palettes = [
+    { key: 'skin', label: 'PELE', colors: [['#f0bd97','Clara'],['#c78662','Dourada'],['#955938','Morena'],['#633e32','Escura']] },
+    { key: 'hair', label: 'CABELO', colors: [['#382a29','Castanho'],['#95533a','Ruivo'],['#c8a462','Loiro'],['#ded4bf','Grisalho']] },
+    { key: 'tunic', label: 'ROUPA', colors: [['#4c8a77','Verde'],['#9e574d','Vermelha'],['#6c83ac','Azul'],['#a98249','Ocre']] },
+  ];
+  const avatar = { classId: 'guardian', skin: '#c78662', hair: '#382a29', tunic: '#4c8a77' };
+  const directions = {
+    w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0],
+    arrowup: [0, -1], arrowleft: [-1, 0], arrowdown: [0, 1], arrowright: [1, 0],
+  };
+  const held = new Map();
+  const panelTitles = { inventory: 'Mochila', journal: 'Diário', settings: 'Menu da aventura' };
+  const tabs = [...document.querySelectorAll('[data-panel]')];
+  const modal = $('dialog');
+  let engine;
+  let activePanel;
+  let panelSignature;
+  let displayedNotice;
+  let seenLog;
+  let toastEnd = 0;
+  let lastSaveAt = 0;
+  let lastFrame = 0;
+  let cachedSave = readSave();
+  let replaceArmed = false;
+
+  function make(tag, phrase, className) {
+    const element = document.createElement(tag);
+    if (phrase) element.textContent = phrase;
+    if (className) element.className = className;
+    return element;
+  }
+
+  function button(phrase, action, disabled = false) {
+    const element = make('button', phrase, 'secondary');
+    element.type = 'button';
+    element.disabled = disabled;
+    element.addEventListener('click', action);
+    return element;
+  }
+
+  function buildCreator() {
+    for (const [id, info] of Object.entries(CLASSES)) {
+      const option = button('', () => { avatar.classId = id; updateCreator(); });
+      option.className = 'class-choice';
+      option.dataset.classId = id;
+      const glyph = make('span', classIcons[id]);
+      glyph.setAttribute('aria-hidden', 'true');
+      option.append(glyph, document.createTextNode(info.name));
+      $('class-options').append(option);
+    }
+    for (const palette of palettes) {
+      const group = make('div', null, 'color-group');
+      group.append(make('div', palette.label, 'field-label'));
+      const swatches = make('div', null, 'swatches');
+      swatches.setAttribute('role', 'group');
+      swatches.setAttribute('aria-label', palette.label);
+      for (const [color, name] of palette.colors) {
+        const option = button('', () => { avatar[palette.key] = color; updateCreator(); });
+        option.className = 'swatch';
+        option.title = name;
+        option.dataset.key = palette.key;
+        option.dataset.color = color;
+        option.style.setProperty('--swatch', color);
+        option.setAttribute('aria-label', name);
+        swatches.append(option);
+      }
+      group.append(swatches);
+      $('colors').append(group);
+    }
+    updateCreator();
+  }
+
+  function updateCreator() {
+    for (const option of $('class-options').children) option.setAttribute('aria-pressed', String(avatar.classId === option.dataset.classId));
+    for (const option of $('colors').querySelectorAll('button')) option.setAttribute('aria-pressed', String(avatar[option.dataset.key] === option.dataset.color));
+    $('class-description').textContent = CLASSES[avatar.classId].description;
+    drawPortrait($('avatar'), avatar, 3.05);
+  }
+
+  function drawPortrait(canvas, appearance, scale) {
+    const context = canvas.getContext('2d');
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.imageSmoothingEnabled = false;
+    renderer.drawAvatar(context, canvas.width / 2, canvas.height - 9, appearance, scale);
+  }
+
+  function readSave() {
+    try {
+      const value = localStorage.getItem(saveKey);
+      return value && BrumaEngine.restore(MAPS, value) ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function persist() {
+    if (!engine) return false;
+    cachedSave = JSON.stringify(engine.save());
+    try {
+      localStorage.setItem(saveKey, cachedSave);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function startMessage(message) {
+    $('start-message').textContent = message;
+    $('start-message').hidden = !message;
+  }
+
+  function showStart() {
+    engine = null;
+    held.clear();
+    openPanel(null);
+    $('play').hidden = true;
+    $('start').hidden = false;
+    $('continue').hidden = !cachedSave;
+    replaceArmed = false;
+    $('new-game').firstChild.textContent = 'Começar aventura ';
+    startMessage('');
+  }
+
+  function begin(nextEngine) {
+    engine = nextEngine;
+    seenLog = engine.state.log[0];
+    toastEnd = 0;
+    $('toast').hidden = true;
+    $('start').hidden = true;
+    $('play').hidden = false;
+    drawPortrait($('portrait'), engine.state.player.avatar, 2.24);
+    $('ability-label').textContent = CLASSES[engine.state.player.avatar.classId].skillName;
+    persist();
+    updateHud(performance.now());
+  }
+
+  function exportSave() {
+    persist();
+    const url = URL.createObjectURL(new Blob([cachedSave], { type: 'application/json' }));
+    const link = make('a');
+    link.href = url;
+    link.download = 'brumavale-save.json';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast('Save exportado.');
+  }
+
+  function showToast(message) {
+    $('toast').textContent = message;
+    $('toast').hidden = false;
+    toastEnd = performance.now() + 2800;
+  }
+
+  function meter(id, current, max, label) {
+    $(id + '-fill').style.width = Math.max(0, Math.min(100, current * 100 / max)) + '%';
+    updateText(id + '-text', `${label} ${Math.ceil(current)}/${max}`);
+  }
+
+  function updateText(id, value) {
+    const node = $(id);
+    if (node.textContent !== value) node.textContent = value;
+  }
+
+  function updateHud(now) {
+    const { player, mapId, quest, enemies, targetId, cooldowns, log, notice } = engine.state;
+    const info = CLASSES[player.avatar.classId];
+    updateText('player-name', player.avatar.name);
+    updateText('player-class', `${info.name} · Nível ${player.level}`);
+    updateText('location-name', MAPS[mapId].name);
+    updateText('gold', `${player.gold} moedas`);
+    const headingToMine = mapId === 'village' && (quest.stage === 'hunt' && quest.kills < 3 || quest.stage === 'warden' && !quest.bossDefeated);
+    updateText('field-hint', headingToMine ? `${quest.objective} A mina fica a nordeste.` : quest.objective);
+    meter('hp', player.hp, player.maxHp, 'VIDA');
+    meter('mana', player.mana, player.maxMana, 'MANA');
+    meter('xp', player.xp, player.nextXp, 'XP');
+    const enemy = enemies.find(candidate => candidate.alive && candidate.id === targetId);
+    $('target').hidden = !enemy;
+    if (enemy) updateText('target', `${ENEMY_TYPES[enemy.type].name} · ${enemy.hp}/${enemy.maxHp} PV`);
+    $('ability').dataset.cooling = String(cooldowns.skill > 0 || player.mana < info.skillCost);
+    $('ability').title = `${info.skillName} (Q) · ${info.skillCost} de mana`;
+    if (log[0] && log[0] !== seenLog) {
+      seenLog = log[0];
+      if (!notice) showToast(seenLog.text);
+    }
+    if (now >= toastEnd) $('toast').hidden = true;
+    if (activePanel) updatePanel();
+    if (notice && displayedNotice !== notice) {
+      displayedNotice = notice;
+      held.clear();
+      renderNotice();
+      try { modal.showModal(); } catch { modal.setAttribute('open', ''); }
+      persist();
+    }
+  }
+
+  function openPanel(name) {
+    activePanel = activePanel === name ? null : name;
+    panelSignature = null;
+    $('panel').hidden = !activePanel;
+    for (const tab of tabs) tab.setAttribute('aria-expanded', String(tab.dataset.panel === activePanel));
+    if (activePanel && engine) updatePanel();
+  }
+
+  function itemCard(id, count, tags, children) {
+    const item = ITEMS[id];
+    const card = make('article');
+    const heading = make('div', null, 'item-line');
+    const prefix = itemIcons[item.icon] || '◇';
+    heading.append(make('span', `${prefix} ${item.name}${count > 1 ? ` ×${count}` : ''}`, 'item-name'));
+    if (tags) heading.append(make('span', tags, 'item-tag'));
+    card.append(heading, make('p', item.description, 'muted'));
+    if (children.length) {
+      const actions = make('div', null, 'inline-actions');
+      actions.append(...children);
+      card.append(actions);
+    }
+    return card;
+  }
+
+  function inventoryCards(player, mode) {
+    const equipped = Object.values(player.equipment);
+    return Object.entries(player.inventory).filter(([id, count]) => count > 0 && ITEMS[id]).map(([id, count]) => {
+      const item = ITEMS[id];
+      const isEquipped = equipped.includes(id);
+      const tags = [isEquipped ? 'Equipado' : null, item.attack ? `+${item.attack} ataque` : null, item.defense ? `+${item.defense} defesa` : null].filter(Boolean).join(' · ');
+      const actions = [];
+      if (mode === 'sell' && item.sell) {
+        actions.push(button(`Vender · ${item.sell} moedas`, () => { engine.sell(id); persist(); renderNotice(); }, isEquipped && count === 1));
+      }
+      if (mode === 'use' && item.kind === 'consumable') actions.push(button('Usar', () => { engine.useItem(id); persist(); updatePanel(); }));
+      if (mode === 'use' && item.kind === 'equipment' && !isEquipped) {
+        actions.push(button('Equipar', () => { engine.useItem(id); persist(); updatePanel(); }, Boolean(item.classId && item.classId !== player.avatar.classId)));
+      }
+      return itemCard(id, count, tags, actions);
+    });
+  }
+
+  function updatePanel() {
+    if (!activePanel) return;
+    const { player, quest, log } = engine.state;
+    const signature = activePanel + JSON.stringify([player.inventory, player.equipment, player.gold, player.attack, player.defense, quest.objective, log[0]]);
+    if (signature === panelSignature) return;
+    panelSignature = signature;
+    const body = $('panel-body');
+    const scroll = body.scrollTop;
+    $('panel-title').textContent = panelTitles[activePanel];
+    body.replaceChildren();
+    if (activePanel === 'inventory') {
+      body.append(make('p', `${player.gold} moedas · Ataque ${player.attack} · Defesa ${player.defense}`, 'muted'));
+      body.append(...inventoryCards(player, 'use'));
+    } else if (activePanel === 'journal') {
+      const questCard = make('article');
+      questCard.append(make('h3', quest.title), make('p', quest.objective));
+      body.append(questCard, make('h3', 'Últimos acontecimentos'));
+      const list = make('ul', null, 'game-log');
+      for (const entry of log.slice(0, 12)) {
+        const item = make('li', entry.text);
+        item.dataset.kind = entry.kind;
+        list.append(item);
+      }
+      body.append(list);
+    } else {
+      body.append(make('p', 'Toque no chão para andar. Toque em alguém para conversar, num monstro para atacá-lo ou num prêmio para coletar.'));
+      body.append(make('p', 'No teclado, use WASD ou as setas, Espaço para atacar, Q para a habilidade, E para interagir, B para a mochila e J para o diário.', 'muted'));
+      body.append(
+        button('Salvar progresso', () => showToast(persist() ? 'Progresso salvo neste navegador.' : 'Exporte o save para guardar seu progresso.')),
+        button('Exportar save', exportSave),
+        button('Salvar e voltar ao início', () => { const saved = persist(); showStart(); if (!saved) startMessage('O navegador guardou o progresso apenas nesta sessão. Use Exportar save para mantê-lo.'); }),
+      );
+    }
+    body.scrollTop = scroll;
+  }
+
+  function renderNotice() {
+    const notice = engine.state.notice;
+    if (!notice) return;
+    const body = $('dialog-body');
+    const scroll = body.scrollTop;
+    $('dialog-title').textContent = notice.title;
+    body.replaceChildren(make('p', notice.text));
+    if (notice.kind === 'shop') {
+      const player = engine.state.player;
+      body.append(make('p', `${player.gold} moedas na bolsa`, 'muted'), make('h3', 'Comprar'));
+      for (const id of SHOP_ITEMS) {
+        const item = ITEMS[id];
+        if (item.classId && item.classId !== player.avatar.classId) continue;
+        body.append(itemCard(id, 0, '', [button(`Comprar · ${item.buy} moedas`, () => { engine.buy(id); persist(); renderNotice(); }, player.gold < item.buy)]));
+      }
+      body.append(make('h3', 'Vender'), ...inventoryCards(player, 'sell'));
+    } else {
+      body.append(button('Continuar', closeNotice));
+    }
+    body.scrollTop = scroll;
+  }
+
+  function closeNotice() {
+    if (modal.open) {
+      if (typeof modal.close === 'function') modal.close();
+      else modal.removeAttribute('open');
+    }
+    clearNotice();
+  }
+
+  function clearNotice() {
+    engine?.dismissNotice();
+    displayedNotice = null;
+  }
+
+  function useAction(action, failMessage) {
+    if (!engine || modal.open) return;
+    const recent = engine.state.log[0];
+    if (!engine[action]() && recent === engine.state.log[0] && failMessage) showToast(failMessage);
+  }
+
+  function frame(now) {
+    if (engine) {
+      const dt = Math.min(.1, (now - (lastFrame || now)) / 1000);
+      lastFrame = now;
+      const direction = [...held.values()].at(-1);
+      if (direction && !modal.open) engine.move(...direction);
+      engine.tick(dt);
+      renderer.draw({ ...engine.state, map: MAPS[engine.state.mapId] }, now);
+      updateHud(now);
+      if (now - lastSaveAt > 3200) {
+        lastSaveAt = now;
+        persist();
+      }
+    } else {
+      lastFrame = 0;
+      renderer.drawMenu(MAPS.village, now);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  $('creator').addEventListener('submit', event => {
+    event.preventDefault();
+    const name = $('hero-name').value.trim();
+    if (!name) { startMessage('Digite um nome para começar.'); return; }
+    if (cachedSave && !replaceArmed) {
+      replaceArmed = true;
+      $('new-game').firstChild.textContent = 'Confirmar nova aventura ';
+      startMessage('Uma nova aventura substitui o progresso salvo neste navegador.');
+      return;
+    }
+    begin(BrumaEngine.create(MAPS, { ...avatar, name }));
+  });
+  $('continue').addEventListener('click', () => {
+    const restored = cachedSave && BrumaEngine.restore(MAPS, cachedSave);
+    if (restored) begin(restored);
+    else startMessage('Não consegui abrir o progresso deste navegador.');
+  });
+  $('load').addEventListener('click', () => $('save-file').click());
+  $('save-file').addEventListener('change', async event => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const restored = file.size <= 1000000 && BrumaEngine.restore(MAPS, await file.text());
+      if (!restored) throw new Error('save');
+      if (cachedSave && !window.confirm('Substituir a aventura salva pelo progresso deste arquivo?')) return;
+      begin(restored);
+    } catch {
+      startMessage('Não consegui abrir este save de Brumavale.');
+    }
+  });
+  for (const tab of tabs) tab.addEventListener('click', () => openPanel(tab.dataset.panel));
+  $('close-panel').addEventListener('click', () => openPanel(null));
+  $('close-dialog').addEventListener('click', closeNotice);
+  modal.addEventListener('cancel', event => { event.preventDefault(); closeNotice(); });
+  modal.addEventListener('close', () => { if (!modal.open) clearNotice(); });
+  $('strike').addEventListener('click', () => useAction('attack', 'Aproxime-se de um monstro para atacar.'));
+  $('ability').addEventListener('click', () => useAction('skill', 'A habilidade ainda está recarregando.'));
+  $('inspect').addEventListener('click', () => useAction('interact', 'Aproxime-se de algo para interagir.'));
+
+  for (const key of $('dpad').querySelectorAll('button')) {
+    const direction = [Number(key.dataset.dx), Number(key.dataset.dy)];
+    key.addEventListener('pointerdown', event => {
+      if (!engine || modal.open) return;
+      event.preventDefault();
+      key.setPointerCapture(event.pointerId);
+      held.set(`pointer-${event.pointerId}`, direction);
+      engine.move(...direction);
+    });
+    for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+      key.addEventListener(type, event => held.delete(`pointer-${event.pointerId}`));
+    }
+    key.addEventListener('click', event => { if (event.detail === 0) engine?.move(...direction); });
+  }
+  worldCanvas.addEventListener('pointerdown', event => {
+    if (!engine || modal.open || event.button !== 0) return;
+    const tile = renderer.tileAt(event.clientX, event.clientY);
+    if (tile) engine.interact(tile.x, tile.y);
+  });
+  window.addEventListener('keydown', event => {
+    if (!engine || modal.open || event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (Object.hasOwn(directions, key)) {
+      event.preventDefault();
+      if (!event.repeat) { held.set(key, directions[key]); engine.move(...directions[key]); }
+    } else if (!event.repeat) {
+      if (key === 'escape') openPanel(activePanel ? null : 'settings');
+      if (key === 'b') openPanel('inventory');
+      if (key === 'j') openPanel('journal');
+      if (key === 'q') $('ability').click();
+      if (key === 'e') $('inspect').click();
+      if (key === '1') { engine.useItem('health'); persist(); }
+      if (key === '2') { engine.useItem('mana'); persist(); }
+      if (key === ' ' && !(document.activeElement instanceof HTMLButtonElement && event.target.matches(':focus-visible'))) {
+        event.preventDefault();
+        $('strike').click();
+      }
+    }
+  });
+  window.addEventListener('keyup', event => held.delete(event.key.toLowerCase()));
+  window.addEventListener('blur', () => held.clear());
+  window.addEventListener('pagehide', persist);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { held.clear(); persist(); }
+  });
+
+  buildCreator();
+  showStart();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,368 @@
+extends Node
+
+const Model = preload("res://game/model.gd")
+const WorldView = preload("res://game/world_view.gd")
+const GameUI = preload("res://game/game_ui.gd")
+
+const SAVE_INTERVAL := 3.0
+const SAVE_MAX_BYTES := 1024 * 1024
+const DIRECTIONS := {
+	KEY_W: Vector2i.UP, KEY_UP: Vector2i.UP,
+	KEY_A: Vector2i.LEFT, KEY_LEFT: Vector2i.LEFT,
+	KEY_S: Vector2i.DOWN, KEY_DOWN: Vector2i.DOWN,
+	KEY_D: Vector2i.RIGHT, KEY_RIGHT: Vector2i.RIGHT,
+}
+
+var save_path := "user://brumavale-save.json"
+var model = Model.new()
+var world = WorldView.new()
+var ui = GameUI.new()
+
+var _playing := false
+var _has_save := false
+var _autosave := 0.0
+var _directions: Dictionary = {}
+var _notice: Dictionary = {}
+var _seen_log: Dictionary = {}
+var _file_dialog: FileDialog
+var _file_operation := ""
+var _confirm: ConfirmationDialog
+var _pending_avatar: Dictionary = {}
+var _pending_import: Dictionary = {}
+
+
+func _ready() -> void:
+	add_child(world)
+	model.terrain_override = world.is_walkable
+	ui.avatar_texture_provider = world.avatar_texture
+	ui.action.connect(handle_action)
+	var interface_layer := CanvasLayer.new()
+	interface_layer.name = "Interface"
+	add_child(interface_layer)
+	interface_layer.add_child(ui)
+	if OS.has_feature("android"):
+		get_viewport().size_changed.connect(_fit_android_ui)
+		_fit_android_ui.call_deferred()
+	_build_dialogs()
+	_has_save = _has_valid_save()
+	ui.show_menu(_has_save)
+
+
+func _process(delta: float) -> void:
+	if not _playing:
+		world.show_menu(delta)
+		return
+	if not _blocking_input():
+		if not _directions.is_empty():
+			var direction: Vector2i = _directions.values().back()
+			model.move(direction.x, direction.y)
+		model.tick(delta)
+	world.update_world(model, delta)
+	_sync_ui()
+	_autosave += delta
+	if _autosave >= SAVE_INTERVAL:
+		_autosave = 0.0
+		_save_game()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED and OS.has_feature("android") and ui.is_inside_tree():
+		_fit_android_ui.call_deferred()
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
+		_directions.clear()
+		if _playing:
+			_save_game()
+
+
+func _fit_android_ui() -> void:
+	var window_pixels := Vector2(get_window().size)
+	if window_pixels.x <= 0.0 or window_pixels.y <= 0.0:
+		return
+	var full := Rect2(Vector2.ZERO, window_pixels)
+	var safe := full.intersection(Rect2(DisplayServer.get_display_safe_area()))
+	if not safe.has_area():
+		safe = full
+	var logical_per_pixel := get_viewport().get_visible_rect().size / window_pixels
+	var start := (safe.position * logical_per_pixel).ceil()
+	var end := ((safe.end - window_pixels) * logical_per_pixel).floor()
+	ui.offset_left = start.x
+	ui.offset_top = start.y
+	ui.offset_right = end.x
+	ui.offset_bottom = end.y
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _playing:
+		return
+	if event is InputEventKey and not event.pressed:
+		_directions.erase(event.physical_keycode)
+		return
+	if _blocking_input():
+		if event.is_action_pressed("ui_cancel") and not _file_dialog.visible and not _confirm.visible:
+			handle_action("close_notice")
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		model.interact(world.interaction_tile(event.position))
+		get_viewport().set_input_as_handled()
+		return
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var key: int = event.physical_keycode
+	if DIRECTIONS.has(key):
+		_start_move(key, DIRECTIONS[key])
+	else:
+		match key:
+			KEY_SPACE: handle_action("attack")
+			KEY_Q: handle_action("skill")
+			KEY_E: handle_action("interact")
+			KEY_B: ui.toggle_panel("inventory")
+			KEY_J: ui.toggle_panel("journal")
+			KEY_ESCAPE:
+				if not ui.cancel_top():
+					ui.toggle_panel("settings")
+			KEY_1: handle_action("use_item", "health")
+			KEY_2: handle_action("use_item", "mana")
+			_: return
+	get_viewport().set_input_as_handled()
+
+
+func _blocking_input() -> bool:
+	return ui.is_modal_open() or _file_dialog.visible or _confirm.visible or not _file_operation.is_empty()
+
+
+func _start_move(key: Variant, direction: Vector2i) -> void:
+	_directions[key] = direction
+	model.move(direction.x, direction.y)
+
+
+func handle_action(name: String, payload: Variant = null) -> void:
+	match name:
+		"start":
+			if _has_save:
+				_pending_avatar = payload
+				_confirm.dialog_text = "Uma nova aventura substitui o progresso salvo."
+				_confirm.popup_centered()
+			else:
+				_start_game(payload)
+		"continue": _continue_game()
+		"import_save": _choose_save_file(false)
+		"export_save": _choose_save_file(true)
+		"move_start":
+			if _playing and not _blocking_input():
+				_start_move(payload, payload)
+		"move_end": _directions.erase(payload)
+		"attack": _run_action(model.attack, "Aproxime-se de um monstro para atacar.")
+		"skill": _run_action(model.skill, "A habilidade ainda está recarregando.")
+		"interact": _run_action(model.interact, "Aproxime-se de algo para interagir.")
+		"use_item":
+			model.use_item(payload)
+			_save_game()
+		"buy":
+			model.buy(payload)
+			_save_game()
+		"sell":
+			model.sell(payload)
+			_save_game()
+		"close_notice":
+			model.dismiss_notice()
+			_notice.clear()
+			ui.show_notice({})
+		"save":
+			if _save_game():
+				ui.show_toast("Progresso salvo neste dispositivo.")
+			else:
+				ui.show_toast("Não foi possível salvar. Tente exportar o progresso.")
+		"return_menu": _return_menu()
+
+
+func _run_action(callback: Callable, message: String) -> void:
+	if not _playing or _blocking_input():
+		return
+	var log: Array = model.state.log
+	var before: Dictionary = log.front() if not log.is_empty() else {}
+	if not callback.call() and (log.is_empty() or log.front() == before):
+		ui.show_toast(message)
+
+
+func _sync_ui() -> void:
+	var state: Dictionary = model.state
+	var notice = state.get("notice")
+	if notice is Dictionary and not notice.is_empty() and notice != _notice:
+		_notice = notice.duplicate(true)
+		_directions.clear()
+		ui.show_notice(notice)
+		_save_game()
+	if not state.log.is_empty() and state.log.front() != _seen_log:
+		_seen_log = state.log.front().duplicate(true)
+		if _notice.is_empty():
+			ui.show_toast(str(_seen_log.get("text", "")))
+	ui.update_state(state)
+
+
+func _start_game(avatar: Dictionary) -> void:
+	model.start(avatar)
+	_enter_game()
+
+
+func _continue_game() -> void:
+	for path in [save_path, save_path + ".bak"]:
+		var saved = _read_save(path)
+		if saved != null and model.restore(saved):
+			_enter_game()
+			return
+	ui.show_menu(false, "Não foi possível abrir o progresso salvo.")
+
+
+func _enter_game() -> void:
+	_playing = true
+	_directions.clear()
+	_notice.clear()
+	_seen_log = model.state.log.front().duplicate(true) if not model.state.log.is_empty() else {}
+	_autosave = 0.0
+	world.update_world(model, 0.0)
+	ui.show_play()
+	_sync_ui()
+	_save_game()
+
+
+func _return_menu() -> void:
+	var saved := _save_game()
+	if not saved:
+		ui.show_toast("Não foi possível salvar. Exporte o progresso antes de sair.")
+		return
+	_playing = false
+	_directions.clear()
+	_notice.clear()
+	ui.show_menu(_has_save)
+
+
+func _build_dialogs() -> void:
+	_file_dialog = FileDialog.new()
+	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_file_dialog.use_native_dialog = true
+	_file_dialog.mode_overrides_title = false
+	_file_dialog.deleting_enabled = false
+	_file_dialog.add_filter("*.json", "Progresso de Brumavale", "application/json")
+	_file_dialog.file_selected.connect(_file_selected)
+	_file_dialog.canceled.connect(func(): _file_operation = "")
+	add_child(_file_dialog)
+
+	_confirm = ConfirmationDialog.new()
+	_confirm.title = "Substituir aventura"
+	_confirm.dialog_autowrap = true
+	_confirm.ok_button_text = "Confirmar"
+	_confirm.cancel_button_text = "Cancelar"
+	_confirm.confirmed.connect(_confirm_replace)
+	_confirm.canceled.connect(_clear_pending)
+	add_child(_confirm)
+
+
+func _choose_save_file(exporting: bool) -> void:
+	if exporting and not _playing:
+		return
+	_directions.clear()
+	_file_operation = "export" if exporting else "import"
+	_file_dialog.title = "Exportar progresso" if exporting else "Importar progresso"
+	_file_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE if exporting else FileDialog.FILE_MODE_OPEN_FILE
+	var downloads := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
+	if not downloads.is_empty() and DirAccess.dir_exists_absolute(downloads):
+		_file_dialog.current_dir = downloads
+	_file_dialog.current_file = "brumavale-save.json" if exporting else ""
+	_file_dialog.popup_centered_ratio(0.86)
+
+
+func _file_selected(path: String) -> void:
+	var operation := _file_operation
+	_file_operation = ""
+	if operation == "export":
+		var final_path := path
+		if not final_path.begins_with("content://") and not final_path.to_lower().ends_with(".json"):
+			final_path += ".json"
+		var written := _write_json(final_path, model.save())
+		ui.show_toast("Progresso exportado." if written else "Não foi possível exportar o progresso.")
+	elif operation == "import":
+		var data = _read_save(path)
+		var candidate = Model.new()
+		candidate.terrain_override = world.is_walkable
+		if data == null or not candidate.restore(data):
+			ui.show_menu(_has_save, "Arquivo de progresso inválido.")
+			return
+		if _has_save:
+			_pending_import = data
+			_confirm.dialog_text = "O progresso importado substitui a aventura salva."
+			_confirm.popup_centered()
+		else:
+			_apply_import(data)
+
+
+func _apply_import(data: Dictionary) -> void:
+	if model.restore(data):
+		_enter_game()
+	else:
+		ui.show_menu(_has_save, "Arquivo de progresso inválido.")
+
+
+func _confirm_replace() -> void:
+	if not _pending_import.is_empty():
+		_apply_import(_pending_import)
+	elif not _pending_avatar.is_empty():
+		_start_game(_pending_avatar)
+	_clear_pending()
+
+
+func _clear_pending() -> void:
+	_pending_import = {}
+	_pending_avatar = {}
+
+
+func _save_game() -> bool:
+	if not _playing:
+		return false
+	var temporary := save_path + ".tmp"
+	if not _write_json(temporary, model.save()):
+		return false
+	var target := ProjectSettings.globalize_path(save_path)
+	var backup := target + ".bak"
+	var moved_old := false
+	if FileAccess.file_exists(target):
+		if DirAccess.rename_absolute(target, backup) != OK:
+			return false
+		moved_old = true
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(temporary), target) != OK:
+		if moved_old:
+			DirAccess.rename_absolute(backup, target)
+		return false
+	_has_save = true
+	return true
+
+
+func _write_json(path: String, data: Dictionary) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(data))
+	file.flush()
+	var error := file.get_error()
+	file.close()
+	return error == OK
+
+
+func _read_save(path: String) -> Variant:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() > SAVE_MAX_BYTES:
+		return null
+	var parser := JSON.new()
+	if parser.parse(file.get_as_text()) != OK:
+		return null
+	return parser.data if parser.data is Dictionary else null
+
+
+func _has_valid_save() -> bool:
+	var validator = Model.new()
+	validator.terrain_override = world.is_walkable
+	for path in [save_path, save_path + ".bak"]:
+		var data = _read_save(path)
+		if data != null and validator.restore(data):
+			return true
+	return false

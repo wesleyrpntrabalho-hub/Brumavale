@@ -1,0 +1,469 @@
+extends Node2D
+
+const TILE := 16
+const VILLAGE := preload("res://assets/world/vila_do_vale.tscn")
+const CAVE := preload("res://assets/world/mina_do_breu.tscn")
+const SCENERY := preload("res://assets/world/scenery.png")
+const ENEMIES := preload("res://assets/world/enemies.png")
+const HERO_PALETTE := preload("res://assets/world/hero_palette.png")
+const CONTENT := preload("res://game/content.gd")
+const PROP_IDS := {"T": 0, "^": 1, "b": 2, "o": 3, "c": 4, "x": 5, "!": 6}
+const ACTOR_IDS := {"mushling": 0, "rat": 1, "sentinel": 2, "warden": 3}
+const CLASS_IDS := {"guardian": 0, "scout": 1, "mystic": 2}
+const FACING_IDS := {"down": 0, "up": 1, "left": 2, "right": 3}
+const ELDER := {"classId": "guardian", "skin": "#bd987b", "hair": "#ad9d90", "tunic": "#775e82"}
+const MERCHANT := {"classId": "mystic", "skin": "#c18a62", "hair": "#684934", "tunic": "#997446"}
+const DEMO_HERO := {"classId": "guardian", "skin": "#c78662", "hair": "#382a29", "tunic": "#729983"}
+
+var _map_layers: Dictionary = {}
+var _map_props: Dictionary = {}
+var _map_water: Dictionary = {}
+var _map_rects: Dictionary = {}
+var _terrain: TileMapLayer
+var _overlay: Node2D
+var _map_id := ""
+var _time := 0.0
+var _camera := Vector2.ZERO
+var _zoom := 1.0
+var _viewport_size := Vector2.ZERO
+var _menu := true
+var _art_source: Image
+var _hero_textures: Dictionary = {}
+var _movement: Dictionary = {}
+var _actors: Array[Dictionary] = []
+var _state: Dictionary = {}
+
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_art_source = HERO_PALETTE.get_image()
+	_overlay = Node2D.new()
+	_overlay.name = "PersonagensEEfeitos"
+	_overlay.z_index = 1
+	add_child(_overlay)
+	_overlay.draw.connect(_draw_foreground)
+	show_menu(0.0)
+
+
+func show_menu(delta: float = 0.0) -> void:
+	if not _menu:
+		_movement.clear()
+	_menu = true
+	var menu_player := {"x": 16, "y": 14, "avatar": DEMO_HERO, "facing": "down"}
+	_update_view({"mapId": "village", "player": menu_player}, delta)
+
+
+func update_world(model, delta: float = 0.0) -> void:
+	if _menu:
+		_movement.clear()
+	_menu = false
+	_update_view(model.state, delta)
+
+
+func tile_at(point: Vector2) -> Vector2i:
+	return Vector2i((_overlay.to_local(point) / TILE).floor())
+
+
+func interaction_tile(point: Vector2) -> Vector2i:
+	var world_point := _overlay.to_local(point)
+	for index in range(_actors.size() - 1, -1, -1):
+		var actor: Dictionary = _actors[index]
+		var foot: Vector2 = actor.foot
+		var hitbox: Rect2
+		match actor.kind:
+			"npc":
+				hitbox = Rect2(foot - Vector2(9, 36), Vector2(18, 39))
+			"loot":
+				hitbox = Rect2(foot - Vector2(6, 10), Vector2(12, 13))
+			"enemy":
+				var boss: bool = actor.data.get("type") == "warden"
+				var half_width := 15.0 if boss else 8.0
+				var height := 36.0 if boss else 23.0
+				hitbox = Rect2(foot - Vector2(half_width, height), Vector2(half_width * 2.0, height + 2.0))
+			_:
+				continue
+		if hitbox.has_point(world_point):
+			return Vector2i(_at(actor.data))
+	return tile_at(point)
+
+
+func is_walkable(map_id: String, x: int, y: int) -> bool:
+	var layer := _layer_for(map_id)
+	if layer == null:
+		return false
+	var data := layer.get_cell_tile_data(Vector2i(x, y))
+	return data != null and data.get_custom_data("walkable") == true
+
+
+func avatar_texture(appearance: Dictionary) -> Texture2D:
+	return _avatar_frame(appearance, "down", 0)
+
+
+func _layer_for(map_id: String) -> TileMapLayer:
+	if _map_layers.has(map_id):
+		return _map_layers[map_id]
+	var scene: PackedScene
+	match map_id:
+		"village": scene = VILLAGE
+		"cave": scene = CAVE
+		_: return null
+	var layer := scene.instantiate() as TileMapLayer
+	# The grid simulation uses the editable walkable property of each tile.
+	layer.collision_enabled = false
+	layer.visible = false
+	add_child(layer)
+	_map_layers[map_id] = layer
+	_map_rects[map_id] = layer.get_used_rect()
+	var props: Array[Dictionary] = []
+	var water: Array[Vector2i] = []
+	for cell in layer.get_used_cells():
+		var data := layer.get_cell_tile_data(cell)
+		var token := str(data.get_custom_data("token"))
+		if PROP_IDS.has(token):
+			props.append({"kind": "prop", "token": token, "foot": _foot(Vector2(cell)), "seed": _seed(cell)})
+		elif token == "~" and _seed(cell) % 3 != 0:
+			water.append(cell)
+	_map_props[map_id] = props
+	_map_water[map_id] = water
+	return layer
+
+
+func _update_view(new_state: Dictionary, delta: float) -> void:
+	if not is_instance_valid(_overlay):
+		return
+	_state = new_state
+	_time += maxf(0.0, delta)
+	var next_map := str(_state.get("mapId", "village"))
+	if _map_id != next_map:
+		if is_instance_valid(_terrain):
+			_terrain.hide()
+		_terrain = _layer_for(next_map)
+		_map_id = next_map
+		_movement.clear()
+		_terrain.show()
+		queue_redraw()
+	var player: Dictionary = _state.get("player", {})
+	var hero_position := _position("hero", player)
+	_update_camera(hero_position)
+	_rebuild_actors(player, hero_position)
+	_overlay.queue_redraw()
+
+
+func _update_camera(hero_position: Vector2) -> void:
+	var viewport_size := get_viewport_rect().size
+	if viewport_size != _viewport_size:
+		_viewport_size = viewport_size
+		queue_redraw()
+	var bounds: Rect2i = _map_rects[_map_id]
+	var map_size := Vector2(bounds.size * TILE)
+	var map_origin := Vector2(bounds.position * TILE)
+	_zoom = clampf(maxf(viewport_size.x / 510.0, viewport_size.y / map_size.y), 1.5, 2.75)
+	var world_size := viewport_size / _zoom
+	var focus := _foot(hero_position)
+	if _menu:
+		focus = _foot(Vector2(11.0 if viewport_size.x > 720.0 else 14.0, 12.0))
+	var top_left := focus - world_size / 2.0
+	if _menu and viewport_size.x > 720.0:
+		top_left.x = maxf(top_left.x, map_origin.x - 82.0)
+	else:
+		top_left.x = _camera_axis(top_left.x, map_origin.x, map_size.x, world_size.x)
+	top_left.y = _camera_axis(top_left.y, map_origin.y, map_size.y, world_size.y)
+	_camera = top_left.round()
+	var offset := (-_camera * _zoom).round()
+	var zoom_scale := Vector2(_zoom, _zoom)
+	_terrain.position = offset
+	_terrain.scale = zoom_scale
+	_overlay.position = offset
+	_overlay.scale = zoom_scale
+
+
+func _camera_axis(desired: float, start: float, extent: float, visible_extent: float) -> float:
+	if visible_extent >= extent:
+		return start + (extent - visible_extent) / 2.0
+	return clampf(desired, start, start + extent - visible_extent)
+
+
+func _rebuild_actors(player: Dictionary, hero_position: Vector2) -> void:
+	_actors.clear()
+	var view_rect := Rect2(_camera, get_viewport_rect().size / _zoom).grow(43.0)
+	for prop in _map_props[_map_id]:
+		if view_rect.has_point(prop.foot):
+			_actors.append(prop)
+	for npc in CONTENT.MAPS[_map_id].npcs:
+		_actors.append({"kind": "npc", "foot": _foot(_at(npc)), "data": npc})
+	for loot in _state.get("loot", []):
+		_actors.append({"kind": "loot", "foot": _foot(_at(loot)) - Vector2(0, 1), "data": loot})
+	if not player.is_empty():
+		_actors.append({"kind": "hero", "foot": _foot(hero_position), "frame": _walk_phase("hero"), "data": player})
+	for enemy in _state.get("enemies", []):
+		if not enemy.get("alive", true) or enemy.get("hp", 0) <= 0:
+			continue
+		var key := "enemy:" + str(enemy.get("id", ""))
+		var position := _position(key, enemy)
+		_actors.append({"kind": "enemy", "foot": _foot(position), "frame": _walk_phase(key), "data": enemy})
+	_actors.sort_custom(func(first: Dictionary, second: Dictionary) -> bool: return first.foot.y < second.foot.y)
+
+
+func _at(actor: Dictionary) -> Vector2:
+	return Vector2(float(actor.get("x", 0)), float(actor.get("y", 0)))
+
+
+func _foot(at: Vector2) -> Vector2:
+	return (at * TILE + Vector2(8, 14)).round()
+
+
+func _seed(cell: Vector2i) -> int:
+	return absi(cell.x * 47 + cell.y * 83 + cell.x * cell.y * 17)
+
+
+func _position(key: String, actor: Dictionary) -> Vector2:
+	var destination := _at(actor)
+	if not _movement.has(key):
+		_movement[key] = {"tile": destination, "from": destination, "since": _time - 0.2}
+	var move: Dictionary = _movement[key]
+	if move.tile != destination:
+		var stride: Vector2 = destination - move.tile
+		move.from = move.tile if absf(stride.x) + absf(stride.y) == 1.0 else destination
+		move.tile = destination
+		move.since = _time
+	var start: Vector2 = move.from
+	return start.lerp(destination, clampf((_time - float(move.since)) / 0.14, 0.0, 1.0))
+
+
+func _walk_phase(key: String) -> int:
+	var move: Dictionary = _movement.get(key, {})
+	if move.is_empty() or move.tile == move.from or _time - float(move.since) >= 0.14:
+		return 0
+	var destination: Vector2 = move.tile
+	return 1 + (int(destination.x) + int(destination.y)) % 2
+
+
+func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Texture2D:
+	var class_index := int(CLASS_IDS.get(appearance.get("classId", "guardian"), 0))
+	var direction := int(FACING_IDS.get(facing, 0))
+	var hair := _color(appearance.get("hair", "#382a29"), Color("#382a29"))
+	var skin := _color(appearance.get("skin", "#c78662"), Color("#c78662"))
+	var tunic := _color(appearance.get("tunic", "#4c8a77"), Color("#4c8a77"))
+	var cache_key := "%d/%d/%d/%s/%s/%s" % [class_index, direction, phase, hair.to_html(), skin.to_html(), tunic.to_html()]
+	if _hero_textures.has(cache_key):
+		return _hero_textures[cache_key]
+	if _art_source == null:
+		_art_source = HERO_PALETTE.get_image()
+	var image := _art_source.get_region(Rect2i((direction * 3 + phase) * 24, class_index * 28, 24, 28))
+	for y in image.get_height():
+		for x in image.get_width():
+			var pixel := image.get_pixel(x, y)
+			if pixel.a == 0.0:
+				continue
+			var index := Vector2i(x, y)
+			if pixel.r > 0.2 and pixel.g == 0.0 and pixel.b == 0.0:
+				image.set_pixelv(index, _tint(hair, pixel.r))
+			elif pixel.g > 0.2 and pixel.r == 0.0 and pixel.b == 0.0:
+				image.set_pixelv(index, _tint(skin, pixel.g))
+			elif pixel.b > 0.2 and pixel.r == 0.0 and pixel.g == 0.0:
+				image.set_pixelv(index, _tint(tunic, pixel.b))
+	if _hero_textures.size() >= 128:
+		_hero_textures.clear()
+	var texture := ImageTexture.create_from_image(image)
+	_hero_textures[cache_key] = texture
+	return texture
+
+
+func _color(value, fallback: Color) -> Color:
+	return value if value is Color else Color.from_string(str(value), fallback)
+
+
+func _tint(pigment: Color, channel: float) -> Color:
+	var shade := channel * 255.0 / 176.0
+	return Color(minf(1.0, pigment.r * shade), minf(1.0, pigment.g * shade), minf(1.0, pigment.b * shade))
+
+
+func _draw() -> void:
+	var base := Color("#19232a") if _map_id == "cave" else Color("#2a3d30")
+	draw_rect(get_viewport_rect(), base)
+
+
+func _draw_foreground() -> void:
+	if _map_id.is_empty():
+		return
+	_draw_water()
+	_draw_path()
+	for actor in _actors:
+		var foot: Vector2 = actor.foot
+		match actor.kind:
+			"prop": _draw_prop(foot, actor.token, int(actor.seed))
+			"hero": _draw_hero(foot, actor.data.avatar, str(actor.data.get("facing", "down")), int(actor.frame))
+			"npc": _draw_npc(foot, actor.data)
+			"loot": _draw_loot(foot)
+			"enemy": _draw_enemy(foot, actor.data, int(actor.frame))
+	_draw_atmosphere()
+	for effect in _state.get("effects", []):
+		_draw_effect(_foot(_at(effect)), effect)
+
+
+func _draw_water() -> void:
+	var at_cave := _map_id == "cave"
+	var bright := Color("#72a8ae72") if at_cave else Color("#c4d4a766")
+	var dark := Color("#556d82") if at_cave else Color("#548078")
+	var view_rect := Rect2(_camera, get_viewport_rect().size / _zoom).grow(16.0)
+	for cell in _map_water[_map_id]:
+		var base := Vector2(cell * TILE)
+		if not view_rect.has_point(base):
+			continue
+		var seed := _seed(cell)
+		var wave := (int(_time * 2.4) + seed % 16) % 7
+		var position := base + Vector2(3 + seed % 3 + wave, 5 + seed % 7)
+		_overlay.draw_rect(Rect2(position, Vector2(2 + wave % 3, 1)), bright)
+		if seed % 3 == 2:
+			_overlay.draw_rect(Rect2(position + Vector2(-2, 3), Vector2(3, 1)), dark)
+
+
+func _draw_path() -> void:
+	var route: Array = _state.get("path", [])
+	if route.is_empty():
+		return
+	var end = route.back()
+	var position := _at(end) if end is Dictionary else Vector2(end)
+	var center := _foot(position) - Vector2(0, 6)
+	var color := Color("#efd0979b")
+	_overlay.draw_rect(Rect2(center - Vector2(3, 1), Vector2(6, 2)), color)
+	_overlay.draw_rect(Rect2(center - Vector2(1, 3), Vector2(2, 6)), color)
+
+
+func _draw_prop(foot: Vector2, token: String, seed: int) -> void:
+	var frame := seed % 10
+	if token == "!":
+		frame = (int(_time * 9.1) + seed) % 3
+	elif token == "c":
+		frame = (int(_time * 1.7) + seed) % 4
+	_draw_atlas(SCENERY, foot, frame, int(PROP_IDS[token]))
+
+
+func _draw_atlas(atlas: Texture2D, foot: Vector2, column: int, row: int, tint := Color.WHITE) -> void:
+	var frame := Rect2(Vector2(column * 48, row * 48), Vector2(48, 48))
+	var destination := Rect2(foot - Vector2(24, 35), frame.size)
+	_overlay.draw_texture_rect_region(atlas, destination, frame, tint)
+
+
+func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: int) -> void:
+	_shadow(foot + Vector2(1, 0), 7.0)
+	_overlay.draw_texture(_avatar_frame(appearance, facing, frame), foot - Vector2(12, 24))
+
+
+func _draw_npc(foot: Vector2, npc: Dictionary) -> void:
+	var merchant: bool = npc.get("kind", "") == "merchant"
+	_draw_hero(foot, MERCHANT if merchant else ELDER, "down", 0)
+	var stage: String = _state.get("quest", {}).get("stage", "available")
+	if stage == "complete" and not merchant:
+		return
+	var position := foot - Vector2(0, 27 + int(_time * 2.5) % 2)
+	_overlay.draw_rect(Rect2(position - Vector2(5, 6), Vector2(10, 10)), Color("#151e24df"))
+	var gold := Color("#f2d18f")
+	if merchant:
+		_overlay.draw_rect(Rect2(position - Vector2(3, 3), Vector2(6, 5)), gold)
+		_overlay.draw_line(position + Vector2(0, -4), position + Vector2(0, 3), Color("#97714d"), 1.0)
+	else:
+		_overlay.draw_rect(Rect2(position - Vector2(1, 4), Vector2(2, 4)), gold)
+		_overlay.draw_rect(Rect2(position + Vector2(-1, 1), Vector2(2, 1)), gold)
+
+
+func _draw_loot(foot: Vector2) -> void:
+	_shadow(foot, 5.0)
+	_overlay.draw_rect(Rect2(foot - Vector2(4, 6), Vector2(8, 6)), Color("#45322f"))
+	_overlay.draw_rect(Rect2(foot - Vector2(3, 5), Vector2(6, 4)), Color("#be8a56"))
+	_overlay.draw_rect(Rect2(foot - Vector2(2, 7), Vector2(4, 2)), Color("#e2b776"))
+	if int(_time * 3.0 + foot.x) % 3 == 0:
+		_overlay.draw_rect(Rect2(foot + Vector2(4, -8), Vector2(2, 1)), Color("#ffe3a1"))
+
+
+func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
+	var enemy_kind := str(enemy.get("type", "mushling"))
+	var targeted: bool = enemy.get("id") == _state.get("targetId")
+	var boss := enemy_kind == "warden"
+	if targeted:
+		var radius := 12.0 if boss else 7.5
+		var arc := PackedVector2Array()
+		for index in 25:
+			var angle := float(index) / 24.0 * TAU
+			arc.append(foot + Vector2(cos(angle) * radius, sin(angle) * 3.0))
+		_overlay.draw_polyline(arc, Color("#f29d72"), 1.0)
+	var idle := (int(_time * 3.6) + int(foot.x)) % 2
+	var frame := idle if stride == 0 else 1 + stride
+	_draw_atlas(ENEMIES, foot, frame, int(ACTOR_IDS.get(enemy_kind, 0)))
+	if targeted or enemy.hp < enemy.maxHp:
+		var width := 22.0 if boss else 15.0
+		var bar := Rect2(foot - Vector2(width / 2, 40.0 if boss else 24.0), Vector2(width, 3))
+		var fraction := clampf(float(enemy.hp) / maxf(1.0, float(enemy.maxHp)), 0.0, 1.0)
+		_overlay.draw_rect(bar, Color("#211c24"))
+		_overlay.draw_rect(Rect2(bar.position + Vector2.ONE, Vector2((width - 2.0) * fraction, 1)), Color("#d8585b"))
+
+
+func _shadow(foot: Vector2, radius: float) -> void:
+	var tint := Color("#11181f66")
+	_overlay.draw_rect(Rect2(foot - Vector2(radius - 1.0, 1), Vector2((radius - 1.0) * 2.0, 3)), tint)
+	_overlay.draw_rect(Rect2(foot - Vector2(radius, 0), Vector2(1, 1)), tint)
+	_overlay.draw_rect(Rect2(foot + Vector2(radius - 1.0, 0), Vector2(1, 1)), tint)
+
+
+func _draw_atmosphere() -> void:
+	var dimensions := get_viewport_rect().size / _zoom
+	var cave := _map_id == "cave"
+	for index in (15 if cave else 11):
+		var origin := Vector2(fmod(83.0 * index + 11.0, dimensions.x), fmod(index * 59.0 + 17.0, dimensions.y))
+		var motion := Vector2(sin(_time * 0.7 + index) * 10.0, cos(_time * 0.7 + index) * 5.0)
+		var opacity := 0.14 + 0.26 * absf(sin(_time * 0.85 + index))
+		var hue := Color(0.56, 0.68, 0.72, opacity) if cave else Color(0.91, 0.86, 0.51, opacity)
+		_overlay.draw_rect(Rect2((_camera + origin + motion).round(), Vector2.ONE), hue)
+
+
+func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
+	var kind := str(effect.get("kind", ""))
+	if kind in ["strike", "ability"]:
+		_draw_strike(foot, effect, kind == "ability")
+		return
+	var phrase := str(effect.get("text", ""))
+	var age := 1.0 - clampf(float(effect.get("ttl", 0.8)) / 0.84, 0.0, 1.0)
+	var tint := Color("#ffc389")
+	if kind in ["heal", "level", "loot", "reward"]:
+		tint = Color("#e7dd8f") if kind == "loot" else Color("#bce39b")
+	elif kind == "skill":
+		tint = Color("#bce5e9")
+	elif kind == "hurt":
+		tint = Color("#fa8183")
+	if age < 0.5 and kind in ["damage", "hurt", "skill", "heal"]:
+		var strength := 5.0 if kind == "skill" else 3.0
+		for index in 7:
+			var angle := float(index) / 7.0 * TAU
+			var spark := (foot - Vector2(0, 8) + Vector2.from_angle(angle) * (2.0 + age * 25.0)).round()
+			var alpha := Color(tint, 1.0 - age * 2.0)
+			_overlay.draw_rect(Rect2(spark, Vector2(strength / 2.0, 1)), alpha)
+	if phrase.is_empty():
+		return
+	var font := ThemeDB.fallback_font
+	var size := 9 if kind == "loot" else 11
+	var width := font.get_string_size(phrase, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var origin := (foot - Vector2(width / 2.0, 23.0 + age * 13.0)).round()
+	var alpha := Color(tint, 1.0 - age * age)
+	_overlay.draw_string_outline(font, origin, phrase, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 2, Color(0.07, 0.07, 0.10, alpha.a))
+	_overlay.draw_string(font, origin, phrase, HORIZONTAL_ALIGNMENT_LEFT, -1, size, alpha)
+
+
+func _draw_strike(foot: Vector2, effect: Dictionary, ability: bool) -> void:
+	var origin := _foot(Vector2(float(effect.get("originX", 0)), float(effect.get("originY", 0)))) - Vector2(0, 10)
+	var target := foot - Vector2(0, 10)
+	var age := 1.0 - clampf(float(effect.get("ttl", 0.25)) / 0.25, 0.0, 1.0)
+	var class_id := str(effect.get("classId", "guardian"))
+	var shade := Color("#d2f3f5") if class_id == "mystic" else Color("#f4c382")
+	if class_id == "guardian":
+		var direction := (target - origin).angle()
+		var radius := 7.0 + age * 4.0
+		var center := origin.lerp(target, 0.56)
+		_overlay.draw_arc(center, radius, direction - 0.92 + age, direction + 0.68 + age, 8, Color(shade, 1.0 - age), 2.0 if ability else 1.0)
+		return
+	var head := origin.lerp(target, minf(1.0, age * 1.38)).round()
+	var tail := origin.lerp(target, maxf(0.0, age * 1.38 - 0.44)).round()
+	_overlay.draw_line(tail, head, Color(shade, 0.85 - age * 0.55), 2.0 if ability else 1.0)
+	_overlay.draw_rect(Rect2(head - Vector2.ONE, Vector2(3, 3)), Color(shade, 1.0 - age * 0.72))
+	if ability and age > 0.7:
+		var radius := 3.0 + (age - 0.7) * 30.0
+		_overlay.draw_arc(target, radius, 0.0, TAU, 12, Color(shade, (1.0 - age) * 2.0), 1.0)

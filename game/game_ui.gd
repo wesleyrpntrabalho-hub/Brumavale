@@ -1,0 +1,876 @@
+extends Control
+
+signal action(name: String, payload: Variant)
+
+const Content = preload("res://game/content.gd")
+
+const INK := Color("101711")
+const PAPER := Color("f4e8ce")
+const QUIET := Color("c8c9b3")
+const GOLD := Color("edc481")
+const BORDER := Color("505a46")
+const PANEL := Color("1c251e")
+const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
+const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
+const TITLES := {"inventory": "Mochila", "journal": "Diário", "settings": "Menu da aventura"}
+const PALETTES := [
+	["skin", "PELE", [["#f0bd97", "Clara"], ["#c78662", "Dourada"], ["#955938", "Morena"], ["#633e32", "Escura"]]],
+	["hair", "CABELO", [["#382a29", "Castanho"], ["#95533a", "Ruivo"], ["#c8a462", "Loiro"], ["#ded4bf", "Grisalho"]]],
+	["tunic", "ROUPA", [["#4c8a77", "Verde"], ["#9e574d", "Vermelha"], ["#6c83ac", "Azul"], ["#a98249", "Ocre"]]],
+]
+
+var avatar_texture_provider: Callable
+
+var _avatar := {"name": "Ari", "classId": "guardian", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77"}
+var _state: Dictionary = {}
+var _class_buttons: Dictionary = {}
+var _swatches: Array = []
+var _tabs: Dictionary = {}
+var _bars: Dictionary = {}
+var _meter_labels: Dictionary = {}
+var _active_panel := ""
+var _pane_signature := ""
+var _shop_signature := ""
+var _player_portrait_key := ""
+var _notice: Dictionary = {}
+var _toast_time := 0.0
+var _title_face: SystemFont
+var _menu: Control
+var _menu_shade: TextureRect
+var _editor_scroll: ScrollContainer
+var _editor_body: VBoxContainer
+var _menu_caption: Label
+var _menu_title: Label
+var _name_field: LineEdit
+var _class_description: Label
+var _hero_preview: TextureRect
+var _message: Label
+var _start_button: Button
+var _continue_button: Button
+var _play: Control
+var _player_card: PanelContainer
+var _player_portrait: TextureRect
+var _player_name: Label
+var _player_class: Label
+var _tab_row: HBoxContainer
+var _location: PanelContainer
+var _location_label: Label
+var _target: PanelContainer
+var _target_label: Label
+var _toast: PanelContainer
+var _toast_label: Label
+var _objective: PanelContainer
+var _objective_label: Label
+var _money: Label
+var _keyboard_tip: Label
+var _movement: GridContainer
+var _combat: HBoxContainer
+var _ability_button: Button
+var _panel: PanelContainer
+var _panel_title: Label
+var _panel_scroll: ScrollContainer
+var _panel_body: VBoxContainer
+var _modal: ColorRect
+var _dialog: PanelContainer
+var _dialog_title: Label
+var _dialog_scroll: ScrollContainer
+var _dialog_body: VBoxContainer
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_title_face = SystemFont.new()
+	_title_face.font_names = PackedStringArray(["Georgia", "Noto Serif", "DejaVu Serif"])
+	_title_face.font_weight = 700
+	_build_theme()
+	_build_menu()
+	_build_play()
+	_build_dialog()
+	resized.connect(_layout)
+	_layout()
+	show_menu(false)
+
+
+func _process(delta: float) -> void:
+	if _toast_time > 0.0:
+		_toast_time -= delta
+		if _toast_time <= 0.0:
+			_toast.hide()
+
+
+func show_menu(has_save: bool, message: String = "") -> void:
+	_continue_button.visible = has_save
+	_message.text = message
+	_message.visible = not message.is_empty()
+	_close_panel()
+	_notice = {}
+	_modal.hide()
+	_toast.hide()
+	_play.hide()
+	_menu.show()
+	_editor_scroll.scroll_vertical = 0
+
+
+func show_play() -> void:
+	_menu.hide()
+	_toast.hide()
+	_play.show()
+	_close_panel()
+
+
+func is_modal_open() -> bool:
+	return is_instance_valid(_modal) and _modal.visible
+
+
+func is_interaction_blocked() -> bool:
+	return is_modal_open() or not _play.visible
+
+
+func cancel_top() -> bool:
+	if is_modal_open():
+		_close_notice()
+		return true
+	if not _active_panel.is_empty():
+		_close_panel()
+		return true
+	return false
+
+
+func show_toast(text: String) -> void:
+	if _menu.visible:
+		_message.text = text
+		_message.visible = not text.is_empty()
+		return
+	_toast_label.text = text
+	_toast_time = 3.1
+	_toast.show()
+
+
+func toggle_panel(panel_name: String) -> void:
+	if not _play.visible or is_modal_open():
+		return
+	if _active_panel == panel_name or not TITLES.has(panel_name):
+		_close_panel()
+		return
+	_active_panel = panel_name
+	_panel_title.text = TITLES[panel_name]
+	_pane_signature = ""
+	_panel_scroll.scroll_vertical = 0
+	for key in _tabs:
+		_tabs[key].set_pressed_no_signal(key == panel_name)
+	_refresh_panel()
+	_panel.show()
+
+
+func show_notice(notice: Dictionary) -> void:
+	if notice.is_empty():
+		_notice = {}
+		_modal.hide()
+		return
+	_notice = notice.duplicate()
+	_shop_signature = ""
+	_dialog_title.text = str(notice.get("title", "Conversa"))
+	_dialog_scroll.scroll_vertical = 0
+	_refresh_dialog()
+	_modal.show()
+	_close_panel()
+
+
+func update_shop(state: Dictionary) -> void:
+	update_state(state)
+
+
+func update_state(state: Dictionary) -> void:
+	_state = state
+	if not state.has("player"):
+		return
+	var player: Dictionary = state.player
+	var avatar: Dictionary = player.get("avatar", {})
+	var spec: Dictionary = Content.CLASSES.get(avatar.get("classId", "guardian"), {})
+	_player_name.text = str(avatar.get("name", "Andarilho"))
+	_player_class.text = "%s · Nível %d" % [spec.get("name", "Aventureiro"), player.get("level", 1)]
+	var avatar_key := str(avatar)
+	if _player_portrait_key != avatar_key:
+		_player_portrait_key = avatar_key
+		_set_portrait(_player_portrait, avatar)
+	_set_meter("hp", "VIDA", player.get("hp", 0), player.get("maxHp", 1))
+	_set_meter("mana", "MANA", player.get("mana", 0), player.get("maxMana", 1))
+	_set_meter("xp", "XP", player.get("xp", 0), player.get("nextXp", 1))
+	var map_id: String = state.get("mapId", "village")
+	var data: Dictionary = Content.MAPS.get(map_id, {})
+	_location_label.text = "◇  " + str(data.get("name", "Brumavale"))
+	var quest: Dictionary = state.get("quest", {})
+	var objective := str(quest.get("objective", ""))
+	var heading_to_mine: bool = (quest.get("stage") == "hunt" and int(quest.get("kills", 0)) < 3) or (quest.get("stage") == "warden" and not bool(quest.get("bossDefeated", false)))
+	if map_id == "village" and heading_to_mine:
+		objective += " A mina fica a nordeste."
+	_objective_label.text = objective
+	_money.text = "%d moedas" % player.get("gold", 0)
+	var found_target := false
+	var target_id: Variant = state.get("targetId")
+	if target_id != null and target_id != "":
+		for enemy in state.get("enemies", []):
+			if enemy.get("id") == target_id and enemy.get("alive", false):
+				var enemy_spec: Dictionary = Content.ENEMY_TYPES.get(enemy.get("type"), {})
+				_target_label.text = "%s · %d/%d PV" % [enemy_spec.get("name", "Alvo"), enemy.get("hp", 0), enemy.get("maxHp", 0)]
+				found_target = true
+				break
+	_target.visible = found_target
+	var skill_name: String = spec.get("skillName", "Habilidade")
+	var skill_cost := int(spec.get("skillCost", 0))
+	var cooldown := float(state.get("cooldowns", {}).get("skill", 0.0))
+	_ability_button.tooltip_text = "%s · %d de mana · %s" % [skill_name, skill_cost, spec.get("skillDescription", "")]
+	var button_skill: String = SHORT_SKILLS.get(avatar.get("classId"), skill_name) if size.x < 620.0 else skill_name
+	var skill_label := "✦\n" + button_skill
+	if cooldown > 0.01:
+		skill_label = "%.1f s\n%s" % [cooldown, button_skill]
+	if _ability_button.text != skill_label:
+		_ability_button.text = skill_label
+	_ability_button.disabled = cooldown > 0.01 or player.get("mana", 0) < skill_cost
+	if _panel.visible:
+		_refresh_panel()
+	if is_modal_open() and _notice.get("kind") == "shop":
+		_refresh_dialog()
+
+
+func _build_theme() -> void:
+	var palette := Theme.new()
+	palette.default_font_size = 15
+	palette.set_color("font_color", "Label", PAPER)
+	palette.set_color("font_color", "Button", PAPER)
+	palette.set_color("font_hover_color", "Button", GOLD)
+	palette.set_color("font_pressed_color", "Button", GOLD)
+	palette.set_color("font_disabled_color", "Button", Color("b3b3a2"))
+	palette.set_stylebox("normal", "Button", _box(Color("2b392c"), Color("667257"), 1, 3, 8))
+	palette.set_stylebox("hover", "Button", _box(Color("3b4b37"), GOLD.darkened(0.19), 1, 3, 8))
+	palette.set_stylebox("pressed", "Button", _box(Color("4b3d28"), GOLD, 1, 3, 8))
+	palette.set_stylebox("disabled", "Button", _box(Color("252e24"), Color("596451"), 1, 3, 8))
+	palette.set_stylebox("focus", "Button", _box(Color.TRANSPARENT, GOLD, 1, 3, 8))
+	palette.set_type_variation("GoldButton", "Button")
+	palette.set_color("font_color", "GoldButton", Color("2b210f"))
+	palette.set_color("font_hover_color", "GoldButton", Color("2b210f"))
+	palette.set_color("font_pressed_color", "GoldButton", Color("2b210f"))
+	palette.set_stylebox("normal", "GoldButton", _box(Color("dcb474"), Color("f2d09a"), 1, 3, 9))
+	palette.set_stylebox("hover", "GoldButton", _box(Color("f2ce92"), Color("ffe1ac"), 1, 3, 9))
+	palette.set_stylebox("pressed", "GoldButton", _box(Color("ba914e"), Color("f2d09a"), 1, 3, 9))
+	palette.set_type_variation("AttackButton", "Button")
+	palette.set_stylebox("normal", "AttackButton", _box(Color("542f29"), Color("ac7652"), 1, 4, 6))
+	palette.set_stylebox("hover", "AttackButton", _box(Color("704338"), Color("da9a69"), 1, 4, 6))
+	palette.set_stylebox("pressed", "AttackButton", _box(Color("764d34"), GOLD, 1, 4, 6))
+	palette.set_stylebox("normal", "LineEdit", _box(Color("111a14"), Color("59694d"), 1, 3, 9))
+	palette.set_stylebox("focus", "LineEdit", _box(Color.TRANSPARENT, GOLD, 1, 3, 9))
+	palette.set_color("font_color", "LineEdit", PAPER)
+	palette.set_color("caret_color", "LineEdit", GOLD)
+	palette.set_color("selection_color", "LineEdit", Color("817044"))
+	palette.set_stylebox("panel", "PanelContainer", _box(PANEL, BORDER, 1, 4, 10))
+	theme = palette
+
+
+func _box(background: Color, border: Color, thickness: int, radius: int, pad: int) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = background
+	box.border_color = border
+	box.set_border_width_all(thickness)
+	box.set_corner_radius_all(radius)
+	box.content_margin_left = pad
+	box.content_margin_right = pad
+	box.content_margin_top = pad
+	box.content_margin_bottom = pad
+	return box
+
+
+func _label(text: String, font_size: int = 15, color: Color = PAPER, title: bool = false) -> Label:
+	var node := Label.new()
+	node.text = text
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.add_theme_font_size_override("font_size", font_size)
+	node.add_theme_color_override("font_color", color)
+	if title:
+		node.add_theme_font_override("font", _title_face)
+	return node
+
+
+func _button(text: String, callback: Callable, height: int = 36, variation: String = "") -> Button:
+	var node := Button.new()
+	node.text = text
+	node.custom_minimum_size.y = height
+	node.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if not variation.is_empty():
+		node.theme_type_variation = variation
+	if callback.is_valid():
+		node.pressed.connect(callback)
+	return node
+
+
+func _wrap(text: String, font_size: int = 15, color: Color = PAPER) -> Label:
+	var node := _label(text, font_size, color)
+	node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return node
+
+
+func _box_column(gap: int = 8) -> VBoxContainer:
+	var node := VBoxContainer.new()
+	node.add_theme_constant_override("separation", gap)
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return node
+
+
+func _box_row(gap: int = 8) -> HBoxContainer:
+	var node := HBoxContainer.new()
+	node.add_theme_constant_override("separation", gap)
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return node
+
+
+func _texture() -> TextureRect:
+	var node := TextureRect.new()
+	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return node
+
+
+func _scroll() -> ScrollContainer:
+	var node := ScrollContainer.new()
+	node.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	node.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	node.follow_focus = true
+	node.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return node
+
+
+func _build_menu() -> void:
+	_menu = Control.new()
+	add_child(_menu)
+	_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_menu.mouse_filter = Control.MOUSE_FILTER_STOP
+	_menu_shade = TextureRect.new()
+	_menu_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_menu_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu.add_child(_menu_shade)
+	_menu_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_menu_caption = _label("◇   VILA DO VALE", 22, GOLD, true)
+	_menu.add_child(_menu_caption)
+	_editor_scroll = _scroll()
+	_editor_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_editor_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_menu.add_child(_editor_scroll)
+	_editor_body = _box_column(12)
+	_editor_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_editor_scroll.add_child(_editor_body)
+	_editor_body.add_child(_label("✧   BRUMAVALE     ·     RPG OFFLINE", 12, GOLD))
+	var title_block := _box_column(2)
+	_editor_body.add_child(title_block)
+	title_block.add_child(_label("UMA AVENTURA EM", 12, GOLD))
+	_menu_title = _label("Brumavale", 68, PAPER, true)
+	title_block.add_child(_menu_title)
+	title_block.add_child(_wrap("A mina voltou a brilhar. A vila precisa de alguém que descubra por quê.", 15, QUIET))
+	var page := PanelContainer.new()
+	page.add_theme_stylebox_override("panel", _box(Color("1a231bed"), BORDER, 1, 5, 14))
+	_editor_body.add_child(page)
+	var form := _box_column(9)
+	page.add_child(form)
+	var heading := _box_row(12)
+	form.add_child(heading)
+	var name_box := _box_column(5)
+	name_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(name_box)
+	name_box.add_child(_label("Crie seu personagem", 23, PAPER, true))
+	name_box.add_child(_label("NOME", 11, GOLD))
+	_name_field = LineEdit.new()
+	_name_field.placeholder_text = "Nome do aventureiro"
+	_name_field.max_length = 18
+	_name_field.text = _avatar.name
+	_name_field.custom_minimum_size.y = 38
+	_name_field.text_submitted.connect(func(_text: String): _submit_character())
+	name_box.add_child(_name_field)
+	var portrait_frame := PanelContainer.new()
+	portrait_frame.custom_minimum_size = Vector2(68, 68)
+	portrait_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	portrait_frame.add_theme_stylebox_override("panel", _box(Color("394331"), Color("75805c"), 1, 3, 5))
+	heading.add_child(portrait_frame)
+	_hero_preview = _texture()
+	portrait_frame.add_child(_hero_preview)
+	form.add_child(_label("CLASSE", 11, GOLD))
+	var choices := _box_row(5)
+	form.add_child(choices)
+	for class_id in ["guardian", "scout", "mystic"]:
+		var option := _button("%s\n%s" % [CLASS_SYMBOLS[class_id], Content.CLASSES[class_id].name], _select_class.bind(class_id), 53)
+		option.toggle_mode = true
+		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		option.add_theme_font_size_override("font_size", 13)
+		_class_buttons[class_id] = option
+		choices.add_child(option)
+	_class_description = _wrap("", 13, QUIET)
+	_class_description.custom_minimum_size.y = 22
+	form.add_child(_class_description)
+	var palettes := HFlowContainer.new()
+	palettes.add_theme_constant_override("h_separation", 12)
+	palettes.add_theme_constant_override("v_separation", 7)
+	form.add_child(palettes)
+	for palette in PALETTES:
+		var group := _box_column(5)
+		palettes.add_child(group)
+		group.add_child(_label(palette[1], 11, GOLD))
+		var row := _box_row(4)
+		group.add_child(row)
+		for swatch in palette[2]:
+			var color := Color.html(swatch[0])
+			var option := _button("", _select_color.bind(palette[0], swatch[0]), 27)
+			option.custom_minimum_size.x = 27
+			option.toggle_mode = true
+			option.tooltip_text = swatch[1]
+			option.add_theme_stylebox_override("normal", _box(color, BORDER, 1, 2, 0))
+			option.add_theme_stylebox_override("hover", _box(color.lightened(0.1), GOLD, 1, 2, 0))
+			option.add_theme_stylebox_override("pressed", _box(color, GOLD, 3, 2, 0))
+			_swatches.append({"button": option, "key": palette[0], "hex": swatch[0]})
+			row.add_child(option)
+	_start_button = _button("Começar aventura   ✦", _submit_character, 45, "GoldButton")
+	form.add_child(_start_button)
+	_message = _wrap("", 13, GOLD)
+	form.add_child(_message)
+	var saved := _box_row(6)
+	saved.alignment = BoxContainer.ALIGNMENT_CENTER
+	form.add_child(saved)
+	_continue_button = _button("Continuar", _command.bind("continue"))
+	saved.add_child(_continue_button)
+	saved.add_child(_button("Importar save", _command.bind("import_save")))
+	_update_creator()
+
+
+func _select_class(id: String) -> void:
+	_avatar.classId = id
+	_update_creator()
+
+
+func _select_color(key: String, hex: String) -> void:
+	_avatar[key] = hex
+	_update_creator()
+
+
+func _update_creator() -> void:
+	for id in _class_buttons:
+		_class_buttons[id].set_pressed_no_signal(id == _avatar.classId)
+	for swatch in _swatches:
+		swatch.button.set_pressed_no_signal(_avatar[swatch.key] == swatch.hex)
+	var spec: Dictionary = Content.CLASSES[_avatar.classId]
+	_class_description.text = str(spec.description)
+	_set_portrait(_hero_preview, _avatar)
+
+
+func _submit_character() -> void:
+	var hero_name := _name_field.text.strip_edges()
+	if hero_name.is_empty():
+		show_toast("Digite um nome para sua aventura.")
+		_name_field.grab_focus()
+		return
+	_avatar.name = hero_name
+	_name_field.release_focus()
+	_command("start", _avatar.duplicate())
+
+
+func _set_portrait(node: TextureRect, avatar: Dictionary) -> void:
+	if avatar_texture_provider.is_valid():
+		var portrait: Variant = avatar_texture_provider.call(avatar)
+		if portrait is Texture2D:
+			node.texture = portrait
+
+
+func _build_play() -> void:
+	_play = Control.new()
+	_play.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_play)
+	_play.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_player_card = PanelContainer.new()
+	_player_card.add_theme_stylebox_override("panel", _box(Color("172017ed"), BORDER, 1, 4, 7))
+	_play.add_child(_player_card)
+	var status := _box_row(8)
+	_player_card.add_child(status)
+	_player_portrait = _texture()
+	_player_portrait.custom_minimum_size = Vector2(50, 56)
+	status.add_child(_player_portrait)
+	var health_column := _box_column(3)
+	health_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status.add_child(health_column)
+	_player_name = _label("Andarilho", 15, PAPER, true)
+	_player_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	health_column.add_child(_player_name)
+	_player_class = _label("", 11, QUIET)
+	health_column.add_child(_player_class)
+	for meter in [["hp", Color("a14e46")], ["mana", Color("4974a4")], ["xp", Color("947437")]]:
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.custom_minimum_size.y = 14
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_theme_stylebox_override("background", _box(Color("101711"), Color.TRANSPARENT, 0, 2, 0))
+		bar.add_theme_stylebox_override("fill", _box(meter[1], Color.TRANSPARENT, 0, 2, 0))
+		health_column.add_child(bar)
+		var caption := _label("", 10, PAPER)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		caption.add_theme_color_override("font_outline_color", Color("1b1712"))
+		caption.add_theme_constant_override("outline_size", 3)
+		bar.add_child(caption)
+		caption.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_bars[meter[0]] = bar
+		_meter_labels[meter[0]] = caption
+	_tab_row = _box_row(3)
+	_play.add_child(_tab_row)
+	for tab in [["inventory", "▣\nMochila"], ["journal", "☷\nDiário"], ["settings", "⚙\nMenu"]]:
+		var control := _button(tab[1], toggle_panel.bind(tab[0]), 48)
+		control.toggle_mode = true
+		control.add_theme_font_size_override("font_size", 13)
+		_tabs[tab[0]] = control
+		_tab_row.add_child(control)
+	_location = _placard(Color("172017eb"), 7)
+	_location_label = _label("◇  Vila do Vale", 15, GOLD, true)
+	_location_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_location.add_child(_location_label)
+	_play.add_child(_location)
+	_target = _placard(Color("382820ef"), 6)
+	_target_label = _label("", 13, Color("f4c38c"))
+	_target_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_target.add_child(_target_label)
+	_play.add_child(_target)
+	_target.hide()
+	_objective = _placard(Color("182018ef"), 6)
+	var objective_stack := _box_column(3)
+	_objective.add_child(objective_stack)
+	_money = _label("", 12, GOLD, true)
+	_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	objective_stack.add_child(_money)
+	_objective_label = _wrap("", 13)
+	_objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	objective_stack.add_child(_objective_label)
+	_keyboard_tip = _label("WASD ou setas  ·  Espaço ataca  ·  Q habilidade  ·  E interage", 11, QUIET)
+	_keyboard_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	objective_stack.add_child(_keyboard_tip)
+	_play.add_child(_objective)
+	_toast = _placard(Color("302619f4"), 6)
+	_toast_label = _wrap("", 14, GOLD)
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.add_child(_toast_label)
+	_play.add_child(_toast)
+	_toast.hide()
+	_build_controls()
+	_build_panel()
+
+
+func _placard(background: Color, pad: int) -> PanelContainer:
+	var item := PanelContainer.new()
+	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	item.add_theme_stylebox_override("panel", _box(background, BORDER, 1, 4, pad))
+	return item
+
+
+func _build_controls() -> void:
+	_movement = GridContainer.new()
+	_movement.columns = 3
+	_movement.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_movement.add_theme_constant_override("h_separation", 2)
+	_movement.add_theme_constant_override("v_separation", 2)
+	_play.add_child(_movement)
+	var keys := {1: ["▲", Vector2i.UP], 3: ["◀", Vector2i.LEFT], 5: ["▶", Vector2i.RIGHT], 7: ["▼", Vector2i.DOWN]}
+	for index in range(9):
+		if keys.has(index):
+			var key: Array = keys[index]
+			var move := _button(key[0], Callable(), 36)
+			move.add_theme_font_size_override("font_size", 12)
+			move.custom_minimum_size.x = 39
+			move.button_down.connect(_command.bind("move_start", key[1]))
+			move.button_up.connect(_command.bind("move_end", key[1]))
+			_movement.add_child(move)
+		else:
+			var blank := Control.new()
+			blank.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			if index == 4:
+				var reticle := _label("✦", 15, GOLD)
+				reticle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				reticle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				blank.add_child(reticle)
+				reticle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			_movement.add_child(blank)
+	_combat = _box_row(4)
+	_combat.alignment = BoxContainer.ALIGNMENT_END
+	_play.add_child(_combat)
+	for spec in [["◇\nInteragir", "interact", ""], ["✦\nHabilidade", "skill", ""], ["⚔\nAtacar", "attack", "AttackButton"]]:
+		var button := _button(spec[0], _command.bind(spec[1]), 54, spec[2])
+		button.add_theme_font_size_override("font_size", 12)
+		button.custom_minimum_size.x = 67
+		_combat.add_child(button)
+		if spec[1] == "skill":
+			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			_ability_button = button
+
+
+func _build_panel() -> void:
+	_panel = PanelContainer.new()
+	_play.add_child(_panel)
+	var body := _box_column(8)
+	_panel.add_child(body)
+	var header := _box_row(8)
+	body.add_child(header)
+	_panel_title = _label("Mochila", 23, GOLD, true)
+	_panel_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_panel_title)
+	header.add_child(_button("×", _close_panel, 36))
+	_panel_scroll = _scroll()
+	body.add_child(_panel_scroll)
+	_panel_body = _box_column(8)
+	_panel_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_panel_scroll.add_child(_panel_body)
+	_panel.hide()
+
+
+func _build_dialog() -> void:
+	_modal = ColorRect.new()
+	_modal.color = Color("090d0ac3")
+	_modal.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_modal)
+	_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dialog = PanelContainer.new()
+	_dialog.add_theme_stylebox_override("panel", _box(PANEL, Color("8c7c55"), 1, 5, 14))
+	_modal.add_child(_dialog)
+	var layout := _box_column(11)
+	_dialog.add_child(layout)
+	var header := _box_row(8)
+	layout.add_child(header)
+	_dialog_title = _label("Conversa", 24, GOLD, true)
+	_dialog_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_dialog_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_dialog_title)
+	header.add_child(_button("×", _close_notice, 36))
+	_dialog_scroll = _scroll()
+	layout.add_child(_dialog_scroll)
+	_dialog_body = _box_column(9)
+	_dialog_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dialog_scroll.add_child(_dialog_body)
+	_modal.hide()
+
+
+func _command(name: String, payload: Variant = null) -> void:
+	action.emit(name, payload)
+
+
+func _set_meter(id: String, heading: String, amount: float, limit: float) -> void:
+	var bar: ProgressBar = _bars[id]
+	bar.max_value = maxf(1.0, limit)
+	bar.value = amount
+	_meter_labels[id].text = "%s %d/%d" % [heading, ceili(amount), int(limit)]
+
+
+func _close_panel() -> void:
+	_active_panel = ""
+	_pane_signature = ""
+	_panel.hide()
+	for id in _tabs:
+		_tabs[id].set_pressed_no_signal(false)
+
+
+func _close_notice() -> void:
+	if is_modal_open():
+		_notice = {}
+		_modal.hide()
+		_command("close_notice")
+
+
+func _clear_children(parent: Node) -> void:
+	for child in parent.get_children():
+		parent.remove_child(child)
+		child.queue_free()
+
+
+func _item_card(id: String, count: int, player: Dictionary, kind: String) -> PanelContainer:
+	var item: Dictionary = Content.ITEMS[id]
+	var inventory: Dictionary = player.get("inventory", {})
+	var worn: bool = id in player.get("equipment", {}).values()
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _box(Color("273329"), Color("4b5946"), 1, 3, 8))
+	var body := _box_column(4)
+	card.add_child(body)
+	var title := str(item.name)
+	if count > 1:
+		title += " ×%d" % count
+	body.add_child(_wrap(title, 15, PAPER))
+	var tags := PackedStringArray()
+	if worn:
+		tags.append("Equipado")
+	if item.has("attack"):
+		tags.append("+%d ataque" % item.attack)
+	if item.has("defense"):
+		tags.append("+%d defesa" % item.defense)
+	if not tags.is_empty():
+		body.add_child(_label(" · ".join(tags), 12, GOLD))
+	body.add_child(_wrap(str(item.get("description", "")), 13, QUIET))
+	var choice: Button
+	if kind == "buy":
+		choice = _button("Comprar · %d moedas" % item.buy, _command.bind("buy", id), 34)
+		choice.disabled = player.get("gold", 0) < item.buy
+	elif kind == "sell" and item.has("sell"):
+		choice = _button("Vender · %d moedas" % item.sell, _command.bind("sell", id), 34)
+		choice.disabled = worn and int(inventory.get(id, 0)) <= 1
+	elif kind == "use" and item.kind == "consumable":
+		choice = _button("Usar", _command.bind("use_item", id), 34)
+	elif kind == "use" and item.kind == "equipment" and not worn:
+		choice = _button("Equipar", _command.bind("use_item", id), 34)
+		choice.disabled = item.has("classId") and item.classId != player.get("avatar", {}).get("classId")
+	if is_instance_valid(choice):
+		choice.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		body.add_child(choice)
+	return card
+
+
+func _refresh_panel() -> void:
+	if _active_panel.is_empty():
+		return
+	var player: Dictionary = _state.get("player", {})
+	var quest: Dictionary = _state.get("quest", {})
+	var log: Array = _state.get("log", [])
+	var signature := _active_panel
+	match _active_panel:
+		"inventory":
+			signature += str([player.get("inventory"), player.get("equipment"), player.get("gold")])
+		"journal":
+			signature += str([quest, log])
+	if signature == _pane_signature:
+		return
+	_pane_signature = signature
+	var scroll := _panel_scroll.scroll_vertical
+	_clear_children(_panel_body)
+	match _active_panel:
+		"inventory":
+			_panel_body.add_child(_wrap("%d moedas · Ataque %d · Defesa %d" % [player.get("gold", 0), player.get("attack", 0), player.get("defense", 0)], 13, QUIET))
+			var inventory: Dictionary = player.get("inventory", {})
+			for id in inventory:
+				if Content.ITEMS.has(id) and int(inventory[id]) > 0:
+					_panel_body.add_child(_item_card(id, inventory[id], player, "use"))
+		"journal":
+			_panel_body.add_child(_label(str(quest.get("title", "O selo da bruma")), 18, GOLD, true))
+			_panel_body.add_child(_wrap(str(quest.get("objective", "")), 15))
+			_panel_body.add_child(_label("Últimos acontecimentos", 17, GOLD, true))
+			for entry in log.slice(0, 18):
+				_panel_body.add_child(_wrap(str(entry.get("text", "")), 13, QUIET))
+		"settings":
+			_panel_body.add_child(_wrap("Toque no chão para andar. Toque em alguém para conversar, num monstro para atacar ou num prêmio para coletar."))
+			_panel_body.add_child(_wrap("Teclado · WASD ou setas para andar, Espaço para atacar, Q para a habilidade, E para interagir, B para a mochila e J para o diário.", 13, QUIET))
+			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
+			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
+			_panel_body.add_child(_button("Salvar e voltar ao início", _command.bind("return_menu")))
+	_panel_scroll.set_deferred("scroll_vertical", scroll)
+
+
+func _refresh_dialog() -> void:
+	if _notice.is_empty():
+		return
+	var player: Dictionary = _state.get("player", {})
+	var shop: bool = _notice.get("kind") == "shop"
+	var signature := str(_notice)
+	if shop:
+		signature += str([player.get("inventory"), player.get("equipment"), player.get("gold")])
+	if signature == _shop_signature:
+		return
+	_shop_signature = signature
+	var scroll := _dialog_scroll.scroll_vertical
+	_clear_children(_dialog_body)
+	_dialog_body.add_child(_wrap(str(_notice.get("text", "")), 16))
+	if shop:
+		_dialog_body.add_child(_label("%d moedas na bolsa" % player.get("gold", 0), 13, QUIET))
+		_dialog_body.add_child(_label("Comprar", 18, GOLD, true))
+		var avatar: Dictionary = player.get("avatar", {})
+		for id in Content.SHOP_ITEMS:
+			var item: Dictionary = Content.ITEMS[id]
+			if not item.has("classId") or item.classId == avatar.get("classId"):
+				_dialog_body.add_child(_item_card(id, 0, player, "buy"))
+		_dialog_body.add_child(_label("Vender", 18, GOLD, true))
+		var inventory: Dictionary = player.get("inventory", {})
+		for id in inventory:
+			if Content.ITEMS.has(id) and Content.ITEMS[id].has("sell") and int(inventory[id]) > 0:
+				_dialog_body.add_child(_item_card(id, inventory[id], player, "sell"))
+	else:
+		_dialog_body.add_child(_button("Continuar", _close_notice, 43, "GoldButton"))
+	_dialog_scroll.set_deferred("scroll_vertical", scroll)
+	_layout_dialog()
+
+
+func _layout() -> void:
+	if not is_instance_valid(_menu):
+		return
+	var screen := size
+	var portrait := screen.x < 660.0 or screen.y > screen.x
+	var narrow := screen.x < 620.0
+	var margin := 10.0 if narrow else 16.0
+	var menu_left := 14.0 if portrait else clampf(screen.x * 0.045, 24.0, 62.0)
+	var menu_top := 15.0 if portrait else clampf(screen.y * 0.033, 16.0, 26.0)
+	var menu_width := minf(screen.x - menu_left * 2.0, 455.0)
+	if portrait:
+		menu_left = (screen.x - menu_width) * 0.5
+	_menu_title.add_theme_font_size_override("font_size", 49 if screen.x < 380 else (59 if portrait else 73))
+	_place(_editor_scroll, Vector2(menu_left, menu_top), Vector2(menu_width, maxf(120.0, screen.y - menu_top - 12.0)))
+	_menu_caption.visible = not portrait
+	_menu_caption.position = Vector2(screen.x - 220, screen.y - 57)
+	_set_menu_shade(portrait)
+	_player_portrait.visible = not narrow
+	for id in _tabs:
+		_tabs[id].custom_minimum_size.x = 51 if narrow else 69
+	var tab_width := _tab_row.get_combined_minimum_size().x
+	var player_width := minf(screen.x * 0.5, 248.0)
+	if narrow:
+		player_width = minf(player_width, screen.x - tab_width - margin * 2.0 - 7.0)
+	_place(_player_card, Vector2(margin, margin), Vector2(player_width, 0))
+	_place(_tab_row, Vector2(screen.x - tab_width - margin, margin), Vector2(tab_width, 48))
+	var location_top := 105.0 if narrow else margin
+	_center_top(_location, 204, location_top)
+	_center_top(_target, minf(272, screen.x - margin * 2), location_top + 40)
+	_place(_movement, Vector2(margin, screen.y - margin - 112), Vector2(121, 112))
+	for key in _combat.get_children():
+		key.custom_minimum_size.x = 56.0 if narrow else 94.0
+		key.add_theme_font_size_override("font_size", 10 if narrow else 13)
+	var combat_width := _combat.get_combined_minimum_size().x
+	_place(_combat, Vector2(screen.x - margin - combat_width, screen.y - margin - 59), Vector2(combat_width, 59))
+	_keyboard_tip.visible = not narrow
+	var objective_width := minf(410.0, screen.x - margin * 2) if narrow else minf(450.0, maxf(210.0, screen.x - 590.0))
+	var objective_top := screen.y - (176.0 if narrow else 80.0)
+	_center_top(_objective, objective_width, objective_top)
+	_center_top(_toast, minf(420.0, screen.x - margin * 2), objective_top - 50.0)
+	var panel_width := minf(screen.x - margin * 2.0, 354.0)
+	var panel_top := 149.0 if narrow else margin + 57.0
+	var panel_bottom := 190.0 if narrow else 124.0
+	_place(_panel, Vector2(screen.x - margin - panel_width, panel_top), Vector2(panel_width, maxf(95.0, screen.y - panel_top - panel_bottom)))
+	_layout_dialog()
+
+
+func _set_menu_shade(portrait: bool) -> void:
+	if _menu_shade.has_meta("portrait") and _menu_shade.get_meta("portrait") == portrait:
+		return
+	_menu_shade.set_meta("portrait", portrait)
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.25, 0.62, 1.0]) if portrait else PackedFloat32Array([0.0, 0.32, 0.59, 1.0])
+	gradient.colors = PackedColorArray([Color("10171130"), Color("101711b8"), Color("101711e8"), INK]) if portrait else PackedColorArray([INK, Color("101711ef"), Color("10171166"), Color("10171105")])
+	var mask := GradientTexture2D.new()
+	mask.gradient = gradient
+	mask.width = 256
+	mask.height = 256
+	mask.fill_from = Vector2.ZERO
+	mask.fill_to = Vector2.DOWN if portrait else Vector2.RIGHT
+	_menu_shade.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_menu_shade.texture = mask
+
+
+func _layout_dialog() -> void:
+	if not is_instance_valid(_dialog):
+		return
+	var width := minf(470.0, size.x - 24.0)
+	var shop: bool = _notice.get("kind") == "shop"
+	var height := minf(size.y - 40.0, 525.0 if shop else 260.0)
+	_place(_dialog, Vector2((size.x - width) * 0.5, (size.y - height) * 0.5), Vector2(width, height))
+
+
+func _center_top(node: Control, width: float, top: float) -> void:
+	_place(node, Vector2((size.x - width) * 0.5, top), Vector2(width, 0.0))
+
+
+func _place(node: Control, origin: Vector2, dimensions: Vector2) -> void:
+	node.position = origin
+	node.size = dimensions

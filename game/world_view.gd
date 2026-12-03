@@ -82,6 +82,8 @@ func interaction_tile(point: Vector2) -> Vector2i:
 		match actor.kind:
 			"npc":
 				hitbox = Rect2(foot - Vector2(9, 36), Vector2(18, 39))
+			"feature":
+				hitbox = Rect2(foot - Vector2(9, 17), Vector2(18, 20))
 			"loot", "resource":
 				hitbox = Rect2(foot - Vector2(12, 12), Vector2(24, 16)) if actor.kind=="loot" and actor.data.has("corpseType") else Rect2(foot - Vector2(6, 10), Vector2(12, 13))
 			"enemy":
@@ -229,6 +231,9 @@ func _rebuild_actors(player: Dictionary, hero_position: Vector2) -> void:
 			_actors.append(prop)
 	for npc in CONTENT.MAPS[_map_id].npcs:
 		_actors.append({"kind": "npc", "foot": _foot(_at(npc)), "data": npc})
+	for feature in CONTENT.MAPS[_map_id].get("features",[]):
+		if view_rect.has_point(_foot(_at(feature))):
+			_actors.append({"kind":"feature","foot":_foot(_at(feature)),"data":feature})
 	for resource in CONTENT.MAPS[_map_id].get("resources",[]):
 		if view_rect.has_point(_foot(_at(resource))):
 			_actors.append({"kind":"resource","foot":_foot(_at(resource)),"data":resource})
@@ -359,6 +364,7 @@ func _draw_foreground() -> void:
 					_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-12,-28),str(appearance.get("name","Aliado")).left(12),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#87e2e2"))
 			"npc": _draw_npc(foot, actor.data)
 			"resource": _draw_resource(foot,actor.data)
+			"feature": _draw_feature(foot,actor.data)
 			"loot": _draw_loot(foot,actor.data)
 			"enemy": _draw_enemy(foot, actor.data, int(actor.frame))
 	_draw_atmosphere()
@@ -863,3 +869,68 @@ func _draw_torch(foot: Vector2) -> void:
 	for i in 3:
 		var spark := at+Vector2(sin(_time*7+i)*3,-fposmod(_time*12+i*4,13))
 		_overlay.draw_rect(Rect2(spark,Vector2.ONE),Color("#ffd7a0"))
+
+# Native pixel-aligned exploration props; secret entrances remain subtle until visited.
+func _draw_feature(foot: Vector2, data: Dictionary) -> void:
+	var flags: Dictionary = _state.get("player",{}).get("exploration",{}).get("flags",{})
+	var used: bool = flags.get(data.id,false)
+	var origin := foot.round()
+	var dark := Color("#292831")
+	var metal := Color("#c4ba94")
+	var gold := Color("#e2ba62")
+	match data.kind:
+		"passage":
+			var mode: String = data.mode
+			if data.get("secret",false) and not used:
+				_overlay.draw_polyline(PackedVector2Array([origin+Vector2(-6,-3),origin+Vector2(-2,-6),origin+Vector2(1,-4),origin+Vector2(5,-8)]),Color("#6b5c4b"),2)
+				_overlay.draw_rect(Rect2(origin+Vector2(5,-7),Vector2(2,2)),Color("#b4a68a"))
+				return
+			if mode=="gate":
+				_overlay.draw_rect(Rect2(origin+Vector2(-8,-18),Vector2(16,18)),dark)
+				_overlay.draw_rect(Rect2(origin+Vector2(-9,-18),Vector2(18,19)),metal,false,2)
+				for i in [-5,0,5]: _overlay.draw_rect(Rect2(origin+Vector2(i,-16),Vector2(2,15)),Color("#827784"))
+				_overlay.draw_rect(Rect2(origin+Vector2(-2,-8),Vector2(4,4)),gold if not used else Color("#8be0bb"))
+			elif mode=="rope":
+				_overlay.draw_circle(origin-Vector2(0,4),8,metal)
+				_overlay.draw_circle(origin-Vector2(0,4),6,dark)
+				_overlay.draw_line(origin+Vector2(-3,-12),origin+Vector2(3,1),gold,2)
+			else:
+				_overlay.draw_rect(Rect2(origin+Vector2(-8,-12),Vector2(16,12)),dark)
+				for i in 4: _overlay.draw_rect(Rect2(origin+Vector2(-7,-11+i*3),Vector2(14,2)),metal.darkened(i*.13))
+			_overlay.draw_circle(origin+Vector2(0,-17),2,gold if not used else Color("#9ce7bd"))
+		"chest":
+			_shadow(origin,8)
+			_overlay.draw_rect(Rect2(origin+Vector2(-7,-8),Vector2(14,8)),Color("#745139"))
+			_overlay.draw_rect(Rect2(origin+Vector2(-8,-9),Vector2(16,9)),Color("#bb8f53"),false,1)
+			_overlay.draw_rect(Rect2(origin+Vector2(-8,-15 if used else -11),Vector2(16,5)),Color("#95673e"))
+			_overlay.draw_rect(Rect2(origin+Vector2(-2,-9),Vector2(4,4)),metal if used else gold)
+			if not used:
+				_overlay.draw_circle(origin+Vector2(0,-14-2*sin(_time*2.5)),1.5,gold)
+		"inscription":
+			_overlay.draw_rect(Rect2(origin+Vector2(-6,-15),Vector2(12,14)),Color("#78838a"))
+			for y in [-12,-9,-6]: _overlay.draw_line(origin+Vector2(-4,y),origin+Vector2(2,y),gold,1)
+		"rune":
+			var puzzle: Dictionary = CONTENT.PUZZLES[data.puzzle]
+			var progress: int = int(_state.get("player",{}).get("exploration",{}).get("sequence",{}).get(data.puzzle,0))
+			var lit: bool = flags.get(puzzle.flag,false) or puzzle.order.find(data.id)<progress
+			var glow := Color("#9ae9d8") if lit else gold
+			_overlay.draw_circle(origin-Vector2(0,6),7,dark)
+			_overlay.draw_arc(origin-Vector2(0,6),6,0,TAU,24,glow,1.3)
+			if data.symbol=="sun":
+				_overlay.draw_circle(origin-Vector2(0,6),3,glow)
+			elif data.symbol=="moon":
+				_overlay.draw_circle(origin-Vector2(0,6),4,glow)
+				_overlay.draw_circle(origin+Vector2(2,-7),3,dark)
+			else:
+				_overlay.draw_line(origin+Vector2(-4,-6),origin+Vector2(4,-6),glow,2)
+				_overlay.draw_line(origin+Vector2(0,-10),origin+Vector2(0,-2),glow,2)
+		"switch":
+			_overlay.draw_rect(Rect2(origin+Vector2(-5,-5),Vector2(10,5)),metal)
+			var end := origin+Vector2(5 if used else -5,-13)
+			_overlay.draw_line(origin+Vector2(0,-4),end,gold,3)
+			_overlay.draw_circle(end,2,Color("#86d9aa") if used else Color("#dc8063"))
+		"trap":
+			var safe: bool = flags.get(data.disabled_by,false)
+			_overlay.draw_rect(Rect2(origin+Vector2(-7,-8),Vector2(14,8)),dark)
+			for x in [-5,0,5]:
+				_overlay.draw_colored_polygon(PackedVector2Array([origin+Vector2(x-2,-2),origin+Vector2(x,-4 if safe else -8),origin+Vector2(x+2,-2)]),Color("#7aac97") if safe else Color("#cb7369"))

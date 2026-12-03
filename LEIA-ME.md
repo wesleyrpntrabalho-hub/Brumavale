@@ -1,6 +1,15 @@
-# BRUMAVALE — 1.3.0: Maestria Viva
+# BRUMAVALE — 1.4.0: Caminhos Ocultos
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades da 1.4.0 — Caminhos Ocultos
+
+- **29 mapas**: 11 novos andares e 63 novos pontos de surgimento de inimigos, com 12 espécies adicionais e cinco tipos de guardião. Os 18 mapas e as 14 missões anteriores permanecem.
+- Mina do Breu: Galerias de Âmbar (piso -2) e Lago das Raízes (-3), ligados a uma câmara oculta sob o Bosque da Névoa. Ruínas: torre de Valdren, com arquivo e observatório (+1 e +2). A Chave da Maré permite usar o túnel entre o Porto e Aurora. Cripta do Eclipse: ossuário e sepulcro (-2 e -3). Cripta do Inverno e Cidadela: novas profundezas e relicário.
+- **Ferramentas**: corda (12 moedas) e pá (16 moedas) reutilizáveis; adquira na loja ou encontre ambas no baú do mineiro na Galeria de Âmbar. Toque em escadas, poços, fendas, terra rachada e portas para interagir. Os retornos são livres, sem exigir a ferramenta ou chave.
+- **Exploração**: leia inscrições, alinhe runas na ordem correta, use alavancas para desarmar placas de espinhos e enfrente os guardiões. São 11 baús de recompensa única por personagem; seis exigem derrotar o guardião do andar. Chaves ficam na mochila e não podem ser vendidas.
+- **Atlas e diário**: pisos, rotas, requisitos, progresso de baús e andares; entradas secretas aparecem no atlas depois de abertas. A iluminação de cavernas e tocha continuam ativas.
+- **Save v6**: migração compatível com v1–v5, sem reiniciar nível, maestrias, missões nem inventário; as descobertas, baús, chaves e enigmas persistem. Grupo cooperativo existente permanece experimental, com a campanha no anfitrião.
 
 ## Novidades da 1.3.0 — Maestria Viva
 
@@ -51,7 +60,7 @@ A prioridade é a experiência solo. O grupo cooperativo existente permanece dis
 - **Arte 2D original ampliada**: clima, partículas, água animada, detalhes de solo, novos monstros, recursos visíveis, armas equipadas e ataques de área telegrafados.
 - **Atlas**: mapa local com exploração em neblina, rotas, regiões e nível recomendado.
 - **Grupo online experimental gratuito**: até 4 jogadores, LAN ou conexão direta por UDP 24520. Não é um MMO com servidor persistente. A campanha, XP e loot são do anfitrião; visitantes usam avatares temporários e acompanham o anfitrião entre mapas. Para jogar pela internet, o anfitrião pode precisar habilitar encaminhamento de porta e firewall. Sem matchmaking, conta ou custo de servidor.
-- **Saves**: versão 5, com migração de versões 1 a 4. Exporte um backup antes de reinstalar.
+- **Saves**: versão 6, com migração de versões 1 a 5. Exporte um backup antes de reinstalar.
 
 ## Abrir no PC
 

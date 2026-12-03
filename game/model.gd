@@ -4,7 +4,7 @@ extends RefCounted
 const Content = preload("res://game/content.gd")
 const DIRECTIONS = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT]
 const NO_TILE = Vector2i(-1, -1)
-const SAVE_VERSION = 5
+const SAVE_VERSION = 6
 const MASTERY_CAP = 60
 const TECHNIQUE_CAP = 10
 const ADVANCED_CAP = 5
@@ -23,6 +23,7 @@ var _movement_wait: float
 var _route_wait: float
 var _ambient_time: float
 var _next_loot_id: int
+var _trap_times: Dictionary = {}
 
 
 func start(avatar: Dictionary) -> void:
@@ -148,6 +149,12 @@ func interact(point: Vector2i = NO_TILE) -> bool:
 		if _distance(candidate, _point(loot)) <= reach:
 			_clear_action()
 			_action = {"kind": "loot", "id": loot.id}
+			_follow_action()
+			return true
+	for feature in _terrain.get("features", []):
+		if _distance(candidate, _point(feature)) <= reach:
+			_clear_action()
+			_action = {"kind":"feature","id":feature.id}
 			_follow_action()
 			return true
 	for resource in _terrain.get("resources", []):
@@ -417,7 +424,7 @@ func restore(value: Variant) -> bool:
 		if json.parse(value) != OK:
 			return false
 		saved = json.data
-	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == SAVE_VERSION):
+	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == SAVE_VERSION):
 		return false
 	saved = saved.duplicate(true)
 	# Old saves keep their invested ranks. The retired pool is archived, never spent.
@@ -482,6 +489,7 @@ func restore(value: Variant) -> bool:
 
 
 func _load_state(saved: Dictionary) -> void:
+	_trap_times.clear()
 	_worlds = saved.worlds
 	_terrain = Content.MAPS[saved.mapId]
 	_player = saved.player
@@ -693,6 +701,9 @@ func _update_quest() -> void:
 		else:
 			_quest.objective = "%s · %d/%d %s · Troféu %s" % [task.title,progress.kills,task.count,Content.ENEMY_TYPES[task.kill_type].name,"obtido" if _player.inventory.has(task.token) else "pendente"]
 
+	if _terrain.has("explore_hint"):
+		_quest.objective = str(_terrain.explore_hint)
+
 
 func _add_item(id: String, amount: int) -> void:
 	_player.inventory[id] = int(_player.inventory.get(id, 0)) + amount
@@ -863,6 +874,11 @@ func _take_step(point: Vector2i) -> bool:
 	_player.x = point.x
 	_player.y = point.y
 	_discover()
+	var original_map: String = state.mapId
+	for feature in _terrain.get("features", []):
+		if feature.kind == "trap" and _point(feature)==point:
+			_trigger_trap(feature)
+			if state.mapId!=original_map: return true
 	for exit in _terrain.exits:
 		if _point(exit) == point:
 			if exit.to == "home" and not _player.house:
@@ -945,6 +961,8 @@ func _face(actor: Dictionary, to: Vector2i) -> void:
 func _defeat_enemy(enemy: Dictionary) -> void:
 	var spec: Dictionary = Content.ENEMY_TYPES[enemy.type]
 	enemy.alive = false
+	if _terrain.has("root_region") and spec.get("boss",false):
+		_player.exploration.flags["defeat:"+str(enemy.id)] = true
 	enemy.respawn = spec.respawn
 	var items: Dictionary = {spec.drop: 1}
 	if enemy.type == "sentinel" or randf() < 0.18:
@@ -1098,8 +1116,8 @@ func _follow_action() -> void:
 				_basic_attack(enemy)
 				return
 			goal = func(next: Vector2i): return _within_range(next, point, _player.range)
-		"talk", "loot", "gather":
-			var entity: Dictionary = _find_id(_terrain.npcs if kind == "talk" else (_terrain.get("resources", []) if kind == "gather" else state.loot), _action.id)
+		"talk", "loot", "gather", "feature":
+			var entity: Dictionary = _find_id(_terrain.npcs if kind == "talk" else (_terrain.get("resources", []) if kind == "gather" else (_terrain.get("features", []) if kind == "feature" else state.loot)), _action.id)
 			if entity.is_empty():
 				_clear_action()
 				return
@@ -1111,6 +1129,8 @@ func _follow_action() -> void:
 					_open_npc(entity)
 				elif kind == "gather":
 					gather(entity.id)
+				elif kind == "feature":
+					_activate_feature(entity)
 				else:
 					_pickup(entity)
 				return
@@ -1338,6 +1358,17 @@ func _hunt_supply(id: String) -> void:
 
 
 func _prepare_player(player: Dictionary) -> void:
+	if not player.get("exploration") is Dictionary: player.exploration = {}
+	var exploration: Dictionary = player.exploration
+	if not exploration.get("flags") is Dictionary: exploration.flags = {}
+	if not exploration.get("sequence") is Dictionary: exploration.sequence = {}
+	for id in exploration.flags.keys():
+		if exploration.flags[id] != true: exploration.flags.erase(id)
+	for id in exploration.sequence.keys():
+		if not Content.PUZZLES.has(id) or not _nonnegative_integer(exploration.sequence[id]):
+			exploration.sequence.erase(id)
+		else:
+			exploration.sequence[id] = clampi(int(exploration.sequence[id]), 0, Content.PUZZLES[id].order.size())
 	if not player.get("huntReport") is Dictionary: player.huntReport=_new_hunt_report()
 	var report: Dictionary=player.huntReport
 	report.active=bool(report.get("active",false))
@@ -1877,3 +1908,84 @@ func quick_potion(heals: bool) -> bool:
 	if _player.inventory.has(large) and (missing>=power or not _player.inventory.has(small)):
 		return use_item(large)
 	return use_item(small)
+
+
+# Exploration is independent of quest and mastery progression. Features are reusable
+# except treasure chests; unlocks and puzzle progress persist per campaign.
+func _explored_flag(id: String) -> bool:
+	return bool(_player.exploration.flags.get(id,false))
+
+
+func _trigger_trap(feature: Dictionary) -> void:
+	if _explored_flag(str(feature.disabled_by)) or float(_trap_times.get(feature.id,-10.0)) + 3.0 > float(state.time):
+		return
+	_trap_times[feature.id] = state.time
+	_record("Armadilha! %s." % feature.name,"combat")
+	_hurt(int(feature.damage))
+
+
+func _activate_feature(feature: Dictionary) -> bool:
+	var flags: Dictionary = _player.exploration.flags
+	var id: String = feature.id
+	match feature.kind:
+		"passage":
+			for requirement in ["tool","key"]:
+				if feature.has(requirement) and not _player.inventory.has(feature[requirement]):
+					_record("%s: você precisa de %s." % [feature.name,Content.ITEMS[feature[requirement]].name],"quest")
+					return false
+			if feature.has("flag") and not _explored_flag(feature.flag):
+				_record("Porta selada. Procure uma inscrição e as runas.","quest")
+				return false
+			var first: bool = not _explored_flag(id)
+			flags[id] = true
+			_destination(feature.to,feature.spawn)
+			if first: _record("Nova passagem descoberta: %s." % feature.name,"quest")
+			return true
+		"chest":
+			if _explored_flag(id):
+				_record("Este baú já está vazio.")
+				return false
+			if feature.has("defeat") and not _explored_flag("defeat:"+str(feature.defeat)):
+				_record("O guardião ainda protege este tesouro.","quest")
+				return false
+			flags[id] = true
+			var rewards := PackedStringArray()
+			for item in feature.items:
+				_add_item(item,int(feature.items[item]))
+				rewards.append("%s ×%d" % [Content.ITEMS[item].name,feature.items[item]])
+			_player.gold += int(feature.gold)
+			_award_xp(int(feature.xp))
+			_record("%s: %d moedas, %d XP e %s." % [feature.name,feature.gold,feature.xp,", ".join(rewards)],"loot")
+			_open_notice("dialog",feature.name,"%d moedas · %d XP\n%s" % [feature.gold,feature.xp,"\n".join(rewards)])
+			return true
+		"inscription":
+			flags[id] = true
+			_open_notice("dialog",feature.name,feature.text)
+			return true
+		"rune":
+			var puzzle: Dictionary = Content.PUZZLES[feature.puzzle]
+			if _explored_flag(puzzle.flag):
+				_record("As runas já estão alinhadas.")
+				return true
+			var progress: int = int(_player.exploration.sequence.get(feature.puzzle,0))
+			if progress >= puzzle.order.size() or puzzle.order[progress] != id:
+				_player.exploration.sequence[feature.puzzle] = 0
+				_record("A luz das runas se apagou. Tente a sequência novamente.","quest")
+				return false
+			progress += 1
+			_player.exploration.sequence[feature.puzzle] = progress
+			if progress == puzzle.order.size():
+				flags[puzzle.flag] = true
+				_record("Runas alinhadas! A porta do observatório se abriu.","quest")
+			else:
+				_record("%s ativada (%d/%d)." % [feature.name,progress,puzzle.order.size()],"quest")
+			return true
+		"switch":
+			flags[feature.flag] = true
+			flags[id] = true
+			_record("Alavanca acionada. As armadilhas desta região foram desarmadas.","quest")
+			return true
+		"trap":
+			_record("Placa desarmada." if _explored_flag(feature.disabled_by) else "Placa de pressão: contorne-a ou procure uma alavanca.")
+			return true
+	return false

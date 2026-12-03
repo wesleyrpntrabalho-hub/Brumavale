@@ -38,7 +38,7 @@ const ICONS = {
 }
 const INVENTORY_CATEGORIES = [
 	["all","Tudo"],["equipped","Em uso"],["weapon","Armas"],["armor","Armaduras"],["shield","Escudos/joias"],
-	["potion","Poções"],["tool","Tochas"],["material","Materiais"],["quest","Missões"]
+	["potion","Poções"],["tool","Ferramentas"],["material","Materiais"],["quest","Missões"]
 ]
 const PALETTES := [
 	["skin", "PELE", [["#f0bd97", "Clara"], ["#c78662", "Dourada"], ["#955938", "Morena"], ["#633e32", "Escura"]]],
@@ -248,7 +248,7 @@ func update_state(state: Dictionary) -> void:
 	var map_id: String = state.get("mapId", "village")
 	var data: Dictionary = Content.MAPS.get(map_id, {})
 	var mins: int = int(player.get("worldMinutes",480))
-	_location_label.text = "%s · %02d:%02d" % [data.get("name","Brumavale"),mins/60,mins%60]
+	_location_label.text = "%s · %02d:%02d" % [_floor_name(data),mins/60,mins%60]
 	var quest: Dictionary = state.get("quest", {})
 	var objective := str(quest.get("objective", ""))
 	var heading_to_mine: bool = (quest.get("stage") == "hunt" and int(quest.get("kills", 0)) < 3) or (quest.get("stage") == "warden" and not bool(quest.get("bossDefeated", false)))
@@ -880,7 +880,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	elif kind == "use" and item.kind == "consumable":
 		choice = _button("Usar", _command.bind("use_item", id), 34)
 		choice.disabled = float(_state.get("cooldowns",{}).get("healthPotion" if item.has("heal") else "manaPotion",0))>0
-	elif kind == "use" and item.kind == "tool":
+	elif kind == "use" and id == "torch":
 		choice = _button("Acender tocha",_command.bind("torch"),34)
 		choice.disabled = bool(player.get("torchLit",false))
 	elif kind == "use" and item.kind == "equipment" and not worn:
@@ -911,11 +911,11 @@ func _refresh_panel() -> void:
 		"inventory":
 			signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"),player.get("refinements"),player.get("quality"),_state.mapId,_inventory_filter,player.get("torchLit"),ceili(float(player.get("torchTime",0))),ceili(float(_state.get("cooldowns",{}).get("healthPotion",0))),ceili(float(_state.get("cooldowns",{}).get("manaPotion",0)))])
 		"journal":
-			signature += str([quest, log, _state.get("mapId"), player.get("inventory")])
+			signature += str([quest, log, _state.get("mapId"), player.get("inventory"),player.get("exploration")])
 		"skills":
 			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch")])
 		"map":
-			signature += str([_state.mapId,player.x,player.y])
+			signature += str([_state.mapId,player.x,player.y,player.get("exploration")])
 		"professions":
 			signature += str([_state.mapId,player.get("professions"),player.get("inventory"),player.get("gold")])
 		"factions":
@@ -967,6 +967,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_label("Rotas de exploração",17,GOLD,true))
 			for gate in Content.MAPS[_state.get("mapId","village")].exits:
 				_panel_body.add_child(_wrap("→ %s (%d, %d)" % [Content.MAPS[gate.to].name,gate.x+1,gate.y+1],13,QUIET))
+			_render_exploration(player)
 			_panel_body.add_child(_label("Últimos acontecimentos", 17, GOLD, true))
 			for entry in log.slice(0, 18):
 				_panel_body.add_child(_wrap(str(entry.get("text", "")), 13, QUIET))
@@ -1072,21 +1073,69 @@ func _render_skills(player: Dictionary) -> void:
 
 
 func _render_map(player: Dictionary) -> void:
-	_panel_body.add_child(_label(Content.MAPS[_state.mapId].name,18,GOLD,true))
+	_panel_body.add_child(_label(_floor_name(Content.MAPS[_state.mapId]),18,GOLD,true))
 	var local := MapView.new()
 	local.setup(_state)
 	_panel_body.add_child(local)
-	_panel_body.add_child(_wrap("Branco: você · Dourado: passagem · Escuro: área não explorada",12,QUIET))
+	_panel_body.add_child(_wrap("Branco: você · Dourado: passagem · Laranja: baú · Vermelho: armadilha · Verde: mecanismos",12,QUIET))
 	for gate in Content.MAPS[_state.mapId].exits:
 		_panel_body.add_child(_wrap("→ %s · %d, %d" % [Content.MAPS[gate.to].name,gate.x+1,gate.y+1],13,QUIET))
+	_render_exploration(player)
+	_panel_body.add_child(_label("Regiões da superfície e entradas",17,GOLD,true))
 	var atlas := MapView.new()
 	atlas.setup(_state,true)
 	_panel_body.add_child(atlas)
 	var index := 0
 	for id in Content.MAPS:
-		index += 1
 		var m: Dictionary = Content.MAPS[id]
+		if m.has("root_region"): continue
+		index += 1
 		_entry_body(_panel_body, GOLD if id == _state.mapId else Color("899678")).add_child(_wrap("%02d · %s · Nv. %d–%d · %s" % [index,m.name,m.min_level,m.max_level,"explorada" if player.discovered.has(id) else "desconhecida"],13,GOLD if id == _state.mapId else QUIET))
+
+	_panel_body.add_child(_label("Andares descobertos",17,GOLD,true))
+	for id in Content.MAPS:
+		var m: Dictionary = Content.MAPS[id]
+		if m.has("root_region") and player.discovered.has(id):
+			_entry_body(_panel_body).add_child(_wrap("%s · Nv. %d–%d" % [_floor_name(m),m.min_level,m.max_level],13,GOLD if id==_state.mapId else QUIET))
+
+
+func _floor_name(map: Dictionary) -> String:
+	var floor: int = int(map.get("floor",0))
+	return str(map.get("name","Brumavale")) + (" · Piso %+d" % floor if floor!=0 else "")
+
+
+func _render_exploration(player: Dictionary) -> void:
+	var flags: Dictionary = player.get("exploration",{}).get("flags",{})
+	var total := 0
+	var found := 0
+	var chests := 0
+	var opened := 0
+	for id in Content.MAPS:
+		var m: Dictionary = Content.MAPS[id]
+		if m.has("root_region"):
+			total += 1
+			if player.discovered.has(id): found += 1
+		for f in m.get("features",[]):
+			if f.kind=="chest":
+				chests += 1
+				if flags.get(f.id,false): opened += 1
+	_panel_body.add_child(_label("Exploração em profundidade",17,GOLD,true))
+	_panel_body.add_child(_wrap("Andares %d/%d · Baús %d/%d" % [found,total,opened,chests],14,GOLD))
+	_panel_body.add_child(_wrap("Toque diretamente em escadas, poços, fendas e mecanismos. Corda e pá são reutilizáveis: compre na loja ou procure suprimentos na mina. Chaves não são consumidas. Passagens de retorno não exigem ferramentas.",13,QUIET))
+	var map: Dictionary = Content.MAPS[_state.mapId]
+	for f in map.get("features",[]):
+		if f.kind!="passage": continue
+		if f.get("secret",false) and not flags.get(f.id,false):
+			_panel_body.add_child(_wrap("Pista: observe rachaduras e marcas no chão.",13,QUIET))
+			continue
+		var requirement := ""
+		for key in ["tool","key"]:
+			if f.has(key): requirement = " · "+Content.ITEMS[f[key]].name+(" ✓" if player.inventory.has(f[key]) else " (falta)")
+		if f.has("flag"): requirement = " · "+("Aberta" if flags.get(f.flag,false) else "Enigma pendente")
+		var discovered: bool = player.discovered.has(f.to)
+		var entry := _entry_body(_panel_body)
+		entry.add_child(_wrap("%s → %s" % [f.name,_floor_name(Content.MAPS[f.to]) if discovered else "Local desconhecido"],14,GOLD))
+		entry.add_child(_wrap("%d, %d%s" % [f.x+1,f.y+1,requirement],13,QUIET))
 
 
 func _render_professions(player: Dictionary) -> void:

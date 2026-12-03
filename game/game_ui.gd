@@ -14,6 +14,7 @@ const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
 const TITLES := {"inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário"}
 const MapView = preload("res://game/map_view.gd")
+const FeedScroll = preload("res://game/feed_scroll.gd")
 const ICONS = {
 	"all":preload("res://assets/ui/icons/all.svg"),
 	"weapon":preload("res://assets/ui/icons/weapon.svg"),
@@ -57,7 +58,7 @@ var _toast_time := 0.0
 var _title_face: SystemFont
 var _menu: Control
 var _menu_shade: TextureRect
-var _editor_scroll: ScrollContainer
+var _editor_scroll: FeedScroll
 var _editor_body: VBoxContainer
 var _menu_caption: Label
 var _menu_title: Label
@@ -93,12 +94,12 @@ var _inventory_buttons: Dictionary = {}
 var _inventory_status: Label
 var _panel: PanelContainer
 var _panel_title: Label
-var _panel_scroll: ScrollContainer
+var _panel_scroll: FeedScroll
 var _panel_body: VBoxContainer
 var _modal: ColorRect
 var _dialog: PanelContainer
 var _dialog_title: Label
-var _dialog_scroll: ScrollContainer
+var _dialog_scroll: FeedScroll
 var _dialog_body: VBoxContainer
 
 
@@ -184,8 +185,10 @@ func toggle_panel(panel_name: String) -> void:
 	if _active_panel == panel_name or not TITLES.has(panel_name):
 		_close_panel()
 		return
+	_panel_scroll.reset_gesture()
 	_active_panel = panel_name
 	_panel_title.text = TITLES[panel_name]
+	_panel_title.tooltip_text = TITLES[panel_name]
 	if panel_name=="inventory":
 		_inventory_filter = "all"
 	_inventory_shade.visible = panel_name=="inventory"
@@ -209,6 +212,7 @@ func show_notice(notice: Dictionary) -> void:
 	_notice = notice.duplicate()
 	_shop_signature = ""
 	_dialog_title.text = str(notice.get("title", "Conversa"))
+	_dialog_scroll.reset_gesture()
 	_dialog_scroll.scroll_vertical = 0
 	_refresh_dialog()
 	_modal.show()
@@ -361,11 +365,10 @@ func _texture() -> TextureRect:
 	return node
 
 
-func _scroll() -> ScrollContainer:
-	var node := ScrollContainer.new()
+func _scroll() -> FeedScroll:
+	var node := FeedScroll.new()
 	node.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	node.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	node.follow_focus = true
 	node.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	return node
 
@@ -383,6 +386,7 @@ func _build_menu() -> void:
 	_menu_caption = _label("◇   VILA DO VALE", 22, GOLD, true)
 	_menu.add_child(_menu_caption)
 	_editor_scroll = _scroll()
+	_editor_scroll.capture_allowed = func(): return not is_modal_open()
 	_editor_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_editor_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_menu.add_child(_editor_scroll)
@@ -704,6 +708,7 @@ func _build_panel() -> void:
 	var header := _box_row(8)
 	body.add_child(header)
 	_panel_title = _label("Mochila", 23, GOLD, true)
+	_panel_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_panel_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_panel_title)
 	header.add_child(_button("×", _close_panel, 36))
@@ -722,8 +727,9 @@ func _build_panel() -> void:
 		_inventory_tabs.add_child(button)
 	_inventory_tabs.hide()
 	_panel_scroll = _scroll()
+	_panel_scroll.capture_allowed = func(): return not is_modal_open()
 	body.add_child(_panel_scroll)
-	_panel_body = _box_column(8)
+	_panel_body = _box_column(11)
 	_panel_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_panel_scroll.add_child(_panel_body)
 	_panel.hide()
@@ -749,7 +755,7 @@ func _build_dialog() -> void:
 	header.add_child(_button("×", _close_notice, 36))
 	_dialog_scroll = _scroll()
 	layout.add_child(_dialog_scroll)
-	_dialog_body = _box_column(9)
+	_dialog_body = _box_column(11)
 	_dialog_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_dialog_scroll.add_child(_dialog_body)
 	_modal.hide()
@@ -791,13 +797,29 @@ func _clear_children(parent: Node) -> void:
 		child.queue_free()
 
 
+func _list_card(accent: Color = Color("899678")) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.mouse_filter=Control.MOUSE_FILTER_PASS
+	card.add_theme_stylebox_override("panel",_box(Color("29362c"),accent,2,8,10))
+	return card
+
+
+
+func _entry_body(parent: Container, accent: Color = Color("899678")) -> VBoxContainer:
+	var card := _list_card(accent)
+	parent.add_child(card)
+	var body := _box_column(6)
+	card.add_child(body)
+	return body
+
+
 func _item_card(id: String, count: int, player: Dictionary, kind: String) -> PanelContainer:
 	var item: Dictionary = Content.ITEMS[id]
 	var inventory: Dictionary = player.get("inventory", {})
 	var worn: bool = id in player.get("equipment", {}).values()
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _box(Color("273329"), Color("4b5946"), 1, 3, 8))
-	var body := _box_column(4)
+	var card := _list_card(GOLD if worn and kind=="use" else Color("899678"))
+	card.set_meta("item_id",id)
+	var body := _box_column(6)
 	card.add_child(body)
 	var title := str(item.name)
 	var quality: int = int(player.get("quality",{}).get(id,0))
@@ -809,13 +831,16 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 		title += " ×%d" % count
 	var heading := _box_row(8)
 	body.add_child(heading)
-	var icon := TextureRect.new()
+	var icon_frame := PanelContainer.new()
+	icon_frame.custom_minimum_size=Vector2(52,52)
+	icon_frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	icon_frame.add_theme_stylebox_override("panel",_box(Color("152019"),GOLD if worn and kind=="use" else Color("677b61"),1,6,7))
+	heading.add_child(icon_frame)
+	var icon := _texture()
 	icon.texture = ICONS[_category_for(item)]
-	icon.custom_minimum_size=Vector2(30,30)
-	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	heading.add_child(icon)
-	var name_label:=_wrap(title,15,PAPER)
+	icon.custom_minimum_size=Vector2(34,34)
+	icon_frame.add_child(icon)
+	var name_label:=_wrap(title,17,GOLD if worn and kind=="use" else PAPER)
 	name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	heading.add_child(name_label)
 	var tags := PackedStringArray()
@@ -832,7 +857,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	if item.has("level"):
 		tags.append("Nv. %d · Maestria %d" % [item.level,item.get("mastery",0)])
 	if not tags.is_empty():
-		body.add_child(_label(" · ".join(tags), 12, GOLD))
+		body.add_child(_wrap(" · ".join(tags), 12, GOLD))
 	body.add_child(_wrap(str(item.get("description", "")), 13, QUIET))
 	var choice: Button
 	if kind == "buy":
@@ -852,19 +877,21 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 		choice = _button("Equipar", _command.bind("use_item", id), 34)
 		choice.disabled = int(player.get("level", 1)) < int(item.get("level",1)) or int(player.get("mastery",{}).get(item.get("branch",""),0)) < int(item.get("mastery",0))
 	if is_instance_valid(choice):
-		choice.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		choice.custom_minimum_size.y=42
+		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		body.add_child(choice)
 	if kind == "use" and item.kind == "equipment" and refinement < 10:
 		var cost: int = 25*(refinement+1)
 		var fragments: int = refinement/3+1
-		var forge := _button("Refinar +%d · %d mo · %d runa(s)" % [refinement+1,cost,fragments],_command.bind("refine",id),32)
+		var forge := _button("Refinar +%d · %d mo · %d runa(s)" % [refinement+1,cost,fragments],_command.bind("refine",id),36)
+		forge.add_theme_font_size_override("font_size",13)
 		forge.disabled = not _town_here() or player.gold<cost or int(inventory.get("rune_fragment",0))<fragments
 		body.add_child(forge)
 	return card
 
 
 func _refresh_panel() -> void:
-	if _active_panel.is_empty():
+	if _active_panel.is_empty() or _panel_scroll.gesture_active():
 		return
 	var player: Dictionary = _state.get("player", {})
 	var quest: Dictionary = _state.get("quest", {})
@@ -911,14 +938,18 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_wrap(str(quest.get("objective", "")), 15))
 			_panel_body.add_child(_label("Campanha principal",17,GOLD,true))
 			var main_status: String = {"available":"Fale com a anciã em Vila do Vale.","hunt":"Mina do Breu: %d/3 criaturas." % int(quest.get("kills",0)),"warden":"Leve o Selo de Brumavale à anciã." if player.get("inventory",{}).has("relic") else "Derrote o Guardião da Bruma e recolha o selo.","complete":"Concluída"}.get(quest.get("stage","available"),"")
-			_panel_body.add_child(_wrap("O selo da bruma · "+main_status,14,QUIET))
+			var campaign := _entry_body(_panel_body)
+			campaign.add_child(_wrap("O selo da bruma",15,GOLD))
+			campaign.add_child(_wrap(main_status,13,QUIET))
 			_panel_body.add_child(_label("Expedições", 17, GOLD, true))
 			for id in Content.QUESTS:
 				var task: Dictionary = Content.QUESTS[id]
 				var progress: Dictionary = quest.get("expeditions",{}).get(id,{})
 				var status: String = "Concluída" if progress.get("stage")=="complete" else ("%d/%d %s · troféu %s" % [progress.get("kills",0),task.count,Content.ENEMY_TYPES[task.kill_type].name,"obtido" if player.get("inventory",{}).has(task.token) else "pendente"] if not progress.is_empty() else ("Disponível no nível %d" % task.level if player.get("level",1)<task.level else "Fale com o guia para aceitar"))
 				if progress.get("stage")=="hunt" and int(progress.kills)>=task.count and player.get("inventory",{}).has(task.token): status="Pronta para entregar ao guia"
-				_panel_body.add_child(_wrap("%s · %s\n%s" % [Content.MAPS[id].name,task.title,status],13,QUIET))
+				var entry := _entry_body(_panel_body, GOLD if progress.get("stage")=="hunt" else Color("899678"))
+				entry.add_child(_wrap(task.title,15,GOLD))
+				entry.add_child(_wrap("%s · %s" % [Content.MAPS[id].name,status],13,QUIET))
 			_panel_body.add_child(_label("Rotas de exploração",17,GOLD,true))
 			for gate in Content.MAPS[_state.get("mapId","village")].exits:
 				_panel_body.add_child(_wrap("→ %s (%d, %d)" % [Content.MAPS[gate.to].name,gate.x+1,gate.y+1],13,QUIET))
@@ -975,8 +1006,7 @@ func _render_skills(player: Dictionary) -> void:
 		var spec: Dictionary = Content.BRANCHES[id]
 		var rank: int = int(skills.get(id,0))
 		var m: int = int(mastery.get(id,0))
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel",_box(Color("273329"),BORDER,1,3,8))
+		var card := _list_card()
 		_panel_body.add_child(card)
 		var body := _box_column(5)
 		card.add_child(body)
@@ -1015,10 +1045,11 @@ func _render_skills(player: Dictionary) -> void:
 	for id in Content.PASSIVES:
 		var spec: Dictionary = Content.PASSIVES[id]
 		var rank: int = int(player.passives.get(id,0))
-		_panel_body.add_child(_wrap("%s · %d/%d — %s" % [spec.name,rank,spec.max,spec.description],14))
+		var entry := _entry_body(_panel_body)
+		entry.add_child(_wrap("%s · %d/%d — %s" % [spec.name,rank,spec.max,spec.description],14))
 		var button := _button("Treinar · 1 ponto",_command.bind("train_passive",id),33)
 		button.disabled = points < 1 or rank >= spec.max
-		_panel_body.add_child(button)
+		entry.add_child(button)
 
 
 func _render_map(player: Dictionary) -> void:
@@ -1036,7 +1067,7 @@ func _render_map(player: Dictionary) -> void:
 	for id in Content.MAPS:
 		index += 1
 		var m: Dictionary = Content.MAPS[id]
-		_panel_body.add_child(_wrap("%02d · %s · Nv. %d–%d · %s" % [index,m.name,m.min_level,m.max_level,"explorada" if player.discovered.has(id) else "desconhecida"],13,GOLD if id == _state.mapId else QUIET))
+		_entry_body(_panel_body, GOLD if id == _state.mapId else Color("899678")).add_child(_wrap("%02d · %s · Nv. %d–%d · %s" % [index,m.name,m.min_level,m.max_level,"explorada" if player.discovered.has(id) else "desconhecida"],13,GOLD if id == _state.mapId else QUIET))
 
 
 func _render_professions(player: Dictionary) -> void:
@@ -1044,7 +1075,7 @@ func _render_professions(player: Dictionary) -> void:
 	for id in Content.PROFESSIONS:
 		var spec: Dictionary = Content.PROFESSIONS[id]
 		var progress: Dictionary = player.professions[id]
-		_panel_body.add_child(_wrap("%s  %s · Nv. %d · %d/%d XP" % [spec.icon,spec.name,progress.level,progress.xp,progress.level*24],14,Color(spec.color)))
+		_entry_body(_panel_body).add_child(_wrap("%s  %s · Nv. %d · %d/%d XP" % [spec.icon,spec.name,progress.level,progress.xp,progress.level*24],14,Color(spec.color)))
 	_panel_body.add_child(_label("Receitas",18,GOLD,true))
 	var town: bool = Content.MAPS[_state.mapId].get("town",_state.mapId=="village")
 	if not town:
@@ -1058,29 +1089,31 @@ func _render_professions(player: Dictionary) -> void:
 			var own: int = player.inventory.get(material,0)
 			materials.append("%s %d/%d" % [Content.ITEMS[material].name,own,recipe.materials[material]])
 			can = can and own >= recipe.materials[material]
-		_panel_body.add_child(_wrap("%s ×%d · %s Nv. %d
-%s · %d moedas" % [spec.name,recipe.quantity,Content.PROFESSIONS[recipe.profession].name,recipe.level,", ".join(materials),recipe.gold],13,QUIET))
-		var button := _button("Fabricar",_command.bind("craft",id),32)
+		var entry := _entry_body(_panel_body)
+		entry.add_child(_wrap("%s ×%d" % [spec.name,recipe.quantity],15,GOLD))
+		entry.add_child(_wrap("%s Nv. %d · %s · %d moedas" % [Content.PROFESSIONS[recipe.profession].name,recipe.level,", ".join(materials),recipe.gold],13,QUIET))
+		var button := _button("Fabricar",_command.bind("craft",id),36)
 		button.disabled = not can
-		_panel_body.add_child(button)
+		entry.add_child(button)
 
 
 func _render_factions(player: Dictionary) -> void:
 	_panel_body.add_child(_wrap("Aliste-se na capital Vigília de Aurora. A escolha é permanente. Graus: 25, 50 e 100 de reputação.",14,QUIET))
 	for id in Content.FACTIONS:
 		var spec: Dictionary = Content.FACTIONS[id]
-		_panel_body.add_child(_label(spec.name,17,Color(spec.color),true))
-		_panel_body.add_child(_wrap(spec.description+"
+		var entry := _entry_body(_panel_body,Color(spec.color))
+		entry.add_child(_label(spec.name,17,Color(spec.color),true))
+		entry.add_child(_wrap(spec.description+"
 "+spec.benefit,13,QUIET))
 		if player.faction == id:
-			_panel_body.add_child(_wrap("Reputação %d · Recompensa: %s" % [player.reputation,Content.ITEMS[spec.reward].name],14,GOLD))
+			entry.add_child(_wrap("Reputação %d · Recompensa: %s" % [player.reputation,Content.ITEMS[spec.reward].name],14,GOLD))
 			var claim := _button("Receber prêmio do grau 2",_command.bind("claim_faction"))
 			claim.disabled = player.factionReward or player.reputation < 50 or _state.mapId != "capital"
-			_panel_body.add_child(claim)
+			entry.add_child(claim)
 		elif player.faction.is_empty():
 			var join := _button("Alistar-se",_command.bind("join_faction",id))
 			join.disabled = _state.mapId != "capital"
-			_panel_body.add_child(join)
+			entry.add_child(join)
 
 
 func _render_coop() -> void:
@@ -1098,7 +1131,7 @@ func _render_coop() -> void:
 
 
 func _refresh_dialog() -> void:
-	if _notice.is_empty():
+	if _notice.is_empty() or _dialog_scroll.gesture_active():
 		return
 	var player: Dictionary = _state.get("player", {})
 	var shop: bool = _notice.get("kind") == "shop"
@@ -1250,10 +1283,12 @@ func _render_commerce(p: Dictionary) -> void:
 			mats.append("%s %d/%d" % [Content.ITEMS[item].name,own,c.materials[item]])
 			can = can and own>=c.materials[item]
 		var redeemed: bool = int(p.contracts.get(id,-1))==day
-		_panel_body.add_child(_wrap(c.name+" · "+", ".join(mats)+" · %d moedas, %d XP" % [c.gold,c.xp],13))
+		var entry := _entry_body(_panel_body)
+		entry.add_child(_wrap(c.name,15,GOLD))
+		entry.add_child(_wrap(", ".join(mats)+" · %d moedas, %d XP" % [c.gold,c.xp],13))
 		var take := _button("Entregue hoje" if redeemed else "Entregar contrato",_command.bind("contract",id),34)
 		take.disabled = redeemed or not can
-		_panel_body.add_child(take)
+		entry.add_child(take)
 
 
 func _render_companions(p: Dictionary) -> void:
@@ -1264,11 +1299,13 @@ func _render_companions(p: Dictionary) -> void:
 		_panel_body.add_child(_label("Mascotes" if kind=="pet" else "Montarias",18,GOLD,true))
 		for id in catalog:
 			var item: Dictionary = catalog[id]
-			_panel_body.add_child(_wrap(item.name+" · "+str(item.get("bonus","Velocidade de viagem +%d%%" % int((0.15/float(item.get("speed",0.15))-1)*100))),14))
+			var entry := _entry_body(_panel_body)
+			entry.add_child(_wrap(item.name,15,GOLD))
+			entry.add_child(_wrap(str(item.get("bonus","Velocidade de viagem +%d%%" % int((0.15/float(item.get("speed",0.15))-1)*100))),13))
 			var active: bool = p.get(kind)==id
 			var button := _button("✓ Acompanhando" if active else ("Selecionar" if owned.has(id) else "Adquirir · %d moedas" % item.cost),_command.bind("companion",{"id":id,"kind":kind}),35)
 			button.disabled = active or (not owned.has(id) and (not _town_here() or p.gold<item.cost))
-			_panel_body.add_child(button)
+			entry.add_child(button)
 		var unsummon := _button("Dispensar",_command.bind("companion",{"id":"","kind":kind}),32)
 		unsummon.disabled = str(p.get(kind,"")).is_empty()
 		_panel_body.add_child(unsummon)
@@ -1298,22 +1335,23 @@ func _render_property(p: Dictionary) -> void:
 		return
 	for plot in 4:
 		var key := str(plot)
-		_panel_body.add_child(_label("Canteiro %d" % (plot+1),15,GOLD))
+		var entry := _entry_body(_panel_body)
+		entry.add_child(_label("Canteiro %d" % (plot+1),15,GOLD))
 		if p.farm.has(key):
 			var crop: Dictionary = p.farm[key]
 			var wait: int = maxi(0,ceili(float(crop.ready)-Time.get_unix_time_from_system()))
-			_panel_body.add_child(_wrap(Content.ITEMS[crop.crop].name+" · "+("%d s" % wait if wait>0 else "Pronto"),13))
+			entry.add_child(_wrap(Content.ITEMS[crop.crop].name+" · "+("%d s" % wait if wait>0 else "Pronto"),13))
 			var button := _button("Colher 4 recursos",_command.bind("harvest",plot))
 			button.disabled = wait>0
-			_panel_body.add_child(button)
+			entry.add_child(button)
 		else:
 			var row := _box_row()
-			_panel_body.add_child(row)
+			entry.add_child(row)
 			for crop in ["herb","wood"]:
 				var button := _button("Plantar erva" if crop=="herb" else "Plantar muda",_command.bind("plant",{"plot":plot,"crop":crop}),36)
 				button.disabled = p.gold<5 or p.inventory.get(crop,0)<1
 				row.add_child(button)
-			_panel_body.add_child(_wrap("Custo: 1 recurso + 5 moedas. Cresce em 1 minuto.",12,QUIET))
+			entry.add_child(_wrap("Custo: 1 recurso + 5 moedas. Cresce em 1 minuto.",12,QUIET))
 
 
 func _render_bestiary(p: Dictionary) -> void:
@@ -1332,19 +1370,20 @@ func _render_bestiary(p: Dictionary) -> void:
 			"level": amount = int(p.level)
 			"refine":
 				for n in p.refinements.values(): amount=maxi(amount,int(n))
-		_panel_body.add_child(_wrap(goal.name+" · %d/%d" % [mini(amount,goal.count),goal.count],14))
+		var entry := _entry_body(_panel_body)
+		entry.add_child(_wrap(goal.name+" · %d/%d" % [mini(amount,goal.count),goal.count],14))
 		var claimed: bool = p.achievements.has(id)
 		var button := _button("Recebido" if claimed else "Resgatar · %d mo + %d runas" % [goal.gold,goal.runes],_command.bind("claim_achievement",id),32)
 		button.disabled = claimed or amount<goal.count
-		_panel_body.add_child(button)
+		entry.add_child(button)
 	_panel_body.add_child(_label("%d/%d criaturas registradas" % [bestiary.size(),Content.ENEMY_TYPES.size()],18,GOLD,true))
 	_panel_body.add_child(_wrap("Derrote criaturas para registrar seus nomes e informações. O chefe em fúria exige uma esquiva a tempo.",13,QUIET))
 	for id in Content.ENEMY_TYPES:
 		var spec: Dictionary = Content.ENEMY_TYPES[id]
 		if bestiary.has(id):
-			_panel_body.add_child(_wrap("%s · %d derrotado(s) · %d PV · %d XP" % [spec.name,bestiary[id],spec.hp,spec.xp],14,GOLD if spec.get("boss",false) else PAPER))
+			_entry_body(_panel_body).add_child(_wrap("%s · %d derrotado(s) · %d PV · %d XP" % [spec.name,bestiary[id],spec.hp,spec.xp],14,GOLD if spec.get("boss",false) else PAPER))
 		else:
-			_panel_body.add_child(_wrap("??? · não encontrada",13,QUIET))
+			_entry_body(_panel_body,Color("546252")).add_child(_wrap("??? · não encontrada",13,QUIET))
 
 func _category_for(item: Dictionary) -> String:
 	match item.kind:
@@ -1369,6 +1408,7 @@ func _quest_reserved(id: String) -> bool:
 
 
 func _select_inventory_category(id: String) -> void:
+	_panel_scroll.reset_gesture()
 	_inventory_filter = id
 	_pane_signature = ""
 	_panel_scroll.scroll_vertical = 0
@@ -1392,7 +1432,7 @@ func _render_inventory(player: Dictionary) -> void:
 		var item: Dictionary = Content.ITEMS[id]
 		if _inventory_filter!="all" and _category_for(item)!=_inventory_filter: continue
 		if shown==0:
-			_panel_body.add_child(_wrap("Itens da categoria · toque para equipar ou usar",12,QUIET))
+			_panel_body.add_child(_wrap("Deslize para rolar · toque no botão para usar",12,QUIET))
 		_panel_body.add_child(_item_card(id,inventory[id],player,"use"))
 		shown+=1
 	if shown==0:

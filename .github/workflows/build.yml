@@ -40,6 +40,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_game.gd
           timeout 90 godot --headless --script tests/test_quests.gd
           timeout 90 godot --headless --script tests/test_interface.gd
+          timeout 90 godot --headless --script tests/test_touch_scroll.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -105,4 +106,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.2.0 • conteúdo $REVISION" --notes "Versão 1.2.0: campanha e 13 expedições revisadas, inventário por categoria com pausa solo, nova barra de poderes sem direcionais, progressão mais exigente, poções com recarga e tochas utilizáveis. Cooperação mantida. Saves antigos migram automaticamente. Instale o APK uma vez. As atualizações de conteúdo serão baixadas ao abrir o jogo. Exportações nativas futuras exigem a mesma chave de assinatura para instalar por cima." --latest
+          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.2.1 • conteúdo $REVISION" --notes "Versão 1.2.1: rolagem natural por deslize com inércia em todas as listas, sem acionar botões durante o gesto, cartões individuais com contornos e destaque de itens equipados. Mantém o conteúdo, saves e cooperação da 1.2.0. Instale o APK uma vez. As atualizações de conteúdo serão baixadas ao abrir o jogo. Exportações nativas futuras exigem a mesma chave de assinatura para instalar por cima." --latest

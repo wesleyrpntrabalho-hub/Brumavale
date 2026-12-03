@@ -1,6 +1,12 @@
-# BRUMAVALE — 1.2.0: Luz na Bruma
+# BRUMAVALE — 1.2.1: Luz na Bruma
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades da 1.2.1 — Interface de toque
+
+- Deslize o dedo em qualquer lugar das listas (inclusive sobre itens e botões): rolagem direta com inércia suave. Um deslize nunca compra, vende, equipa ou usa itens; um toque intencional continua acionando o botão. A roda do mouse e as barras de rolagem permanecem disponíveis.
+- Cartões individuais com contorno mais forte, espaço entre entradas, ícones em molduras e destaque dourado nos equipamentos em uso. Missões, receitas, talentos, regiões, contratos e demais listas principais também foram agrupadas visualmente.
+- Títulos longos quebram linha em telas estreitas. A organização, conteúdo e saves da versão 1.2.0 permanecem compatíveis.
 
 ## Novidades da 1.2.0 — Luz na Bruma
 
@@ -71,6 +77,7 @@ godot --headless --editor --import --quit
 godot --headless --script tests/test_game.gd
 godot --headless --script tests/test_quests.gd
 godot --headless --script tests/test_interface.gd
+godot --headless --script tests/test_touch_scroll.gd
 godot --headless --script tests/test_coop.gd -- --host &
 godot --headless --script tests/test_coop.gd
 ```

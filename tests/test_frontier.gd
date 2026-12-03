@@ -169,10 +169,10 @@ func _run()->void:
 	await process_frame
 	check(world._chunk_nodes.size()>0 and world._ground_cache.size()<=16,"bounded visible cache")
 	check(world.tile_at(world._overlay.to_global(Vector2(target*16)+Vector2(8,8)))==target,"touch in distant sector")
-	# All exploration flags survive the new save version; malformed v9 missing
+	# All exploration flags survive the new save version; malformed v10 missing
 	# spawn data is still rejected rather than resetting the campaign.
 	var saved: Dictionary=model.save()
-	check(saved.version==9 and model.restore(JSON.stringify(saved)),"v9 round trip distant sector")
+	check(saved.version==10 and model.restore(JSON.stringify(saved)),"v10 round trip distant sector")
 	for id in C.MAPS:
 		check(model._explored_flag(C.MAPS[id].survey.treasure),"saved mission "+id)
 	var corrupt: Dictionary=saved.duplicate(true)

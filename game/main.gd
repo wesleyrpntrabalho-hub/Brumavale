@@ -308,6 +308,9 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"ancestry":
 			model.choose_ancestry(str(payload))
 			_save_game()
+		"abandon_adventure":
+			model.abandon_adventure()
+			_save_game()
 		"dialogue_choice":
 			model.dialogue_choice(str(payload))
 			_save_game()

@@ -103,11 +103,11 @@ func interaction_tile(point: Vector2) -> Vector2i:
 			"npc":
 				hitbox = Rect2(foot - Vector2(9, 36), Vector2(18, 39))
 			"feature":
-				hitbox = Rect2(foot - Vector2(9, 17), Vector2(18, 20))
+				hitbox = Rect2(foot - Vector2(10, 35), Vector2(20, 38)) if actor.data.get("person",false) else Rect2(foot - Vector2(10, 26), Vector2(20, 29))
 			"loot", "resource":
 				hitbox = Rect2(foot - Vector2(12, 12), Vector2(24, 16)) if actor.kind=="loot" and actor.data.has("corpseType") else Rect2(foot - Vector2(6, 10), Vector2(12, 13))
 			"enemy":
-				var boss: bool = actor.data.get("elite",false) or _is_boss(actor.data.get("type",""))
+				var boss: bool = actor.data.get("elite",false) or actor.data.get("rare",false) or _is_boss(actor.data.get("type",""))
 				var half_width := 22.0 if boss else 15.0
 				var height := 38.0 if boss else 29.0
 				hitbox = Rect2(foot - Vector2(half_width, height), Vector2(half_width * 2.0, height + 2.0))
@@ -309,7 +309,7 @@ func _rebuild_actors(player: Dictionary, hero_position: Vector2) -> void:
 	for npc in CONTENT.MAPS[_map_id].npcs:
 		if not view_rect.has_point(_foot(_at(npc))): continue
 		_actors.append({"kind": "npc", "foot": _foot(_at(npc)), "data": npc})
-	for feature in CONTENT.MAPS[_map_id].get("features",[]):
+	for feature in CONTENT.MAPS[_map_id].get("features",[])+_state.get("adventureSites",[]):
 		if view_rect.has_point(_foot(_at(feature))):
 			_actors.append({"kind":"feature","foot":_foot(_at(feature)),"data":feature})
 	for resource in CONTENT.MAPS[_map_id].get("resources",[]):
@@ -643,6 +643,9 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	else:
 		var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
 		_draw_new_monster(foot,spec,boss,frame)
+	if enemy.get("eventEnemy",false):
+		_overlay.draw_arc(foot-Vector2(0,4),11,0,TAU,24,Color("#ddaa7b"),1.4)
+		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-14,-30),"AMEAÇA",HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#ffd3a6"))
 	if rare:
 		_overlay.draw_arc(foot-Vector2(0,4),12,0,TAU,24,Color("#c998f6"),1.5)
 		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-11,-39),"RARO",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#e9baff"))
@@ -1018,6 +1021,9 @@ func _draw_torch(foot: Vector2) -> void:
 
 # Native pixel-aligned exploration props; secret entrances remain subtle until visited.
 func _draw_feature(foot: Vector2, data: Dictionary) -> void:
+	if data.kind=="adventure":
+		_draw_adventure_site(foot,data)
+		return
 	var flags: Dictionary = _state.get("player",{}).get("exploration",{}).get("flags",{})
 	var used: bool = flags.get(data.id,false)
 	var origin := foot.round()
@@ -1125,3 +1131,78 @@ func _draw_afflictions(foot: Vector2, actor: Dictionary) -> void:
 				var spark := foot+Vector2(sin(_time*5+i*3)*7,-4-fposmod(_time*17+i*7,17))
 				_overlay.draw_rect(Rect2(spark.floor(),Vector2(2,2)),Color(color,0.86))
 		index += 1
+
+
+func _draw_adventure_site(foot: Vector2, site: Dictionary) -> void:
+	var origin:=foot.round()
+	var pulse:=sin(_time*3.0)*0.7
+	var violet:=Color("#dbb8ff")
+	var scene: String=site.get("scene_kind","caravan")
+	var wood:=Color("#745a44")
+	var brass:=Color("#c4a371")
+	var dark:=Color("#3e3a38")
+	if site.person:
+		var appearance: Dictionary=ELDER.duplicate()
+		var colors: Array=["#6b668d","#8f7457","#527d64","#87676e","#617c8f","#9b8250"]
+		appearance.tunic=colors[posmod(hash(site.get("character",""))+hash(scene),colors.size())]
+		appearance.hair=["#4c3f3a","#c7b39b","#66564a"][posmod(hash(site.get("character","")),3)]
+		appearance.skin=["#b89470","#805b50","#d4af87"][posmod(hash(scene),3)]
+		appearance.classId="scout" if scene in ["hunter","courier"] else ("mystic" if scene in ["shrine","night"] else "guardian")
+		_draw_hero(origin,appearance,"down",0)
+		if scene=="caravan" and site.stage=="offer":
+			_overlay.draw_rect(Rect2(origin+Vector2(-8,-8),Vector2(3,3)),Color("#a34846"))
+		var pos:=origin+Vector2(0,-31-pulse)
+		_overlay.draw_rect(Rect2(pos-Vector2(6,6),Vector2(12,12)),Color("#252032e6"))
+		_overlay.draw_rect(Rect2(pos-Vector2(6,6),Vector2(12,12)),violet,false,1)
+		_overlay.draw_string(ThemeDB.fallback_font,pos+Vector2(-3,4),"?" if site.stage=="return" else "!",HORIZONTAL_ALIGNMENT_LEFT,-1,10,violet)
+	else:
+		_shadow(origin,9)
+		if site.stage=="offer":
+			_overlay.draw_rect(Rect2(origin+Vector2(-7,-7),Vector2(14,6)),Color("#5a5146"))
+			if scene=="night":
+				_overlay.draw_rect(Rect2(origin+Vector2(-4,-12),Vector2(8,8)),brass)
+				_overlay.draw_rect(Rect2(origin+Vector2(-2,-10),Vector2(4,4)),Color("#e5c38a"))
+			else:
+				_overlay.draw_rect(Rect2(origin+Vector2(-5,-9),Vector2(10,7)),Color("#b6a487"))
+				for y in [-8,-6,-4]: _overlay.draw_line(origin+Vector2(-3,y),origin+Vector2(3,y),dark,1)
+		elif site.stage=="detour":
+			for i in 3:
+				_overlay.draw_rect(Rect2(origin+Vector2(-6+i*5,-6-i*2),Vector2(5,4)),Color("#747772").darkened(i*.11))
+			_overlay.draw_polyline(PackedVector2Array([origin+Vector2(-8,0),origin+Vector2(-2,-5),origin+Vector2(4,-3),origin+Vector2(8,-7)]),brass,1)
+		else:
+			match scene:
+				"caravan":
+					_overlay.draw_rect(Rect2(origin+Vector2(-11,-11),Vector2(21,9)),wood)
+					_overlay.draw_line(origin+Vector2(-12,-13),origin+Vector2(8,-4),brass,2)
+					for x in [-8,7]:
+						_overlay.draw_circle(origin+Vector2(x,-4),4,brass.darkened(.3))
+						_overlay.draw_circle(origin+Vector2(x,-4),2,dark)
+				"shrine":
+					_overlay.draw_rect(Rect2(origin+Vector2(-8,-5),Vector2(16,5)),dark)
+					_overlay.draw_rect(Rect2(origin+Vector2(-5,-18),Vector2(10,14)),Color("#686f78"))
+					_overlay.draw_circle(origin+Vector2(0,-11),4,Color("#8c69bd"))
+					_overlay.draw_line(origin+Vector2(-3,-13),origin+Vector2(3,-9),violet,1)
+				"night":
+					_overlay.draw_colored_polygon(PackedVector2Array([origin+Vector2(-2,-16),origin+Vector2(3,-16),origin+Vector2(7,-5),origin+Vector2(-7,-5)]),brass)
+					_overlay.draw_rect(Rect2(origin+Vector2(-8,-5),Vector2(16,3)),dark)
+					_overlay.draw_circle(origin+Vector2(0,-1),2,brass)
+				"hunter","fallout":
+					_overlay.draw_rect(Rect2(origin+Vector2(-9,-3),Vector2(18,4)),Color("#554a3b"))
+					_overlay.draw_rect(Rect2(origin+Vector2(-6,-9),Vector2(13,6)),Color("#6b826a"))
+					_overlay.draw_rect(Rect2(origin+Vector2(5,-9),Vector2(4,4)),Color("#bf9474"))
+					_overlay.draw_line(origin+Vector2(-9,-12),origin+Vector2(7,-4),wood,3)
+				"courier":
+					_overlay.draw_rect(Rect2(origin+Vector2(-6,-9),Vector2(12,9)),wood)
+					_overlay.draw_rect(Rect2(origin+Vector2(-5,-11),Vector2(10,5)),brass)
+					_overlay.draw_rect(Rect2(origin+Vector2(-1,-8),Vector2(2,2)),Color("#b45958"))
+				"cave":
+					_overlay.draw_rect(Rect2(origin+Vector2(-6,-7),Vector2(12,7)),wood)
+					_overlay.draw_line(origin+Vector2(-7,-11),origin+Vector2(6,-2),brass,2)
+					_overlay.draw_line(origin+Vector2(-5,-14),origin+Vector2(-10,-8),Color("#b5b6b0"),3)
+				_:
+					_overlay.draw_rect(Rect2(origin+Vector2(-7,-9),Vector2(14,9)),wood)
+					_overlay.draw_rect(Rect2(origin+Vector2(-8,-12),Vector2(16,4)),brass)
+					_overlay.draw_rect(Rect2(origin+Vector2(-2,-8),Vector2(4,4)),dark)
+		_overlay.draw_arc(origin-Vector2(0,3),10,0,TAU,24,violet,1.2)
+		var point:=origin+Vector2(0,-22-pulse)
+		_overlay.draw_colored_polygon(PackedVector2Array([point+Vector2(0,-4),point+Vector2(4,0),point+Vector2(0,4),point+Vector2(-4,0)]),violet)

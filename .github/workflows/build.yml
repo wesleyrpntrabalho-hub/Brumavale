@@ -47,6 +47,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_combat.gd
           timeout 90 godot --headless --script tests/test_frontier.gd
           timeout 90 godot --headless --script tests/test_living_world.gd
+          timeout 90 godot --headless --script tests/test_adventures.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -112,4 +113,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.8.0 • Mundo Vivo • conteúdo $REVISION" --notes "Seis ancestralidades originais, ficha e testes d20; 17 missões com duas abordagens (60 missões no total), escolhas e reputação regional; 25 variantes raras, três relíquias exclusivas, dez encantamentos em três graduações, conjuntos progressivos, comércio regional e 29 tesouros enterrados com enigmas. Mantidos os 29 mapas expandidos, a progressão por uso, a pixel art e o cooperativo opcional. Save v9 migra v1-v8. APK gratuito, atualização automática de conteúdo ao iniciar." --latest
+          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.9.0 • Crônicas Emergentes • conteúdo $REVISION" --notes "Mestre de Aventuras offline: sete situações iniciais e três desdobramentos causais, gerados por exploração, horário, região e memória. Encontros físicos em 28 mapas públicos, pistas, testes d20, complicações, combate real, retorno aos personagens, decisões persistentes, confiança, perigo e comércio regional. Crônicas e Atlas com marcadores violetas. Save v10 migra v1-v9; 60 missões fixas, seis raças, 29 mapas e progressão por uso preservados. APK gratuito e atualização automática de conteúdo." --latest

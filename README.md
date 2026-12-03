@@ -1,6 +1,16 @@
-# BRUMAVALE — 1.8.0: Mundo Vivo
+# BRUMAVALE — 1.9.0: Crônicas Emergentes
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades da 1.9.0 — Crônicas Emergentes
+
+- **Mestre de Aventuras procedural, totalmente offline:** o primeiro encontro pode surgir após cerca de 20 passos por locais diferentes, fora de combate, quando houver espaço acessível. Novos encontros surgem após 35–65 passos distintos e a resolução da história anterior. Usar o mesmo caminho curto repetidamente não avança a contagem; o refúgio privado permanece seguro.
+- **Sete situações iniciais e três desdobramentos causais**, envolvendo viajantes, cartas, carroças, resgates, antigos santuários, pistas noturnas, ferramentas e disputas. Localizações, personagens, seleção de situação e resultado dos dados variam por partida e são persistidos. A hora, o ambiente e a memória regional influenciam a seleção.
+- **Histórias de várias etapas:** encontro ou objeto encontrado → pista física → teste de d20 ou combate real quando disponível → complicação em caso de falha → retorno → decisão. Preparar suprimentos é opcional e melhora o teste; uma falha abre outra rota, em vez de impossibilitar o progresso. Pode-se abandonar explicitamente uma história, com consequências.
+- **Memória regional:** ajudar aumenta confiança e reduz perigo; exigir pagamento maior ou abandonar pode elevar o perigo e diminuir confiança. Perigo aumenta a dificuldade dos testes; confiança pode conceder até 5% de desconto adicional nos três mercados regionais. Personagens podem retornar em histórias ligadas ao desfecho anterior. Histórico das 24 histórias mais recentes e totais cumulativos.
+- **Menu → Crônicas de aventura** mostra objetivo, coordenadas, rolagem, memória e desfechos. O marcador violeta indica o ponto atual no Atlas e no cenário. Apenas uma história emergente fica ativa de cada vez, inclusive ao sair de uma região. Inimigos de aventura são reais, persistem no save e não alteram os pontos de surgimento da campanha.
+- Save v10 migra v1–v9, preservando as 60 missões fixas, seis raças, equipamento, mapas e evolução por uso. Nenhum serviço pago, IA externa ou conexão é necessário para as aventuras. As 28 regiões públicas suportam encontros, o refúgio é excluído. Não é uma geração irrestrita de narrativas: o diretor combina situações escritas e regras determinísticas.
+- Testes em `tests/test_adventures.gd` verificam deslocamento, 20 rotas de teste, os 28 mapas públicos, desdobramentos, descontos, persistência de combates, interface e migração. Teste físico em Android continua pendente.
 
 ## Novidades da 1.8.0 — Mundo Vivo
 

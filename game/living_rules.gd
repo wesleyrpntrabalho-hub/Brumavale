@@ -23,7 +23,8 @@ static func buy_price(merchant: String,id: String,item: Dictionary,player: Dicti
 	if base<=0: return 0
 	var factor: float=float(shop.get("factor",1.0)) if id in shop.get("specialty",[]) else 1.0
 	var rep: int=int(player.get("localReputation",{}).get(shop.get("region",""),0))
-	var discount: float=minf(0.15,floori(float(rep)/5)*0.03)
+	var trust: int=int(player.get("adventure",{}).get("regions",{}).get(shop.get("region",""),{}).get("trust",0))
+	var discount: float=minf(0.15,floori(float(rep)/5)*0.03) + minf(0.05,maxi(0,trust)/4*0.01)
 	return maxi(int(item.get("sell",0))+1,roundi(base*factor*(1.0-discount)))
 
 static func sell_price(merchant: String,id: String,item: Dictionary) -> int:

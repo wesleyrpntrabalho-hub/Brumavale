@@ -6,6 +6,7 @@ const Content = preload("res://game/content.gd")
 const Model = preload("res://game/model.gd")
 const Lore = preload("res://game/living_rules.gd")
 const Living = preload("res://game/living_world.gd")
+const Adventure = preload("res://game/adventure_director.gd")
 const Rules = preload("res://game/combat_rules.gd")
 
 const INK := Color("101711")
@@ -16,7 +17,7 @@ const BORDER := Color("505a46")
 const PANEL := Color("1c251e")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
-const TITLES := {"identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
+const TITLES := {"adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
 const MapView = preload("res://game/map_view.gd")
 const FeedScroll = preload("res://game/feed_scroll.gd")
 const Visuals = preload("res://game/visuals.gd")
@@ -278,6 +279,9 @@ func update_state(state: Dictionary) -> void:
 			if flags.get(zone.marker,false): count+=1
 		if not flags.get(data.survey.treasure,false):
 			objective="Exploração · %d/5 marcos · %s" % [count,"registre os marcos" if count<5 else ("derrote o vigia" if not str(data.survey.elite).is_empty() and not flags.get("defeat:"+str(data.survey.elite),false) else "encontre a relíquia")]
+	var adventure: Dictionary=player.get("adventure",{}).get("active",{})
+	if not adventure.is_empty() and adventure.map==map_id:
+		objective="◇ "+Adventure.SCENES[adventure.kind].title+" · "+Adventure.stage_title(adventure)+" · Diário"
 	_objective_label.text = objective
 	_objective_label.tooltip_text=objective
 	_money.text = "%d moedas" % player.get("gold",0)
@@ -287,7 +291,7 @@ func update_state(state: Dictionary) -> void:
 		for enemy in state.get("enemies", []):
 			if enemy.get("id") == target_id and enemy.get("alive", false):
 				var enemy_spec: Dictionary = Content.ENEMY_TYPES.get(enemy.get("type"), {})
-				_target_label.text = "%s · %d/%d PV\n%s" % [Lore.enemy_name(enemy,enemy_spec.get("name", "Alvo")), enemy.get("hp", 0), enemy.get("maxHp", 0), Rules.weakness_brief(str(enemy.type))]
+				_target_label.text = "%s · %d/%d PV\n%s" % [("Ameaça: "+enemy_spec.get("name","Alvo") if enemy.get("eventEnemy",false) else Lore.enemy_name(enemy,enemy_spec.get("name", "Alvo"))), enemy.get("hp", 0), enemy.get("maxHp", 0), Rules.weakness_brief(str(enemy.type))]
 				_target_label.tooltip_text = "Fraquezas: "+Rules.affinity_text(enemy.type,true)+"\nResistências: "+Rules.affinity_text(enemy.type,false)+"\nAtaque: "+Rules.element_name(Rules.attack_element(enemy.type))
 				found_target = true
 				break
@@ -1018,13 +1022,15 @@ func _refresh_panel() -> void:
 		"inventory":
 			signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"),player.get("refinements"),player.get("quality"),player.get("affixes"),player.get("setCounts"),_state.mapId,_inventory_filter,player.get("selectedRune"),player.get("afflictions"),player.get("torchLit"),ceili(float(player.get("torchTime",0))),ceili(float(_state.get("cooldowns",{}).get("healthPotion",0))),ceili(float(_state.get("cooldowns",{}).get("manaPotion",0)))])
 		"journal":
-			signature += str([quest, log, _state.get("mapId"), player.get("inventory"),player.get("exploration"),player.get("sideQuests"),player.get("localReputation")])
+			signature += str([quest, log, _state.get("mapId"), player.get("inventory"),player.get("exploration"),player.get("sideQuests"),player.get("localReputation"),_adventure_signature(player),player.get("adventure",{}).get("history")])
+		"adventures":
+			signature += str([_adventure_signature(player),player.get("adventure",{}).get("history"),player.get("adventure",{}).get("regions"),_state.mapId])
 		"identity":
 			signature += str([player.get("avatar"),player.get("raceChosen"),player.get("level"),player.get("localReputation"),_state.mapId])
 		"skills":
 			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch")])
 		"map":
-			signature += str([_state.mapId,player.x,player.y,player.get("exploration")])
+			signature += str([_state.mapId,player.x,player.y,player.get("exploration"),_state.get("adventureSites")])
 		"professions":
 			signature += str([_state.mapId,player.get("professions"),player.get("inventory"),player.get("gold")])
 		"factions":
@@ -1057,7 +1063,10 @@ func _refresh_panel() -> void:
 			_render_inventory(player)
 		"skills":
 			_render_skills(player)
+		"adventures":
+			_render_adventures(player)
 		"journal":
+			_render_adventure_summary(player)
 			var region: String = _state.get("mapId","village")
 			_panel_body.add_child(_label(str(Content.QUESTS[region].title if Content.QUESTS.has(region) else quest.get("title", "O selo da bruma")), 18, GOLD, true))
 			_panel_body.add_child(_wrap(str(quest.get("objective", "")), 15))
@@ -1106,6 +1115,7 @@ func _refresh_panel() -> void:
 		"identity":
 			_render_identity(player)
 		"settings":
+			_panel_body.add_child(_button("◇ Crônicas de aventura",toggle_panel.bind("adventures")))
 			_panel_body.add_child(_button("✧ Ficha do personagem",toggle_panel.bind("identity")))
 			_panel_body.add_child(_button("◇ Atlas e mapa local",toggle_panel.bind("map")))
 			_panel_body.add_child(_button("◆ Profissões e fabricação",toggle_panel.bind("professions")))
@@ -1202,7 +1212,7 @@ func _render_map(player: Dictionary) -> void:
 	var detail := MapView.new()
 	detail.setup(_state,false,true)
 	_panel_body.add_child(detail)
-	_panel_body.add_child(_wrap("Branco: você · Dourado: passagem · Laranja: baú · Vermelho: armadilha · Verde: mecanismos · Azul: marco",12,QUIET))
+	_panel_body.add_child(_wrap("Branco: você · Dourado: passagem · Laranja: baú · Vermelho: armadilha · Verde: mecanismos · Azul: marco · Violeta: aventura",12,QUIET))
 	for gate in Content.MAPS[_state.mapId].exits:
 		_panel_body.add_child(_wrap("→ %s · %d, %d" % [Content.MAPS[gate.to].name,gate.x+1,gate.y+1],13,QUIET))
 	_render_exploration(player)
@@ -1388,7 +1398,9 @@ func _refresh_dialog() -> void:
 		for option in _notice.choices:
 			var entry:=_entry_body(_dialog_body,Color("#a8b5a0"))
 			entry.add_child(_wrap(option.text,15,GOLD))
-			entry.add_child(_button("Concluir missão" if option.id=="finish" else "Escolher",_command.bind("dialogue_choice",option.id),43,"GoldButton"))
+			var choice_button:=_button("Concluir missão" if option.id=="finish" else "Escolher",_command.bind("dialogue_choice",option.id),43,"GoldButton")
+			choice_button.disabled=bool(option.get("disabled",false))
+			entry.add_child(choice_button)
 		_dialog_body.add_child(_button("Voltar",_close_notice,40))
 	else:
 		_dialog_body.add_child(_button("Continuar", _close_notice, 43, "GoldButton"))
@@ -1806,3 +1818,77 @@ func _render_story_journal(player: Dictionary) -> void:
 			if progress.has("roll"):
 				var roll: Dictionary=progress.roll
 				entry.add_child(_wrap("D20 %d + %d / CD %d · %s" % [roll.die,roll.bonus,roll.dc,"Sucesso" if roll.success else "Falha"],12,GOLD))
+
+
+func _render_adventure_summary(player: Dictionary) -> void:
+	var data: Dictionary=player.get("adventure",{})
+	var a: Dictionary=data.get("active",{})
+	_panel_body.add_child(_label("Crônicas de aventura",18,Color("#cfb6ef"),true))
+	if a.is_empty():
+		_panel_body.add_child(_wrap("Explore caminhos e regiões para encontrar acontecimentos inesperados. Não é necessário aceitar missões na cidade.",13,QUIET))
+	else:
+		_adventure_card(a)
+	_panel_body.add_child(_button("Ver crônicas e consequências",toggle_panel.bind("adventures"),39))
+
+
+func _adventure_card(a: Dictionary) -> void:
+	var scene: Dictionary=Adventure.SCENES[a.kind]
+	var marker: Dictionary=Adventure.marker(a)
+	var entry:=_entry_body(_panel_body,Color("#c5a6ee"))
+	entry.add_child(_wrap(scene.title+" · "+Adventure.stage_title(a),17,Color("#d6bef3")))
+	entry.add_child(_wrap("%s · %s (%d, %d)" % [Content.MAPS[a.map].name,marker.name,marker.x+1,marker.y+1],13,GOLD))
+	var detail: String=""
+	match a.stage:
+		"offer": detail=Adventure.fill(scene.intro,a)
+		"site": detail="Procure "+scene.site+" seguindo o marcador violeta no Atlas."
+		"combat": detail="Vença a ameaça que surgiu no local. Você pode partir e voltar."
+		"detour": detail=scene.failure+" Procure "+scene.detour+"."
+		"return": detail="Retorne a "+a.name+" e decida o destino do achado."
+	entry.add_child(_wrap(detail,14,QUIET))
+	if a.get("prepared",false): entry.add_child(_wrap("Você ofereceu suprimentos: +2 no teste de aventura.",12,Color("#a9dfbe")))
+	if not a.get("roll",{}).is_empty():
+		var roll: Dictionary=a.roll
+		entry.add_child(_wrap("D20 %d + %d / CD %d · %s" % [roll.die,roll.bonus,roll.dc,"Sucesso" if roll.success else "Falha"],13,GOLD))
+
+
+func _render_adventures(player: Dictionary) -> void:
+	var data: Dictionary=player.get("adventure",{})
+	var a: Dictionary=data.get("active",{})
+	_panel_body.add_child(_wrap("Histórias surgem enquanto você caminha. Suas decisões mudam a região, e personagens podem retornar com novas histórias ligadas à anterior. Funciona sem internet.",14,QUIET))
+	_panel_body.add_child(_wrap("%d concluída(s) · %d deixada(s) para trás" % [data.get("completed",0),data.get("abandoned",0)],14,GOLD))
+	if not a.is_empty():
+		_adventure_card(a)
+		_panel_body.add_child(_button("Ver Atlas",toggle_panel.bind("map"),40))
+		_panel_body.add_child(_wrap("Abandonar encerra esta história, sem prêmio, e aumenta o perigo local.",12,Color("#dfaa8d")))
+		_panel_body.add_child(_button("Abandonar e seguir viagem",_command.bind("abandon_adventure"),44))
+	else:
+		_panel_body.add_child(_wrap("Nenhuma aventura em andamento. Caminhe por lugares diferentes para encontrar uma!",14,GOLD))
+	_panel_body.add_child(_label("Memória das regiões",18,GOLD,true))
+	var regions: Dictionary=data.get("regions",{})
+	if regions.is_empty(): _panel_body.add_child(_wrap("Ainda não há consequências registradas.",13,QUIET))
+	for id in regions:
+		if not Content.MAPS.has(id): continue
+		var mem: Dictionary=regions[id]
+		var entry:=_entry_body(_panel_body,Color("#9cb69a") if mem.trust>=0 else Color("#b97d7a"))
+		entry.add_child(_wrap(Content.MAPS[id].name,15,GOLD))
+		entry.add_child(_wrap("Confiança %d / 20 · Perigo %d / 20" % [mem.trust,mem.peril],13,QUIET))
+		if mem.trust>=4 and id in ["village","harbor","capital"]:
+			entry.add_child(_wrap("Seu nome favorece as negociações: até 5% de desconto adicional.",12,Color("#a9dfbe")))
+		if not mem.pending.is_empty():
+			entry.add_child(_wrap("Há novos rumores ligados a uma de suas decisões.",12,Color("#c9afe9")))
+	_panel_body.add_child(_label("Histórias que você viveu",18,GOLD,true))
+	for h in data.get("history",[]):
+		var entry:=_entry_body(_panel_body,Color("#94c8a5") if h.result=="good" else Color("#c98c85"))
+		var result: String={"good":"Ajudou","profit":"Benefício próprio","lost":"Sem solução"}.get(h.result,"")
+		entry.add_child(_wrap(h.title+" · "+result,15,GOLD))
+		entry.add_child(_wrap(h.name+" · "+Content.MAPS[h.map].name,12,QUIET))
+		entry.add_child(_wrap(h.text,13,PAPER))
+		if Adventure.SCENES[h.kind].tone=="followup": entry.add_child(_wrap("Ligada a: "+str(h.get("past","")),12,Color("#c9afe9")))
+		var roll: Dictionary=h.get("roll",{})
+		if not roll.is_empty(): entry.add_child(_wrap("D20 %d + %d / CD %d" % [roll.die,roll.bonus,roll.dc],12,GOLD))
+	if data.get("history",[]).is_empty(): _panel_body.add_child(_wrap("Sua história ainda está por ser escrita.",13,QUIET))
+
+
+func _adventure_signature(player: Dictionary) -> Array:
+	var a: Dictionary=player.get("adventure",{}).get("active",{})
+	return [a.get("id"),a.get("stage"),a.get("prepared"),a.get("roll"),a.get("method")]

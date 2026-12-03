@@ -5,9 +5,10 @@ const Content = preload("res://game/content.gd")
 const Rules = preload("res://game/combat_rules.gd")
 const Lore = preload("res://game/living_rules.gd")
 const Living = preload("res://game/living_world.gd")
+const Adventure = preload("res://game/adventure_director.gd")
 const DIRECTIONS = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT]
 const NO_TILE = Vector2i(-1, -1)
-const SAVE_VERSION = 9
+const SAVE_VERSION = 10
 const MASTERY_CAP = 60
 const TECHNIQUE_CAP = 10
 const ADVANCED_CAP = 5
@@ -157,7 +158,7 @@ func interact(point: Vector2i = NO_TILE) -> bool:
 			_action = {"kind": "loot", "id": loot.id}
 			_follow_action()
 			return true
-	for feature in _terrain.get("features", []):
+	for feature in _terrain.get("features", []) + state.get("adventureSites",[]):
 		if _distance(candidate, _point(feature)) <= reach:
 			_clear_action()
 			_action = {"kind":"feature","id":feature.id}
@@ -441,7 +442,7 @@ func restore(value: Variant) -> bool:
 		if json.parse(value) != OK:
 			return false
 		saved = json.data
-	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == 6 or saved.get("version") == 7 or saved.get("version") == 8 or saved.get("version") == SAVE_VERSION):
+	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == 6 or saved.get("version") == 7 or saved.get("version") == 8 or saved.get("version") == 9 or saved.get("version") == SAVE_VERSION):
 		return false
 	saved = saved.duplicate(true)
 	var old_version: int = int(saved.version)
@@ -527,6 +528,7 @@ func _load_state(saved: Dictionary) -> void:
 		"log": saved.log, "cooldowns": {"attack": 0.0, "skill": 0.0,"advanced":0.0,"dodge":0.0,"guard":0.0,"evade":0.0,"healthPotion":0.0,"manaPotion":0.0,"combat":0.0,"rune":0.0,"antidote":0.0},
 		"enemies": _worlds[saved.mapId].enemies, "loot": _worlds[saved.mapId].loot,
 	}
+	_sync_adventure()
 	_movement_wait = 0
 	_ambient_time = 0
 	_clear_action()
@@ -790,6 +792,7 @@ func _destination(id: String, spawn: Dictionary) -> void:
 	_terrain = Content.MAPS[id]
 	state.enemies = _worlds[id].enemies
 	state.loot = _worlds[id].loot
+	_sync_adventure()
 	_player.x = spawn.x
 	_player.y = spawn.y
 	_discover()
@@ -811,6 +814,10 @@ func _open_npc(npc: Dictionary) -> void:
 		var shop: Dictionary=Living.SHOPS.get(npc.id,{})
 		_open_notice("shop",npc.name,str(shop.get("title","Comércio"))+" · Estoque regional e preços informados. A confiança na região pode conceder desconto.")
 		state.notice["merchant"]=npc.id
+		var memory: Dictionary=Adventure.region(_player.adventure,_terrain.get("root_region",state.mapId))
+		if memory.trust>=4: state.notice.text+="\nReconheço suas boas ações. Posso oferecer preços melhores."
+		elif memory.trust<0: state.notice.text+="\nOuvi histórias sobre você. Prefiro manter nossas negociações estritamente comerciais."
+		if not memory.pending.is_empty(): state.notice.text+="\nHá rumores ligados ao que aconteceu na região. Preste atenção aos viajantes."
 		return
 	if npc.get("kind") in ["smith", "alchemist", "faction"]:
 		_open_notice("dialog", npc.name, "Abra Menu → Facções para se alistar." if npc.kind == "faction" else "Abra Menu → Profissões para fabricar equipamentos e poções.")
@@ -939,6 +946,7 @@ func _take_step(point: Vector2i) -> bool:
 	for loot in state.loot.duplicate():
 		if _point(loot) == point:
 			_pickup(loot)
+	_adventure_step()
 	return true
 
 
@@ -1009,6 +1017,9 @@ func _face(actor: Dictionary, to: Vector2i) -> void:
 
 
 func _defeat_enemy(enemy: Dictionary) -> void:
+	if enemy.get("eventEnemy",false):
+		_adventure_defeat(enemy)
+		return
 	var spec: Dictionary = Content.ENEMY_TYPES[enemy.type]
 	enemy.alive = false
 	if enemy.get("elite",false) or (_terrain.has("root_region") and spec.get("boss",false)):
@@ -1190,7 +1201,7 @@ func _follow_action() -> void:
 				return
 			goal = func(next: Vector2i): return _within_range(next, point, _player.range)
 		"talk", "loot", "gather", "feature":
-			var entity: Dictionary = _find_id(_terrain.npcs if kind == "talk" else (_terrain.get("resources", []) if kind == "gather" else (_terrain.get("features", []) if kind == "feature" else state.loot)), _action.id)
+			var entity: Dictionary = _find_id(_terrain.npcs if kind == "talk" else (_terrain.get("resources", []) if kind == "gather" else (_terrain.get("features", [])+state.get("adventureSites",[]) if kind == "feature" else state.loot)), _action.id)
 			if entity.is_empty():
 				_clear_action()
 				return
@@ -1255,7 +1266,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	if enemy.alive and _distance(origin,player_pos)>maxi(12,int(spec.radius)+4) and _distance(origin,home)<2 and enemy.hp==enemy.maxHp and enemy.get("afflictions",{}).is_empty() and float(enemy.get("warning",0))<=0 and float(enemy.get("shotTimer",0))<=0 and float(enemy.get("dot",0))<=0:
 		return
 	if not enemy.alive:
-		if spec.respawn <= 0:
+		if enemy.get("eventEnemy",false) or spec.respawn <= 0:
 			return
 		enemy.respawn -= dt
 		if enemy.respawn <= 0 and _distance(player_pos, home) > 2 and not _occupied(home, enemy.id):
@@ -1460,6 +1471,7 @@ func _hunt_supply(id: String) -> void:
 
 func _prepare_player(player: Dictionary) -> void:
 	_prepare_living_player(player)
+	_prepare_adventure(player)
 	player.afflictions = _normalized_status(player.get("afflictions",{}))
 	player.wardTime = _finite_bounded(player.get("wardTime",0),0,12)
 	player.runeStarterClaimed = bool(player.get("runeStarterClaimed",false))
@@ -2037,6 +2049,7 @@ func _trigger_trap(feature: Dictionary) -> void:
 
 
 func _activate_feature(feature: Dictionary) -> bool:
+	if feature.kind=="adventure": return _open_adventure(feature)
 	var flags: Dictionary = _player.exploration.flags
 	var id: String = feature.id
 	match feature.kind:
@@ -2437,6 +2450,7 @@ func _progress_story_hunt(species: String) -> void:
 func dialogue_choice(option: String) -> bool:
 	if state.is_empty() or not state.notice is Dictionary: return false
 	var notice: Dictionary=state.notice
+	if notice.kind=="adventure": return _adventure_choice(option)
 	if notice.kind=="riddle":
 		var f: Dictionary=_find_id(_terrain.get("features",[]),str(notice.get("feature_id","")))
 		if f.is_empty() or f.kind!="buried" or _distance(_point(f),_point(_player))>1 or not _player.inventory.has("shovel") or _explored_flag(f.id): return false
@@ -2478,4 +2492,328 @@ func dialogue_choice(option: String) -> bool:
 	_award_xp(int(branch.xp))
 	_record("Missão concluída · "+q.title,"reward")
 	_open_notice("dialog",npc.name,"%s\n%d moedas · %d XP · %s ×2\nReputação em %s: %d." % [branch.ending,branch.gold,branch.xp,Content.ITEMS[branch.reward].name,Content.MAPS[q.region].name,_player.localReputation[q.region]])
+	return true
+
+
+# Emergent adventures: one physically placed, persistent encounter at a time.
+# The immutable map/spawn definitions and original quest state are not modified.
+# An extra combatant is kept only in the active encounter and merged on view.
+func _prepare_adventure(player: Dictionary) -> void:
+	var raw: Variant=player.get("adventure",{})
+	var random:=RandomNumberGenerator.new()
+	random.randomize()
+	var data: Dictionary=Adventure.fresh(Adventure.bounded(raw.get("seed",random.randi_range(1,1000000000)),1,1000000000) if raw is Dictionary else random.randi_range(1,1000000000))
+	if not raw is Dictionary:
+		player.adventure=data
+		return
+	for key in ["serial","completed","abandoned"]:
+		data[key]=Adventure.bounded(raw.get(key,0),0,1000000000)
+	data.remaining=Adventure.bounded(raw.get("remaining",20),0,100)
+	if raw.get("recent") is Array:
+		for code in raw.recent.slice(-24):
+			if code is String and code.length()<64: data.recent.append(code)
+	if raw.get("regions") is Dictionary:
+		for id in raw.regions:
+			var r: Variant=raw.regions[id]
+			if not Content.MAPS.has(id) or not r is Dictionary: continue
+			var pending: Dictionary={}
+			var p: Variant=r.get("pending")
+			if p is Dictionary and p.get("kind") in ["favor","debt","fallout"]:
+				pending={"kind":p.kind,"name":str(p.get("name","Viajante")).left(24),"past":str(p.get("past","um encontro anterior")).left(80)}
+			data.regions[id]={"trust":Adventure.bounded(r.get("trust",0),-20,20),"peril":Adventure.bounded(r.get("peril",0),0,20),"pending":pending,"last":str(r.get("last","")).left(30)}
+	if raw.get("history") is Array:
+		for h in raw.history.slice(0,Adventure.HISTORY_LIMIT):
+			if not h is Dictionary or not Adventure.SCENES.has(h.get("kind")) or not Content.MAPS.has(h.get("map")) or h.get("result") not in ["good","profit","lost"]: continue
+			var scene: Dictionary=Adventure.SCENES[h.kind]
+			var result: String=h.result
+			var entry: Dictionary={"kind":h.kind,"title":scene.title,"map":h.map,"region":Content.MAPS[h.map].get("root_region",h.map),"name":str(h.get("name","Viajante")).left(24),"result":result,"text":scene[{"good":"good","profit":"bad","lost":"lost"}[result]],"id":Adventure.bounded(h.get("id",1),1,1000000000),"method":str(h.get("method","")).left(24),"past":str(h.get("past","")).left(80),"roll":_normalized_adventure_roll(h.get("roll",{}))}
+			data.history.append(entry)
+	var a: Variant=raw.get("active")
+	if a is Dictionary and not a.is_empty() and Adventure.SCENES.has(a.get("kind")) and Content.MAPS.has(a.get("map")) and a.get("stage") in ["offer","site","detour","combat","return"]:
+		var map: Dictionary=Content.MAPS[a.map]
+		if _valid_position(map,a.get("origin")) and _valid_position(map,a.get("site")) and _valid_position(map,a.get("detour")) and _point(a.origin)!=_point(a.site) and _point(a.origin)!=_point(a.detour) and _point(a.site)!=_point(a.detour):
+			var threat: String=str(a.get("threat",""))
+			if not Content.ENEMY_TYPES.has(threat) or Content.ENEMY_TYPES[threat].get("boss",false) or not map.enemies.any(func(e): return e.type==threat): threat=""
+			var active: Dictionary={"id":Adventure.bounded(a.get("id",data.serial),1,1000000000),"map":a.map,"region":map.get("root_region",a.map),"kind":a.kind,"stage":a.stage,"name":str(a.get("name","Viajante")).left(24),"past":str(a.get("past","um encontro anterior")).left(80),"origin":{"x":int(a.origin.x),"y":int(a.origin.y)},"site":{"x":int(a.site.x),"y":int(a.site.y)},"detour":{"x":int(a.detour.x),"y":int(a.detour.y)},"level":Adventure.bounded(a.get("level",1),1,100),"prepared":bool(a.get("prepared",false)),"method":str(a.get("method","")).left(24),"roll":_normalized_adventure_roll(a.get("roll",{})),"threat":threat}
+			if active.stage=="combat":
+				var foe: Variant=a.get("enemy")
+				if threat.is_empty() or not _valid_position(map,foe) or not _valid_position(map,{"x":foe.get("homeX",-1),"y":foe.get("homeY",-1)}):
+					active.stage="site"
+				else:
+					var enemy: Dictionary=_adventure_enemy(active,Vector2i(int(foe.homeX),int(foe.homeY)))
+					enemy.x=int(foe.x)
+					enemy.y=int(foe.y)
+					enemy.hp=Adventure.bounded(foe.get("hp",enemy.maxHp),1,enemy.maxHp)
+					enemy.facing=_valid_facing(foe.get("facing"))
+					enemy.afflictions=_normalized_status(foe.get("afflictions",{}))
+					active.enemy=enemy
+			data.active=active
+			data.serial=maxi(data.serial,int(active.id))
+	player.adventure=data
+
+
+func _normalized_adventure_roll(raw: Variant) -> Dictionary:
+	if not raw is Dictionary or not raw.has("die"): return {}
+	var die: int=Adventure.bounded(raw.die,1,20)
+	var bonus: int=Adventure.bounded(raw.get("bonus",0),0,16)
+	var dc: int=Adventure.bounded(raw.get("dc",12),1,30)
+	return {"die":die,"bonus":bonus,"dc":dc,"success":die+bonus>=dc}
+
+
+func _sync_adventure() -> void:
+	var a: Dictionary=_player.adventure.active
+	state.adventureSites=[]
+	state.enemies=_worlds[state.mapId].enemies.duplicate()
+	if a.is_empty() or a.map!=state.mapId: return
+	state.adventureSites.append(Adventure.marker(a))
+	if a.stage=="combat" and a.has("enemy"):
+		state.enemies.append(a.enemy)
+
+
+func _adventure_forbidden() -> Dictionary:
+	var occupied: Dictionary={}
+	for e in _terrain.npcs+_terrain.exits+_terrain.get("features",[])+_terrain.get("resources",[]):
+		occupied[_point(e)]=true
+	for e in state.enemies:
+		occupied[Vector2i(int(e.homeX),int(e.homeY))]=true
+		if e.alive: occupied[_point(e)]=true
+	for loot in state.loot: occupied[_point(loot)]=true
+	return occupied
+
+
+# Bounded BFS, avoiding actual static actors, traps and map exits. Placement
+# uses walking distance rather than a straight-line radius through walls.
+func _adventure_tile(origin: Vector2i, minimum: int, maximum: int, blocked: Dictionary, random: RandomNumberGenerator) -> Vector2i:
+	var queue: Array[Vector2i]=[origin]
+	var seen: Dictionary={origin:0}
+	var candidates: Array[Vector2i]=[]
+	var head:=0
+	while head<queue.size():
+		var point: Vector2i=queue[head]
+		head+=1
+		var walked: int=seen[point]
+		if walked>=minimum and not blocked.has(point):
+			# Ensure at least two accessible adjacent cells, not an isolated corner.
+			var neighbors:=0
+			for d in DIRECTIONS:
+				if _walkable(point+d) and not blocked.has(point+d): neighbors+=1
+			if neighbors>=2: candidates.append(point)
+		if walked>=maximum: continue
+		for d in DIRECTIONS:
+			var next: Vector2i=point+d
+			if not seen.has(next) and not blocked.has(next) and _walkable(next):
+				seen[next]=walked+1
+				queue.append(next)
+	if candidates.is_empty(): return NO_TILE
+	return candidates[random.randi_range(0,candidates.size()-1)]
+
+
+func _adventure_step() -> void:
+	var data: Dictionary=_player.adventure
+	if not data.active.is_empty() or state.mapId=="home" or state.notice!=null or _action.get("kind","")=="attack": return
+	if int(_terrain.get("min_level",1))>int(_player.level)+3: return
+	var token: String="%s:%d,%d" % [state.mapId,_player.x,_player.y]
+	if token in data.recent: return
+	data.recent.append(token)
+	if data.recent.size()>24: data.recent.pop_front()
+	data.remaining=maxi(0,int(data.remaining)-1)
+	if data.remaining>0: return
+	if not _nearest_enemy(3).is_empty() or state.cooldowns.combat>0: return
+	if not _generate_adventure(): data.remaining=10
+
+
+func _generate_adventure() -> bool:
+	var data: Dictionary=_player.adventure
+	if not data.active.is_empty() or state.mapId=="home": return false
+	var random:=Adventure.rng(data,17)
+	var base_blocked:=_adventure_forbidden()
+	var start:=_point(_player)
+	var origin:=NO_TILE
+	var site:=NO_TILE
+	var detour:=NO_TILE
+	# A narrow corridor may be unable to hold three sites. Sample a few
+	# coherent arrangements before deferring until more exploration.
+	for attempt in 4:
+		var blocked: Dictionary=base_blocked.duplicate()
+		origin=_adventure_tile(start,3,7,blocked,random)
+		if origin==NO_TILE: return false
+		blocked[origin]=true
+		site=_adventure_tile(start,12,22,blocked,random)
+		if site==NO_TILE: site=_adventure_tile(start,7,12,blocked,random)
+		if site==NO_TILE: continue
+		blocked[site]=true
+		detour=_adventure_tile(site,6,12,blocked,random)
+		if detour==NO_TILE: detour=_adventure_tile(site,3,6,blocked,random)
+		if detour!=NO_TILE: break
+	if site==NO_TILE or detour==NO_TILE: return false
+	var region: String=_terrain.get("root_region",state.mapId)
+	var memory: Dictionary=Adventure.region(data,region)
+	var minutes: int=int(_player.worldMinutes)
+	var kind: String=Adventure.select(data,_terrain,minutes<360 or minutes>=1140,random)
+	var pending: Dictionary=memory.get("pending",{})
+	var name: String=str(pending.get("name",Adventure.NAMES[random.randi_range(0,Adventure.NAMES.size()-1)]))
+	var threat: String=""
+	if not _town():
+		var pool: Array=[]
+		for enemy in _terrain.enemies:
+			if not enemy.get("elite",false) and not Content.ENEMY_TYPES[enemy.type].get("boss",false) and int(Content.ENEMY_TYPES[enemy.type].get("respawn",0))>0 and not enemy.type in pool:
+				pool.append(enemy.type)
+		if not pool.is_empty(): threat=pool[random.randi_range(0,pool.size()-1)]
+	data.serial+=1
+	data.active={"id":data.serial,"kind":kind,"map":state.mapId,"region":region,"name":name,"past":str(pending.get("past","um encontro anterior")),"stage":"offer","origin":{"x":origin.x,"y":origin.y},"site":{"x":site.x,"y":site.y},"detour":{"x":detour.x,"y":detour.y},"level":clampi(mini(int(_player.level),int(_terrain.get("max_level",100))),1,100),"prepared":false,"method":"","roll":{},"threat":threat}
+	# Followups are consumed only after a real site could be generated.
+	if not pending.is_empty():
+		memory.pending={}
+		data.regions[region]=memory
+	_sync_adventure()
+	_record("Algo chamou sua atenção: "+Adventure.marker(data.active).name+". Veja o Atlas ou Diário.","quest")
+	return true
+
+
+func _adventure_enemy(a: Dictionary, point: Vector2i) -> Dictionary:
+	var spec: Dictionary=Content.ENEMY_TYPES[a.threat]
+	var hp: int=maxi(1,roundi(float(spec.hp)*1.15))
+	return {"id":"adventure-foe-%d" % a.id,"type":a.threat,"eventEnemy":true,"x":point.x,"y":point.y,"homeX":point.x,"homeY":point.y,"hp":hp,"maxHp":hp,"alive":true,"facing":"down","moveWait":0.4,"attackWait":1.2,"stun":0.0,"slow":0.0,"respawn":0.0,"afflictions":{},"shotTimer":0.0,"elementHits":0,"warning":0.0}
+
+
+func _open_adventure(marker: Dictionary) -> bool:
+	var a: Dictionary=_player.adventure.active
+	if a.is_empty() or a.map!=state.mapId or marker.adventure_id!=a.id or _distance(_point(marker),_point(_player))>1: return false
+	var scene: Dictionary=Adventure.SCENES[a.kind]
+	var text: String=""
+	var choices: Array=[]
+	match a.stage:
+		"offer":
+			text=Adventure.fill(scene.intro,a)
+			if not _player.inventory.has(scene.supply): text+="\nVocê não tem "+Content.ITEMS[scene.supply].name+", mas ainda pode investigar."
+			choices=[{"id":"prepare","text":scene.prepare+" · consome "+Content.ITEMS[scene.supply].name+" (+2 no teste)","disabled":not _player.inventory.has(scene.supply)},{"id":"follow","text":scene.lead},{"id":"ignore","text":"Seguir viagem · esta situação ficará sem ajuda"}]
+		"site":
+			text=scene.discovery
+			var dc: int=_adventure_dc(a)
+			choices=[{"id":"test","text":scene.test+" · %s: d20 + %d / CD %d" % [Lore.CHECKS[scene.check],_adventure_bonus(a),dc]}]
+			if not a.threat.is_empty():
+				choices.append({"id":"fight","text":scene.fight+" · combate real: "+Content.ENEMY_TYPES[a.threat].name})
+		"combat":
+			text="A ameaça está viva. Use suas armas e habilidades para vencer a criatura; pode recuar e voltar mais tarde."
+		"detour":
+			text=scene.detour_text+"\nO teste anterior falhou. Agora a escolha é entre tempo e ferimento."
+			choices=[{"id":"detour","text":"Contornar com cuidado · +35 min no relógio do mundo"},{"id":"force","text":"Forçar a passagem · +5 min, até 12% da vida máxima, sem morrer"}]
+		"return":
+			text=Adventure.fill(scene.return_text,a)+"\nSua escolha mudará a confiança e o perigo desta região."
+			choices=[{"id":"share","text":scene.share+" · %d moedas, confiança +%d, perigo -2" % [_adventure_gold(a,true),4 if a.prepared else 3]},{"id":"keep","text":scene.keep+" · %d moedas, confiança -2, perigo +2" % _adventure_gold(a,false)}]
+	_open_notice("adventure" if not choices.is_empty() else "dialog",scene.title,text)
+	if not choices.is_empty():
+		state.notice.adventure_id=a.id
+		state.notice.choices=choices
+	return true
+
+
+func _adventure_bonus(a: Dictionary) -> int:
+	return Lore.check_bonus(_player,Adventure.SCENES[a.kind].check)+(2 if a.prepared else 0)+(1 if _player.torchLit and _terrain.get("weather","")=="cave" else 0)
+
+
+func _adventure_dc(a: Dictionary) -> int:
+	var memory: Dictionary=Adventure.region(_player.adventure,a.region)
+	return 12+mini(4,int(memory.peril)/4)+(1 if a.kind=="night" else 0)
+
+
+func _adventure_gold(a: Dictionary, generous: bool) -> int:
+	return (12+int(a.level)*3) * (1 if generous else 2)
+
+
+func _adventure_choice(option: String) -> bool:
+	var data: Dictionary=_player.adventure
+	var a: Dictionary=data.active
+	if a.is_empty() or a.map!=state.mapId or state.notice.get("adventure_id",-1)!=a.id: return false
+	var marker: Dictionary=Adventure.marker(a)
+	if _distance(_point(marker),_point(_player))>1: return false
+	var scene: Dictionary=Adventure.SCENES[a.kind]
+	match a.stage:
+		"offer":
+			if option=="ignore": return _finish_adventure("lost")
+			if option not in ["prepare","follow"]: return false
+			if option=="prepare":
+				if not _player.inventory.has(scene.supply): return false
+				_remove_item(scene.supply)
+				a.prepared=true
+			a.stage="site"
+			_sync_adventure()
+			_open_notice("dialog",scene.title,"Você acompanha a pista. "+scene.site+" está assinalado no Atlas e no Diário.")
+		"site":
+			if option=="test":
+				a.roll=Adventure.dice(data,a,_adventure_bonus(a),_adventure_dc(a))
+				var roll: Dictionary=a.roll
+				a.method="test"
+				a.stage="return" if roll.success else "detour"
+				_sync_adventure()
+				_open_notice("dialog",scene.title,"D20 %d + %d = %d / CD %d · %s\n%s\n%s" % [roll.die,roll.bonus,roll.die+roll.bonus,roll.dc,"Sucesso" if roll.success else "Falha",scene.success if roll.success else scene.failure,"Volte a "+a.name+"." if roll.success else "A nova pista está no Atlas."])
+			elif option=="fight" and not a.threat.is_empty():
+				var blocked:=_adventure_forbidden()
+				blocked[_point(a.site)]=true
+				blocked[_point(_player)]=true
+				var spawn: Vector2i=_adventure_tile(_point(a.site),2,5,blocked,Adventure.rng(data,23))
+				if spawn==NO_TILE:
+					_open_notice("dialog",scene.title,"A criatura recuou entre as pedras. Você pode resolver a situação por investigação.")
+					a.threat=""
+					return false
+				a.enemy=_adventure_enemy(a,spawn)
+				a.stage="combat"
+				a.method="combat"
+				_sync_adventure()
+				_open_notice("dialog",scene.title,"A criatura apareceu! Termine a conversa para iniciar o combate.")
+			else: return false
+		"detour":
+			if option not in ["detour","force"]: return false
+			var cost:=0
+			_player.worldMinutes=fposmod(float(_player.worldMinutes)+(5.0 if option=="force" else 35.0),1440.0)
+			if option=="force":
+				cost=mini(maxi(0,int(_player.hp)-1),maxi(1,roundi(float(_player.maxHp)*0.12)))
+				_player.hp-=cost
+			a.method="forced" if option=="force" else "detour"
+			a.stage="return"
+			_sync_adventure()
+			_open_notice("dialog",scene.title,("Você abre caminho, sofrendo %d de dano." % cost if cost>0 else "Você encontra uma rota segura.")+" O objetivo foi recuperado; volte a "+a.name+".")
+		"return":
+			if option not in ["share","keep"]: return false
+			return _finish_adventure("good" if option=="share" else "profit")
+		_: return false
+	return true
+
+
+func _adventure_defeat(enemy: Dictionary) -> void:
+	var a: Dictionary=_player.adventure.active
+	if a.is_empty() or a.stage!="combat" or a.get("enemy",{}).get("id")!=enemy.id: return
+	enemy.alive=false
+	a.erase("enemy")
+	a.stage="return"
+	a.method="combat"
+	_clear_action()
+	_sync_adventure()
+	_record("Ameaça vencida! Retorne a "+a.name+" para decidir o destino do achado.","quest")
+
+
+func abandon_adventure() -> bool:
+	if state.is_empty() or _player.adventure.active.is_empty() or state.notice!=null: return false
+	return _finish_adventure("lost")
+
+
+func _finish_adventure(result: String) -> bool:
+	var data: Dictionary=_player.adventure
+	var a: Dictionary=data.active
+	if a.is_empty(): return false
+	var scene: Dictionary=Adventure.SCENES[a.kind]
+	var reward: String=""
+	if result!="lost":
+		var gold: int=_adventure_gold(a,result=="good")
+		var xp: int=24+int(a.level)*8
+		_player.gold+=gold
+		_award_xp(xp)
+		_add_item(scene.reward,1)
+		reward="\n%d moedas · %d XP · %s" % [gold,xp,Content.ITEMS[scene.reward].name]
+	var h: Dictionary=Adventure.record_outcome(data,a,result)
+	_clear_action()
+	_sync_adventure()
+	_record(("Aventura encerrada · " if result=="lost" else "Aventura concluída · ")+h.title,"quest")
+	var memory: Dictionary=Adventure.region(data,h.region)
+	_open_notice("dialog",h.title,h.text+reward+"\nConfiança regional %d · Perigo %d." % [memory.trust,memory.peril])
 	return true

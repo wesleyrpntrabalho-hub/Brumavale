@@ -81,4 +81,10 @@ func _draw() -> void:
 			if f.kind=="trap": color = Color("#7a9786") if flags.get(f.disabled_by,false) else Color("#dc8272")
 			if f.kind=="survey": color=Color("#78debb") if flags.get(f.id,false) else Color("#b9dcf3")
 			draw_circle(origin+(Vector2(f.x,f.y)+Vector2(.5,.5))*scale_factor,2.6,color)
+		for marker in _state.get("adventureSites",[]):
+			if not area.has_point(Vector2i(marker.x,marker.y)): continue
+			var center:=origin+(Vector2(marker.x,marker.y)+Vector2(.5,.5))*scale_factor
+			draw_circle(center,5,Color("#483358"))
+			draw_arc(center,5,0,TAU,20,Color("#debcff"),1.7)
+			draw_circle(center,2,Color("#ead4ff"))
 		draw_circle(origin+(Vector2(player.x,player.y)+Vector2(0.5,0.5))*scale_factor,4,Color.WHITE)

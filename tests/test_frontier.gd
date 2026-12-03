@@ -57,7 +57,7 @@ func _run()->void:
 		mobs+=m.enemies.size()-old.enemies.size()
 		resources+=m.resources.size()-old.resources.size()
 		check(m.width==old.width*3 and m.height==old.height*2 and m.tiles.size()==m.height,"sixfold area "+id)
-		check(m.start==old.start and m.exits==old.exits and m.npcs==old.npcs,"preserved locations "+id)
+		check(m.start==old.start and m.exits==old.exits and m.npcs.slice(0,old.npcs.size())==old.npcs,"preserved locations "+id)
 		check(m.enemies.slice(0,old.enemies.size())==old.enemies and m.resources.slice(0,old.resources.size())==old.resources,"legacy entities "+id)
 		check(m.zones.size()==5,"five sectors "+id)
 		var cuts: Array=C.FRONTIER.REGIONS[id].cuts
@@ -169,10 +169,10 @@ func _run()->void:
 	await process_frame
 	check(world._chunk_nodes.size()>0 and world._ground_cache.size()<=16,"bounded visible cache")
 	check(world.tile_at(world._overlay.to_global(Vector2(target*16)+Vector2(8,8)))==target,"touch in distant sector")
-	# All exploration flags survive the new save version; malformed v8 missing
+	# All exploration flags survive the new save version; malformed v9 missing
 	# spawn data is still rejected rather than resetting the campaign.
 	var saved: Dictionary=model.save()
-	check(saved.version==8 and model.restore(JSON.stringify(saved)),"v8 round trip distant sector")
+	check(saved.version==9 and model.restore(JSON.stringify(saved)),"v9 round trip distant sector")
 	for id in C.MAPS:
 		check(model._explored_flag(C.MAPS[id].survey.treasure),"saved mission "+id)
 	var corrupt: Dictionary=saved.duplicate(true)

@@ -6,6 +6,8 @@ const MAX_CACHED_CHUNKS := 16
 const VILLAGE := preload("res://assets/world/vila_do_vale.tscn")
 const CAVE := preload("res://assets/world/mina_do_breu.tscn")
 const Visuals := preload("res://game/visuals.gd")
+const Lore := preload("res://game/living_rules.gd")
+const Living := preload("res://game/living_world.gd")
 const Rules := preload("res://game/combat_rules.gd")
 const SCENERY := Visuals.SCENERY
 const ENEMIES := Visuals.MONSTERS
@@ -370,7 +372,8 @@ func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Textur
 	var hair := _color(appearance.get("hair", "#382a29"), Color("#382a29"))
 	var skin := _color(appearance.get("skin", "#c78662"), Color("#c78662"))
 	var tunic := _color(appearance.get("tunic", "#4c8a77"), Color("#4c8a77"))
-	var cache_key := "%d/%d/%d/%s/%s/%s" % [class_index, direction, phase, hair.to_html(), skin.to_html(), tunic.to_html()]
+	var ancestry: String=Lore.race_id(appearance)
+	var cache_key := "%d/%d/%d/%s/%s/%s/%s" % [class_index, direction, phase, hair.to_html(), skin.to_html(), tunic.to_html(),ancestry]
 	if _hero_textures.has(cache_key):
 		return _hero_textures[cache_key]
 	if _art_source == null:
@@ -388,6 +391,31 @@ func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Textur
 				image.set_pixelv(index, _tint(skin, pixel.g))
 			elif pixel.b > 0.2 and pixel.r == 0.0 and pixel.g == 0.0:
 				image.set_pixelv(index, _tint(tunic, pixel.b))
+	# Original racial motifs follow the existing pixel silhouette and palette.
+	var pigment: Color=Color(Living.RACES[ancestry].color)
+	match ancestry:
+		"sylvan":
+			for sign_x in [-1,1]:
+				for i in 4:
+					image.fill_rect(Rect2i(24+sign_x*(9+i)-1,13-i,2,3),skin.darkened(.2))
+				image.set_pixel(24+sign_x*12,10,pigment)
+		"forgekin":
+			image.fill_rect(Rect2i(15,11,18,2),Color("#796749"))
+			image.fill_rect(Rect2i(16,11,16,1),pigment)
+			image.fill_rect(Rect2i(23,12,2,3),pigment)
+		"veiled":
+			for side in [-1,1]:
+				for i in 5:
+					image.fill_rect(Rect2i(24+side*(7+i)-1,8-i,2,3),Color("#483a60"))
+				image.set_pixel(24+side*11,4,pigment)
+		"tideborn":
+			for side in [-1,1]:
+				for i in 4:
+					image.fill_rect(Rect2i(24+side*(9+i)-1,14+i,2,2),pigment.darkened(float(i)*.12))
+		"astral":
+			for i in 5:
+				image.set_pixel(22+i,8+absi(i-2),pigment)
+			image.fill_rect(Rect2i(23,7,2,4),Color("#fff2b8"))
 	if _hero_textures.size() >= 128:
 		_hero_textures.clear()
 	var texture := ImageTexture.create_from_image(image)
@@ -514,11 +542,17 @@ func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: in
 
 func _draw_npc(foot: Vector2, npc: Dictionary) -> void:
 	var merchant: bool = npc.get("kind", "") == "merchant"
-	_draw_hero(foot, MERCHANT if merchant else ELDER, "down", 0)
+	var story: bool=npc.get("kind")=="story" and Living.QUESTS.has(npc.id)
+	var appearance: Dictionary=MERCHANT if merchant else ELDER
+	if story:
+		appearance=ELDER.duplicate()
+		appearance.race=Living.QUESTS[npc.id].race
+		appearance.tunic=Living.RACES[appearance.race].color
+	_draw_hero(foot, appearance, "down", 0)
 	var stage: String = _state.get("quest", {}).get("stage", "available")
 	if npc.id == "elder" and stage == "complete":
 		return
-	if _state.get("quest",{}).get("expeditions",{}).get(_map_id,{}).get("stage") == "complete" and not merchant and npc.id != "elder":
+	if _state.get("quest",{}).get("expeditions",{}).get(_map_id,{}).get("stage") == "complete" and not merchant and not story and npc.id != "elder":
 		return
 	var position := foot - Vector2(0, 27 + int(_time * 2.5) % 2)
 	_overlay.draw_rect(Rect2(position - Vector2(5, 6), Vector2(10, 10)), Color("#151e24df"))
@@ -526,7 +560,17 @@ func _draw_npc(foot: Vector2, npc: Dictionary) -> void:
 	var quest: Dictionary = _state.get("quest",{})
 	var player: Dictionary = _state.get("player",{})
 	var marker := "!"
-	if CONTENT.QUESTS.has(_map_id) and CONTENT.QUESTS[_map_id].npc==npc.id:
+	if story:
+		var progress: Dictionary=player.get("sideQuests",{}).get(npc.id,{})
+		var q: Dictionary=Living.QUESTS[npc.id]
+		if progress.get("stage")=="complete": return
+		if progress.get("stage")=="active":
+			var ready: bool=Lore.task_ready(q[progress.branch].task,player,progress)
+			gold=Color("#9ce5a2") if ready else Color("#9fcee5")
+			marker="?" if ready else "…"
+		elif player.get("level",1)<q.level: gold=Color("#b2b9c3")
+		else: gold=Color("#cdb0ef")
+	elif CONTENT.QUESTS.has(_map_id) and CONTENT.QUESTS[_map_id].npc==npc.id:
 		var task: Dictionary = CONTENT.QUESTS[_map_id]
 		var progress: Dictionary = quest.get("expeditions",{}).get(_map_id,{})
 		if player.get("level",1)<task.level and progress.is_empty():
@@ -552,6 +596,7 @@ func _draw_npc(foot: Vector2, npc: Dictionary) -> void:
 func _draw_loot(foot: Vector2, loot: Dictionary) -> void:
 	var quality := 0
 	for n in loot.get("rolls",{}).values(): quality = clampi(maxi(quality,int(n)),0,3)
+	if loot.get("rareCorpse",false): quality=3
 	if quality>0:
 		var hue := [Color.TRANSPARENT,Color("#a8e18b"),Color("#a2d7ff"),Color("#efbbff")][quality] as Color
 		_overlay.draw_circle(foot+Vector2(0,-3),8,Color(hue,0.20+sin(_time*4)*0.04))
@@ -580,7 +625,8 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var enemy_kind := str(enemy.get("type", "mushling"))
 	var targeted: bool = enemy.get("id") == _state.get("targetId")
 	var elite: bool=enemy.get("elite",false)
-	var boss: bool = elite or _is_boss(enemy_kind)
+	var rare: bool=enemy.get("rare",false)
+	var boss: bool = elite or rare or _is_boss(enemy_kind)
 	if targeted:
 		var radius := 12.0 if boss else 7.5
 		var arc := PackedVector2Array()
@@ -593,11 +639,14 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var row: int = Visuals.monster_row(enemy_kind)
 	if row>=0:
 		_shadow(foot,10.0 if boss else 7.0)
-		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),Color("#f6d48f") if elite else Color.WHITE)
+		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),Color("#dcb3ff") if rare else (Color("#f6d48f") if elite else Color.WHITE))
 	else:
 		var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
 		_draw_new_monster(foot,spec,boss,frame)
-	if elite:
+	if rare:
+		_overlay.draw_arc(foot-Vector2(0,4),12,0,TAU,24,Color("#c998f6"),1.5)
+		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-11,-39),"RARO",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#e9baff"))
+	elif elite:
 		_overlay.draw_arc(foot-Vector2(0,4),10,0,TAU,20,Color("#e3b86b"),1.3)
 		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-10,-38),"ELITE",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#fce19e"))
 	if enemy.get("enraged",false):
@@ -995,6 +1044,10 @@ func _draw_feature(foot: Vector2, data: Dictionary) -> void:
 				_overlay.draw_rect(Rect2(origin+Vector2(-8,-12),Vector2(16,12)),dark)
 				for i in 4: _overlay.draw_rect(Rect2(origin+Vector2(-7,-11+i*3),Vector2(14,2)),metal.darkened(i*.13))
 			_overlay.draw_circle(origin+Vector2(0,-17),2,gold if not used else Color("#9ce7bd"))
+		"buried":
+			_overlay.draw_rect(Rect2(origin+Vector2(-6,-5),Vector2(12,5)),Color("#665641").darkened(.18 if used else 0.0))
+			_overlay.draw_polyline(PackedVector2Array([origin+Vector2(-5,-3),origin+Vector2(-2,-5),origin+Vector2(2,-2),origin+Vector2(5,-5)]),Color("#a39370") if not used else Color("#514c3b"),1)
+			if not used: _overlay.draw_rect(Rect2(origin+Vector2(1,-7),Vector2(2,2)),Color("#c1ad79"))
 		"chest":
 			_shadow(origin,8)
 			_overlay.draw_rect(Rect2(origin+Vector2(-7,-8),Vector2(14,8)),Color("#745139"))

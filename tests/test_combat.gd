@@ -68,7 +68,7 @@ func _run() -> void:
 	old.player.inventory.erase("antidote")
 	check(model.restore(JSON.stringify(old)),"v6 migrated")
 	p=model.state.player
-	check(p.level==10 and p.inventory.rune_fire==2 and p.inventory.rune_ice==2 and model.save().version==8,"migrated level and starter contents")
+	check(p.level==10 and p.inventory.rune_fire==2 and p.inventory.rune_ice==2 and model.save().version==9,"migrated level and starter contents")
 	model._destination("frosthold",C.MAPS.frosthold.start)
 	var foe:=place(model,"frost_wolf",1,2)
 	check(not foe.is_empty(),"frost target accessible")

@@ -305,6 +305,12 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"claim_faction":
 			model.claim_faction()
 			_save_game()
+		"ancestry":
+			model.choose_ancestry(str(payload))
+			_save_game()
+		"dialogue_choice":
+			model.dialogue_choice(str(payload))
+			_save_game()
 		"buy":
 			model.buy(payload)
 			_save_game()

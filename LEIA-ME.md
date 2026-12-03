@@ -1,6 +1,16 @@
-# BRUMAVALE — 1.7.0: Fronteiras do Vale
+# BRUMAVALE — 1.8.0: Mundo Vivo
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades da 1.8.0 — Mundo Vivo
+
+- **Seis ancestralidades originais:** Humano, Silvano, Pétreo, Velado, Mareano e Astral, com vantagens, particularidades, resistências e aparência próprias. A classe inicial não limita as armas. Em saves antigos, escolha uma única vez em Menu → Ficha do personagem, estando numa cidade; nada do progresso é apagado.
+- **17 histórias originais**, cada qual com duas abordagens (ajuda/investigação ou combate), novos habitantes nos mapas existentes, objetivos e desfechos distintos. Testes de d20 somam bônus de ancestralidade e nível; mesmo ao falhar, é possível concluir. Sucesso dá reputação extra. O diário registra escolhas e progresso. São **60 missões** contando campanha e exploração anteriores.
+- **Reputação regional:** descontos de até 15% por confiança; estoques exclusivos da vila, porto e capital, especialidades de cada comerciante e preços de venda locais.
+- **25 variantes raras:** 10% de chance de surgirem após o retorno de um inimigo específico; dano aumentado e ataques especiais, mais XP e chance de relíquia única. O bestiário registra os encontros. Dez encantamentos em três graduações, até dois por equipamento; a mochila conserva a melhor combinação de cada tipo de item. Conjuntos concedem bônus progressivos por peça. Três novas peças do Caminhante, três relíquias dos Errantes e dois tônicos.
+- **29 tesouros enterrados**, um por mapa, com 29 enigmas originais. Procure a terra remexida perto dos setores intermediários; a pá é reutilizável e cada recompensa só pode ser recolhida uma vez.
+- Save v9 migra saves v1–v8. Mantidos os 29 mapas expandidos, a progressão por uso (sem compra de habilidades por XP), os controles por toque, a arte pixelada e o grupo cooperativo opcional.
+- Testes automatizados em `tests/test_living_world.gd` cobrem as 34 abordagens de missão, os 29 enigmas, a migração, as seis aparências, os conjuntos, os encantamentos, o comércio e a interface. Teste físico em Android continua pendente.
 
 ## Novidades da 1.7.0 — Fronteiras do Vale
 

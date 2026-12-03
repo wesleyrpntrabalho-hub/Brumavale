@@ -46,6 +46,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_visuals.gd
           timeout 90 godot --headless --script tests/test_combat.gd
           timeout 90 godot --headless --script tests/test_frontier.gd
+          timeout 90 godot --headless --script tests/test_living_world.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -111,4 +112,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.7.0 • Fronteiras do Vale • conteúdo $REVISION" --notes "Fronteiras do Vale: seis vezes a área dos mesmos 29 mapas (401.280 quadrículas), 145 setores contínuos, 790 novos pontos de surgimento e 555 recursos adicionais, 29 missões de exploração e 87 baús; 25 vigias de elite e oito itens exclusivos. Atlas geral e local, carregamento em blocos 24x24, pixel art preservada. As 14 missões anteriores e a progressão por uso permanecem. Save v8 migra v1-v7. APK gratuito, atualização automática de conteúdo ao iniciar." --latest
+          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.8.0 • Mundo Vivo • conteúdo $REVISION" --notes "Seis ancestralidades originais, ficha e testes d20; 17 missões com duas abordagens (60 missões no total), escolhas e reputação regional; 25 variantes raras, três relíquias exclusivas, dez encantamentos em três graduações, conjuntos progressivos, comércio regional e 29 tesouros enterrados com enigmas. Mantidos os 29 mapas expandidos, a progressão por uso, a pixel art e o cooperativo opcional. Save v9 migra v1-v8. APK gratuito, atualização automática de conteúdo ao iniciar." --latest

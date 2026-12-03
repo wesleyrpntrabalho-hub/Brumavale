@@ -7307,6 +7307,7 @@ const BASE_MAPS = {
 }
 
 const FRONTIER = preload("res://game/expanded_world.gd")
+const LORE = preload("res://game/living_world.gd")
 static var MAPS: Dictionary = _expanded_maps()
 
 static func _expanded_maps() -> Dictionary:
@@ -7325,6 +7326,8 @@ static func _expanded_maps() -> Dictionary:
 		map["features"] = map.get("features",[]) + extra.features
 		map["zones"] = extra.zones
 		map["survey"] = extra.survey
+		map.npcs.append_array(LORE.NPCS.get(id,[]))
+		map.features.append(LORE.SECRETS[id])
 	return result
 
 const PUZZLES = {"archive":{"order":["archive_sun","archive_moon","archive_star"],"flag":"archive_solved"}}
@@ -9454,6 +9457,107 @@ const ITEMS = {
 		"icon": "sword",
 		"description": "Espólio raro dos vigias das fronteiras. Poder ofensivo reforçado.",
 		"attack": 140
+	},
+	"living_ring": {
+		"name": "Anel do Caminhante",
+		"kind": "equipment",
+		"slot": "ring",
+		"defense": 1,
+		"level": 1,
+		"sell": 32,
+		"icon": "gem",
+		"rarity": "Raro",
+		"description": "Parte do conjunto Caminhante: 1, 2 e 3 peças concedem bônus cumulativos.",
+		"attack": 1,
+		"buy": 65,
+		"set": "wanderer"
+	},
+	"living_boots": {
+		"name": "Botas do Caminhante",
+		"kind": "equipment",
+		"slot": "boots",
+		"defense": 3,
+		"level": 10,
+		"sell": 95,
+		"icon": "armor",
+		"rarity": "Raro",
+		"description": "Parte do conjunto Caminhante: 1, 2 e 3 peças concedem bônus cumulativos.",
+		"buy": 190,
+		"set": "wanderer"
+	},
+	"living_helm": {
+		"name": "Elmo do Caminhante",
+		"kind": "equipment",
+		"slot": "head",
+		"defense": 7,
+		"level": 25,
+		"sell": 150,
+		"icon": "armor",
+		"rarity": "Raro",
+		"description": "Parte do conjunto Caminhante: 1, 2 e 3 peças concedem bônus cumulativos.",
+		"buy": 300,
+		"set": "wanderer"
+	},
+	"rare_wanderer_ring": {
+		"name": "Anel do Errante",
+		"kind": "equipment",
+		"slot": "ring",
+		"defense": 3,
+		"level": 10,
+		"sell": 35,
+		"icon": "gem",
+		"rarity": "Lendário",
+		"description": "Relíquia exclusiva dos errantes raros.",
+		"attack": 2
+	},
+	"rare_wanderer_amulet": {
+		"name": "Amuleto do Errante",
+		"kind": "equipment",
+		"slot": "accessory",
+		"attack": 4,
+		"defense": 4,
+		"level": 10,
+		"rarity": "Lendário",
+		"sell": 84,
+		"icon": "gem",
+		"description": "Relíquia exclusiva dos errantes raros.",
+		"resists": {
+			"shadow": 0.12,
+			"light": 0.08
+		}
+	},
+	"rare_wanderer_blade": {
+		"name": "Lâmina do Errante",
+		"kind": "equipment",
+		"slot": "weapon",
+		"branch": "greatsword",
+		"rarity": "Lendário",
+		"sell": 245,
+		"level": 42,
+		"mastery": 26,
+		"icon": "sword",
+		"description": "Relíquia exclusiva dos errantes raros.",
+		"attack": 107
+	},
+	"tide_tonic": {
+		"name": "Tônico de Maré",
+		"kind": "consumable",
+		"heal": 95,
+		"buy": 25,
+		"sell": 11,
+		"rarity": "Incomum",
+		"icon": "health",
+		"description": "Especialidade do Porto da Maré. Recupera 95 PV."
+	},
+	"aurora_tonic": {
+		"name": "Elixir da Aurora",
+		"kind": "consumable",
+		"mana": 110,
+		"buy": 35,
+		"sell": 15,
+		"rarity": "Incomum",
+		"icon": "mana",
+		"description": "Especialidade da capital. Recupera 110 mana."
 	}
 }
 
@@ -11271,6 +11375,64 @@ const RECIPES = {
 			"herb": 2
 		},
 		"gold": 2
+	},
+	"living_ring": {
+		"item": "living_ring",
+		"quantity": 1,
+		"profession": "smithing",
+		"level": 2,
+		"materials": {
+			"copper": 4,
+			"rune_fragment": 1
+		},
+		"gold": 12
+	},
+	"living_boots": {
+		"item": "living_boots",
+		"quantity": 1,
+		"profession": "smithing",
+		"level": 5,
+		"materials": {
+			"iron_ore": 5,
+			"oak": 3,
+			"rune_fragment": 2
+		},
+		"gold": 35
+	},
+	"living_helm": {
+		"item": "living_helm",
+		"quantity": 1,
+		"profession": "smithing",
+		"level": 8,
+		"materials": {
+			"silver_ore": 5,
+			"ancient_wood": 3,
+			"rune_fragment": 3
+		},
+		"gold": 65
+	},
+	"tide_tonic": {
+		"item": "tide_tonic",
+		"quantity": 2,
+		"profession": "alchemy",
+		"level": 3,
+		"materials": {
+			"herb": 2,
+			"fish": 2
+		},
+		"gold": 6
+	},
+	"aurora_tonic": {
+		"item": "aurora_tonic",
+		"quantity": 2,
+		"profession": "alchemy",
+		"level": 6,
+		"materials": {
+			"sage": 2,
+			"salmon": 2,
+			"rune_fragment": 1
+		},
+		"gold": 12
 	}
 }
 
@@ -11336,19 +11498,42 @@ const SETS = {
 		"name": "Conjunto Vigília",
 		"attack": 6,
 		"defense": 4,
-		"description": "Equipe a armadura e o amuleto para ativar o bônus."
+		"description": "Cada peça concede um bônus parcial; equipe armadura e amuleto para o bônus completo."
 	},
 	"frost": {
 		"name": "Conjunto Inverno",
 		"attack": 12,
 		"defense": 8,
-		"description": "Equipe a armadura e o amuleto para ativar o bônus."
+		"description": "Cada peça concede um bônus parcial; equipe armadura e amuleto para o bônus completo."
 	},
 	"eclipse": {
 		"name": "Conjunto Eclipse",
 		"attack": 24,
 		"defense": 16,
-		"description": "Equipe a armadura e o amuleto para ativar o bônus."
+		"description": "Cada peça concede um bônus parcial; equipe armadura e amuleto para o bônus completo."
+	},
+	"wanderer": {
+		"name": "Conjunto Caminhante",
+		"attack": 5,
+		"defense": 5,
+		"stages": [
+			{
+				"attack": 1,
+				"defense": 1
+			},
+			{
+				"attack": 3,
+				"defense": 3
+			},
+			{
+				"attack": 5,
+				"defense": 5,
+				"resists": {
+					"poison": 0.08,
+					"ice": 0.08
+				}
+			}
+		]
 	}
 }
 

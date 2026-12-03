@@ -4,6 +4,8 @@ signal action(name: String, payload: Variant)
 
 const Content = preload("res://game/content.gd")
 const Model = preload("res://game/model.gd")
+const Lore = preload("res://game/living_rules.gd")
+const Living = preload("res://game/living_world.gd")
 const Rules = preload("res://game/combat_rules.gd")
 
 const INK := Color("101711")
@@ -14,7 +16,7 @@ const BORDER := Color("505a46")
 const PANEL := Color("1c251e")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
-const TITLES := {"inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
+const TITLES := {"identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
 const MapView = preload("res://game/map_view.gd")
 const FeedScroll = preload("res://game/feed_scroll.gd")
 const Visuals = preload("res://game/visuals.gd")
@@ -51,9 +53,11 @@ const PALETTES := [
 
 var avatar_texture_provider: Callable
 
-var _avatar := {"name": "Ari", "classId": "guardian", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77"}
+var _avatar := {"name": "Ari", "race":"human", "classId": "guardian", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77"}
 var _state: Dictionary = {}
 var _class_buttons: Dictionary = {}
+var _race_buttons: Dictionary = {}
+var _race_description: Label
 var _swatches: Array = []
 var _tabs: Dictionary = {}
 var _bars: Dictionary = {}
@@ -242,7 +246,8 @@ func update_state(state: Dictionary) -> void:
 	var avatar: Dictionary = player.get("avatar", {})
 	var spec: Dictionary = Content.CLASSES.get(avatar.get("classId", "guardian"), {})
 	_player_name.text = str(avatar.get("name", "Andarilho"))
-	_player_class.text = "%s · Nível %d" % [spec.get("name", "Aventureiro"), player.get("level", 1)]
+	_player_class.text = "%s · Nv. %d" % [Lore.race(avatar).name, player.get("level", 1)]
+	_player_class.tooltip_text=str(spec.get("name","Aventureiro"))+" · "+Lore.race(avatar).name
 	var avatar_key := str(avatar)
 	if _player_portrait_key != avatar_key:
 		_player_portrait_key = avatar_key
@@ -282,7 +287,7 @@ func update_state(state: Dictionary) -> void:
 		for enemy in state.get("enemies", []):
 			if enemy.get("id") == target_id and enemy.get("alive", false):
 				var enemy_spec: Dictionary = Content.ENEMY_TYPES.get(enemy.get("type"), {})
-				_target_label.text = "%s · %d/%d PV\n%s" % [enemy.get("elite_name",enemy_spec.get("name", "Alvo")), enemy.get("hp", 0), enemy.get("maxHp", 0), Rules.weakness_brief(str(enemy.type))]
+				_target_label.text = "%s · %d/%d PV\n%s" % [Lore.enemy_name(enemy,enemy_spec.get("name", "Alvo")), enemy.get("hp", 0), enemy.get("maxHp", 0), Rules.weakness_brief(str(enemy.type))]
 				_target_label.tooltip_text = "Fraquezas: "+Rules.affinity_text(enemy.type,true)+"\nResistências: "+Rules.affinity_text(enemy.type,false)+"\nAtaque: "+Rules.element_name(Rules.attack_element(enemy.type))
 				found_target = true
 				break
@@ -433,6 +438,12 @@ func _build_menu() -> void:
 	_menu_title = _label("Brumavale", 68, PAPER, true)
 	title_block.add_child(_menu_title)
 	title_block.add_child(_wrap("A mina voltou a brilhar. A vila precisa de alguém que descubra por quê.", 15, QUIET))
+	var saved := _box_row(6)
+	saved.alignment = BoxContainer.ALIGNMENT_CENTER
+	_editor_body.add_child(saved)
+	_continue_button = _button("Continuar", _command.bind("continue"))
+	saved.add_child(_continue_button)
+	saved.add_child(_button("Importar save", _command.bind("import_save")))
 	var page := PanelContainer.new()
 	page.add_theme_stylebox_override("panel", _box(Color("1a231bed"), BORDER, 1, 5, 14))
 	_editor_body.add_child(page)
@@ -459,7 +470,24 @@ func _build_menu() -> void:
 	heading.add_child(portrait_frame)
 	_hero_preview = _texture()
 	portrait_frame.add_child(_hero_preview)
-	form.add_child(_label("CLASSE", 11, GOLD))
+	form.add_child(_label("ANCESTRALIDADE · SEM RESTRIÇÃO DE ARMAS",11,GOLD))
+	var race_row: HBoxContainer
+	var index:=0
+	for id in Living.RACES:
+		if index%3==0:
+			race_row=_box_row(5)
+			form.add_child(race_row)
+		var ancestry: Dictionary=Living.RACES[id]
+		var option:=_button(ancestry.symbol+"\n"+ancestry.name,_select_race.bind(id),49)
+		option.toggle_mode=true
+		option.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		option.add_theme_font_size_override("font_size",13)
+		_race_buttons[id]=option
+		race_row.add_child(option)
+		index+=1
+	_race_description=_wrap("",13,QUIET)
+	form.add_child(_race_description)
+	form.add_child(_label("CLASSE INICIAL", 11, GOLD))
 	var choices := _box_row(5)
 	form.add_child(choices)
 	for class_id in ["guardian", "scout", "mystic"]:
@@ -497,12 +525,11 @@ func _build_menu() -> void:
 	form.add_child(_start_button)
 	_message = _wrap("", 13, GOLD)
 	form.add_child(_message)
-	var saved := _box_row(6)
-	saved.alignment = BoxContainer.ALIGNMENT_CENTER
-	form.add_child(saved)
-	_continue_button = _button("Continuar", _command.bind("continue"))
-	saved.add_child(_continue_button)
-	saved.add_child(_button("Importar save", _command.bind("import_save")))
+	_update_creator()
+
+
+func _select_race(id: String) -> void:
+	_avatar.race=id
 	_update_creator()
 
 
@@ -517,6 +544,8 @@ func _select_color(key: String, hex: String) -> void:
 
 
 func _update_creator() -> void:
+	for id in _race_buttons: _race_buttons[id].set_pressed_no_signal(id==_avatar.race)
+	_race_description.text=Living.RACES[_avatar.race].description
 	for id in _class_buttons:
 		_class_buttons[id].set_pressed_no_signal(id == _avatar.classId)
 	for swatch in _swatches:
@@ -880,7 +909,8 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	var item: Dictionary = Content.ITEMS[id]
 	var inventory: Dictionary = player.get("inventory", {})
 	var worn: bool = id in player.get("equipment", {}).values()
-	var card := _list_card(GOLD if worn and kind=="use" else Color("899678"))
+	var accent:=Color.from_string({"Raro":"#80bada","Épico":"#ba92e6","Lendário":"#ebbd70","Mítico":"#e67f85"}.get(item.get("rarity",""),"#899678"),Color("899678"))
+	var card := _list_card(GOLD if worn and kind=="use" else accent)
 	card.set_meta("item_id",id)
 	var body := _box_column(6)
 	card.add_child(body)
@@ -932,15 +962,22 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	if not tags.is_empty():
 		body.add_child(_wrap(" · ".join(tags), 12, GOLD))
 	body.add_child(_wrap(str(item.get("description", "")), 13, QUIET))
+	if kind!="buy" and item.kind=="equipment":
+		for affix in Lore.normalize_affixes(player.get("affixes",{}).get(id,[]),item):
+			body.add_child(_wrap("✦ "+Lore.affix_text(affix),13,Color("#cdb1ed")))
+	if Content.SETS.has(item.get("set","")):
+		var set_id: String=item.set
+		body.add_child(_wrap("Conjunto "+Content.SETS[set_id].name+" · %d peças equipadas" % int(player.get("setCounts",{}).get(set_id,0)),12,Color("#a8ddc6")))
 	for species in Content.HUNT_DROPS:
 		if Content.HUNT_DROPS[species].item==id:
 			body.add_child(_wrap("Espólio exclusivo: "+Content.ENEMY_TYPES[species].name,12,GOLD))
 	var choice: Button
 	if kind == "buy":
-		choice = _button("Comprar · %d moedas" % item.buy, _command.bind("buy", id), 34)
-		choice.disabled = player.get("gold", 0) < item.buy
+		var price: int=Lore.buy_price(str(_notice.get("merchant","")),id,item,player)
+		choice = _button("Comprar · %d moedas" % price, _command.bind("buy", id), 34)
+		choice.disabled = player.get("gold", 0) < price
 	elif kind == "sell" and item.has("sell"):
-		choice = _button("Vender · %d moedas" % item.sell, _command.bind("sell", id), 34)
+		choice = _button("Vender · %d moedas" % Lore.sell_price(str(_notice.get("merchant","")),id,item), _command.bind("sell", id), 34)
 		choice.disabled = (worn and int(inventory.get(id, 0)) <= 1) or _quest_reserved(id)
 		if _quest_reserved(id): choice.text="Reservado à missão"
 	elif kind == "use" and item.kind == "consumable":
@@ -979,9 +1016,11 @@ func _refresh_panel() -> void:
 	var signature := _active_panel
 	match _active_panel:
 		"inventory":
-			signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"),player.get("refinements"),player.get("quality"),_state.mapId,_inventory_filter,player.get("selectedRune"),player.get("afflictions"),player.get("torchLit"),ceili(float(player.get("torchTime",0))),ceili(float(_state.get("cooldowns",{}).get("healthPotion",0))),ceili(float(_state.get("cooldowns",{}).get("manaPotion",0)))])
+			signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"),player.get("refinements"),player.get("quality"),player.get("affixes"),player.get("setCounts"),_state.mapId,_inventory_filter,player.get("selectedRune"),player.get("afflictions"),player.get("torchLit"),ceili(float(player.get("torchTime",0))),ceili(float(_state.get("cooldowns",{}).get("healthPotion",0))),ceili(float(_state.get("cooldowns",{}).get("manaPotion",0)))])
 		"journal":
-			signature += str([quest, log, _state.get("mapId"), player.get("inventory"),player.get("exploration")])
+			signature += str([quest, log, _state.get("mapId"), player.get("inventory"),player.get("exploration"),player.get("sideQuests"),player.get("localReputation")])
+		"identity":
+			signature += str([player.get("avatar"),player.get("raceChosen"),player.get("level"),player.get("localReputation"),_state.mapId])
 		"skills":
 			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch")])
 		"map":
@@ -999,9 +1038,9 @@ func _refresh_panel() -> void:
 		"property":
 			signature += str([player.get("gold"),player.get("house"),player.get("farm"),player.get("inventory"),_state.mapId,floori(Time.get_unix_time_from_system()) if not player.get("farm",{}).is_empty() else 0])
 		"bestiary":
-			signature += str([player.get("bestiary"),player.get("achievements"),player.get("level"),player.get("discovered"),player.get("refinements"),quest.get("expeditions")])
+			signature += str([player.get("bestiary"),player.get("achievements"),player.get("level"),player.get("discovered"),player.get("refinements"),quest.get("expeditions"),player.get("rareDefeats")])
 		"combat":
-			signature += str([player.get("level"),player.get("equipment"),player.get("inventory"),player.get("selectedRune"),ceili(float(player.get("wardTime",0)))])
+			signature += str([player.get("level"),player.get("equipment"),player.get("inventory"),player.get("selectedRune"),player.get("avatar"),player.get("affixes"),player.get("bonusResists"),ceili(float(player.get("wardTime",0)))])
 		"hunt":
 			var report: Dictionary=player.get("huntReport",{}).duplicate(true)
 			report.seconds=floori(float(report.get("seconds",0)))
@@ -1027,6 +1066,7 @@ func _refresh_panel() -> void:
 			var campaign := _entry_body(_panel_body)
 			campaign.add_child(_wrap("O selo da bruma",15,GOLD))
 			campaign.add_child(_wrap(main_status,13,QUIET))
+			_render_story_journal(player)
 			_panel_body.add_child(_label("Expedições", 17, GOLD, true))
 			for id in Content.QUESTS:
 				var task: Dictionary = Content.QUESTS[id]
@@ -1063,7 +1103,10 @@ func _refresh_panel() -> void:
 			_render_combat(player)
 		"hunt":
 			_render_hunt(player)
+		"identity":
+			_render_identity(player)
 		"settings":
+			_panel_body.add_child(_button("✧ Ficha do personagem",toggle_panel.bind("identity")))
 			_panel_body.add_child(_button("◇ Atlas e mapa local",toggle_panel.bind("map")))
 			_panel_body.add_child(_button("◆ Profissões e fabricação",toggle_panel.bind("professions")))
 			_panel_body.add_child(_button("⚑ Facções e reputação",toggle_panel.bind("factions")))
@@ -1198,12 +1241,13 @@ func _render_exploration(player: Dictionary) -> void:
 			total += 1
 			if player.discovered.has(id): found += 1
 		for f in m.get("features",[]):
-			if f.kind=="chest":
+			if f.kind in ["chest","buried"]:
 				chests += 1
 				if flags.get(f.id,false): opened += 1
 	_panel_body.add_child(_label("Exploração em profundidade",17,GOLD,true))
 	_panel_body.add_child(_wrap("Andares %d/%d · Baús %d/%d" % [found,total,opened,chests],14,GOLD))
 	_panel_body.add_child(_wrap("Toque diretamente em escadas, poços, fendas e mecanismos. Corda e pá são reutilizáveis: compre na loja ou procure suprimentos na mina. Chaves não são consumidas. Passagens de retorno não exigem ferramentas.",13,QUIET))
+	_panel_body.add_child(_wrap("Tesouros enterrados: procure marcas de terra remexida, use a pá e resolva o enigma. Os marcos de exploração dão pistas.",13,QUIET))
 	var map: Dictionary = Content.MAPS[_state.mapId]
 	_render_surveys(player,map)
 	for f in map.get("features",[]):
@@ -1320,7 +1364,7 @@ func _refresh_dialog() -> void:
 	var shop: bool = _notice.get("kind") == "shop"
 	var signature := str(_notice)
 	if shop:
-		signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"), _state.get("quest",{})])
+		signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"), _state.get("quest",{}),player.get("localReputation")])
 	if signature == _shop_signature:
 		return
 	_shop_signature = signature
@@ -1331,7 +1375,7 @@ func _refresh_dialog() -> void:
 		_dialog_body.add_child(_label("%d moedas na bolsa" % player.get("gold", 0), 13, QUIET))
 		_dialog_body.add_child(_label("Comprar", 18, GOLD, true))
 		var avatar: Dictionary = player.get("avatar", {})
-		for id in Content.SHOP_ITEMS:
+		for id in Lore.shop_items(str(_notice.get("merchant","")),Content.SHOP_ITEMS):
 			var item: Dictionary = Content.ITEMS[id]
 			if not item.has("classId") or item.classId == avatar.get("classId"):
 				_dialog_body.add_child(_item_card(id, 0, player, "buy"))
@@ -1340,6 +1384,12 @@ func _refresh_dialog() -> void:
 		for id in inventory:
 			if Content.ITEMS.has(id) and Content.ITEMS[id].has("sell") and int(inventory[id]) > 0:
 				_dialog_body.add_child(_item_card(id, inventory[id], player, "sell"))
+	elif _notice.has("choices"):
+		for option in _notice.choices:
+			var entry:=_entry_body(_dialog_body,Color("#a8b5a0"))
+			entry.add_child(_wrap(option.text,15,GOLD))
+			entry.add_child(_button("Concluir missão" if option.id=="finish" else "Escolher",_command.bind("dialogue_choice",option.id),43,"GoldButton"))
+		_dialog_body.add_child(_button("Voltar",_close_notice,40))
 	else:
 		_dialog_body.add_child(_button("Continuar", _close_notice, 43, "GoldButton"))
 	_dialog_scroll.set_deferred("scroll_vertical", scroll)
@@ -1428,7 +1478,7 @@ func _layout_dialog() -> void:
 		return
 	var width := minf(470.0, size.x - 24.0)
 	var shop: bool = _notice.get("kind") == "shop"
-	var height := minf(size.y - 40.0, 525.0 if shop else 260.0)
+	var height := minf(size.y - 40.0, 525.0 if shop else (455.0 if _notice.has("choices") else 310.0))
 	_place(_dialog, Vector2((size.x - width) * 0.5, (size.y - height) * 0.5), Vector2(width, height))
 
 
@@ -1565,6 +1615,12 @@ func _render_hunt(player: Dictionary) -> void:
 
 func _render_bestiary(p: Dictionary) -> void:
 	var bestiary: Dictionary = p.get("bestiary",{})
+	_panel_body.add_child(_label("Criaturas raras",18,GOLD,true))
+	var rare: Dictionary=p.get("rareDefeats",{})
+	_panel_body.add_child(_wrap("%d/%d variantes descobertas. Algumas criaturas retornam mais fortes; seus espólios podem ter dois encantamentos e relíquias exclusivas." % [rare.size(),Living.RARE.size()],13,QUIET))
+	for id in rare:
+		if Living.RARE.has(id):
+			_entry_body(_panel_body,Color("#bd91de")).add_child(_wrap("%s · %d derrotada(s)" % [Living.RARE[id].name,rare[id]],14,Color("#e2baf5")))
 	_panel_body.add_child(_label("Conquistas",18,GOLD,true))
 	for id in Content.ACHIEVEMENTS:
 		var goal: Dictionary = Content.ACHIEVEMENTS[id]
@@ -1633,6 +1689,9 @@ func _select_inventory_category(id: String) -> void:
 
 func _render_equipped(player: Dictionary) -> void:
 	_panel_body.add_child(_wrap("Seu equipamento · alterações mantêm os objetos na mochila.",13,QUIET))
+	for set_id in player.get("setCounts",{}):
+		_panel_body.add_child(_wrap("Conjunto ativo: %s · %d peça(s)" % [Content.SETS[set_id].name,player.setCounts[set_id]],13,Color("#a8ddc6")))
+	_panel_body.add_child(_wrap("Bônus crítico +%.1f%% · Roubo de vida %.1f%%" % [100.0*float(player.get("critBonus",0)),100.0*float(player.get("leech",0))],13,GOLD))
 	for slot in Content.GEAR_SLOTS:
 		var id: String = str(player.get("equipment",{}).get(slot,""))
 		if id.is_empty():
@@ -1692,3 +1751,58 @@ func _render_combat(player: Dictionary) -> void:
 	for text in ["Queimadura e veneno: dano periódico; antídoto remove ambos.","Congelamento: intervalo entre passos 50% maior.","Choque: bloqueia técnicas e runas temporariamente.","Proteção elemental: 30% de redução por 12s; máximo acumulado de 60%."]:
 		_entry_body(_panel_body).add_child(_wrap(text,13,QUIET))
 	_panel_body.add_child(_button("Consultar bestiário",toggle_panel.bind("bestiary")))
+
+
+func _render_identity(player: Dictionary) -> void:
+	var ancestry: Dictionary=Lore.race(player.avatar)
+	_panel_body.add_child(_label(ancestry.symbol+"  "+ancestry.name,24,Color(ancestry.color),true))
+	_panel_body.add_child(_wrap(ancestry.description,15,QUIET))
+	_panel_body.add_child(_wrap("Nível %d · %s · Ataque %d · Defesa %d" % [player.level,Content.CLASSES[player.avatar.classId].name,player.attack,player.defense],14,GOLD))
+	_panel_body.add_child(_label("Testes de aventura · d20",18,GOLD,true))
+	for key in Lore.CHECKS:
+		_entry_body(_panel_body).add_child(_wrap("%s · d20 + %d" % [Lore.CHECKS[key],Lore.check_bonus(player,key)],15,PAPER))
+	_panel_body.add_child(_wrap("O resultado do dado mais o bônus deve atingir a dificuldade do desafio. Uma falha não impede terminar a missão; o sucesso concede reputação extra.",13,QUIET))
+	_panel_body.add_child(_label("Reputação regional",18,GOLD,true))
+	for id in ["village","harbor","capital"]:
+		var rep: int=int(player.get("localReputation",{}).get(id,0))
+		_entry_body(_panel_body).add_child(_wrap("%s · %d pontos · %d%% de desconto" % [Content.MAPS[id].name,rep,mini(15,(rep/5)*3)],14,GOLD))
+	if not player.get("raceChosen",true):
+		_panel_body.add_child(_label("Escolha de ancestralidade",18,GOLD,true))
+		_panel_body.add_child(_wrap("Seu save antigo permite uma escolha permanente, sem perder nível, armas ou habilidades. Escolha dentro de uma cidade.",14,QUIET))
+		for id in Living.RACES:
+			var spec: Dictionary=Living.RACES[id]
+			var entry:=_entry_body(_panel_body,Color(spec.color))
+			entry.add_child(_wrap(spec.symbol+" "+spec.name,16,Color(spec.color)))
+			entry.add_child(_wrap(spec.description,13,QUIET))
+			var button:=_button("Definir "+spec.name+" permanentemente",_command.bind("ancestry",id),43)
+			button.disabled=not _town_here()
+			entry.add_child(button)
+
+
+func _render_story_journal(player: Dictionary) -> void:
+	var stories: Dictionary=player.get("sideQuests",{})
+	var complete:=0
+	for progress in stories.values():
+		if progress.stage=="complete": complete+=1
+	_panel_body.add_child(_label("Histórias do Vale · %d/%d" % [complete,Living.QUESTS.size()],18,GOLD,true))
+	_panel_body.add_child(_wrap("Procure os novos viajantes e habitantes. Suas decisões ficam registradas no personagem.",13,QUIET))
+	var keys: Array=Living.QUESTS.keys()
+	keys.sort_custom(func(a,b): return (0 if stories.get(a,{}).get("stage")=="active" else (1 if stories.has(a) else 2))<(0 if stories.get(b,{}).get("stage")=="active" else (1 if stories.has(b) else 2)))
+	for id in keys:
+		var q: Dictionary=Living.QUESTS[id]
+		var progress: Dictionary=stories.get(id,{})
+		var entry:=_entry_body(_panel_body,Color("#9bceae") if progress.get("stage")=="complete" else (GOLD if progress.has("branch") else BORDER))
+		entry.add_child(_wrap(q.title,15,GOLD))
+		entry.add_child(_wrap(Content.MAPS[q.map].name+" · Nv. %d" % q.level,12,QUIET))
+		if progress.is_empty():
+			entry.add_child(_wrap("Disponível: converse com o habitante" if player.level>=q.level else "Ainda não disponível",13,QUIET))
+		else:
+			var branch: Dictionary=q[progress.branch]
+			entry.add_child(_wrap(branch.title,14,PAPER))
+			if progress.stage=="complete":
+				entry.add_child(_wrap("Concluída · "+branch.ending,13,Color("#a8ddc6")))
+			else:
+				entry.add_child(_wrap(Lore.task_text(branch.task,player,progress,Content.ITEMS,Content.ENEMY_TYPES,Content.MAPS),13,QUIET))
+			if progress.has("roll"):
+				var roll: Dictionary=progress.roll
+				entry.add_child(_wrap("D20 %d + %d / CD %d · %s" % [roll.die,roll.bonus,roll.dc,"Sucesso" if roll.success else "Falha"],12,GOLD))

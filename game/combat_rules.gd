@@ -1,5 +1,6 @@
 extends RefCounted
 ## Combat affinities use bounded multipliers, never total immunity.
+const Lore=preload("res://game/living_rules.gd")
 const ELEMENTS = {
 	"physical":{"name":"Físico","color":"#dbc19a","short":"Fís"},
 	"fire":{"name":"Fogo","color":"#ff9364","short":"Fogo"},
@@ -86,8 +87,8 @@ static func weakness_brief(id: String) -> String:
 
 static func resistance(player: Dictionary, element: String, items: Dictionary) -> float:
 	if element=="physical": return 0.0
-	var amount := 0.0
-	for slot in ["armor","accessory","ring","head","shield"]:
+	var amount: float = float(Lore.race(player.get("avatar",{})).resists.get(element,0.0))+float(player.get("bonusResists",{}).get(element,0.0))
+	for slot in ["armor","accessory","ring","head","legs","boots","shield"]:
 		var item: Dictionary=items.get(player.get("equipment",{}).get(slot,""),{})
 		if slot=="shield" and player.get("hotbar",{}).get("branch","")!="sword": continue
 		var set_id: String = item.get("set","")
@@ -96,4 +97,4 @@ static func resistance(player: Dictionary, element: String, items: Dictionary) -
 		amount += float(item.get("resists",{}).get(element,0.0))
 	if float(player.get("wardTime",0))>0:
 		amount += 0.30
-	return clampf(amount,0.0,0.60)
+	return clampf(amount,-0.15,0.60)

@@ -75,9 +75,9 @@ func _draw() -> void:
 				draw_circle(origin+(Vector2(gate.x,gate.y)+Vector2(0.5,0.5))*scale_factor,3,Color("#f5d78a"))
 		for f in m.get("features",[]):
 			if not area.has_point(Vector2i(f.x,f.y)) or not fog.has("%d,%d" % [floori(f.x/6.0),floori(f.y/6.0)]): continue
-			if f.get("secret",false) and not flags.get(f.id,false): continue
+			if (f.get("secret",false) or f.kind=="buried") and not flags.get(f.id,false): continue
 			var color := Color("#f5d78a") if f.kind=="passage" else Color("#9de1ca")
-			if f.kind=="chest": color = Color("#7a9786") if flags.get(f.id,false) else Color("#e7a157")
+			if f.kind in ["chest","buried"]: color = Color("#7a9786") if flags.get(f.id,false) else Color("#e7a157")
 			if f.kind=="trap": color = Color("#7a9786") if flags.get(f.disabled_by,false) else Color("#dc8272")
 			if f.kind=="survey": color=Color("#78debb") if flags.get(f.id,false) else Color("#b9dcf3")
 			draw_circle(origin+(Vector2(f.x,f.y)+Vector2(.5,.5))*scale_factor,2.6,color)

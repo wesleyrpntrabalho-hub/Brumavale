@@ -40,6 +40,7 @@ var _time := 0.0
 var _camera := Vector2.ZERO
 var _zoom := 1.0
 var _viewport_size := Vector2.ZERO
+var _playfield_rect := Rect2()
 var _menu := true
 var _art_source: Image
 var _hero_textures: Dictionary = {}
@@ -194,7 +195,7 @@ func _update_ground_chunks() -> void:
 	var map: Dictionary=CONTENT.MAPS[_map_id]
 	# Include nearby scenery overhangs; at mobile zoom this is normally 4–9
 	# textures. Keep a bounded LRU of recently viewed chunks across maps.
-	var view:=Rect2(_camera,get_viewport_rect().size/_zoom).grow(48.0)
+	var view:=Rect2(_camera,_visible_playfield().size/_zoom).grow(48.0)
 	var first:=Vector2i((view.position/(TILE*CHUNK)).floor()).max(Vector2i.ZERO)
 	var last:=Vector2i((view.end/(TILE*CHUNK)).floor()).min(Vector2i((map.width-1)/CHUNK,(map.height-1)/CHUNK))
 	var wanted: Array[String]=[]
@@ -265,7 +266,8 @@ func _update_view(new_state: Dictionary, delta: float) -> void:
 
 
 func _update_camera(hero_position: Vector2) -> void:
-	var viewport_size := get_viewport_rect().size
+	var visible := _visible_playfield()
+	var viewport_size := visible.size
 	if viewport_size != _viewport_size:
 		_viewport_size = viewport_size
 		queue_redraw()
@@ -277,14 +279,15 @@ func _update_camera(hero_position: Vector2) -> void:
 	var focus := _foot(hero_position)
 	if _menu:
 		focus = _foot(Vector2(11.0 if viewport_size.x > 720.0 else 14.0, 12.0))
-	var top_left := focus - world_size / 2.0
+	var focus_fraction := Vector2(0.5,0.60 if not _menu and viewport_size.y < 330.0 else 0.5)
+	var top_left := focus - world_size * focus_fraction
 	if _menu and viewport_size.x > 720.0:
 		top_left.x = maxf(top_left.x, map_origin.x - 82.0)
 	else:
 		top_left.x = _camera_axis(top_left.x, map_origin.x, map_size.x, world_size.x)
 	top_left.y = _camera_axis(top_left.y, map_origin.y, map_size.y, world_size.y)
 	_camera = top_left.round()
-	var offset := (-_camera * _zoom).round()
+	var offset := (visible.position-_camera * _zoom).round()
 	var zoom_scale := Vector2(_zoom, _zoom)
 	_terrain.position = offset
 	_terrain.scale = zoom_scale
@@ -302,7 +305,7 @@ func _camera_axis(desired: float, start: float, extent: float, visible_extent: f
 
 func _rebuild_actors(player: Dictionary, hero_position: Vector2) -> void:
 	_actors.clear()
-	var view_rect := Rect2(_camera, get_viewport_rect().size / _zoom).grow(43.0)
+	var view_rect := Rect2(_camera, _visible_playfield().size / _zoom).grow(43.0)
 	for prop in _map_props[_map_id]:
 		if view_rect.has_point(prop.foot):
 			_actors.append(prop)
@@ -486,7 +489,7 @@ func _draw_water() -> void:
 	var at_cave: bool = CONTENT.MAPS[_map_id].get("weather","clear")=="cave"
 	var bright := Color("#72a8ae72") if at_cave else Color("#c4d4a766")
 	var dark := Color("#556d82") if at_cave else Color("#548078")
-	var view_rect := Rect2(_camera, get_viewport_rect().size / _zoom).grow(16.0)
+	var view_rect := Rect2(_camera, _visible_playfield().size / _zoom).grow(16.0)
 	for cell in _map_water[_map_id]:
 		var base := Vector2(cell * TILE)
 		if not view_rect.has_point(base):
@@ -690,7 +693,7 @@ func _shadow(foot: Vector2, radius: float) -> void:
 
 
 func _draw_atmosphere() -> void:
-	var dimensions := get_viewport_rect().size / _zoom
+	var dimensions := _visible_playfield().size / _zoom
 	var weather: String = CONTENT.MAPS[_map_id].get("weather","clear")
 	if weather in ["snow","rain","storm","sand","ash"]:
 		var tint := Color("#d8e9eea0") if weather == "snow" else (Color("#e0ad6b88") if weather in ["sand","ash"] else Color("#93c9e588"))
@@ -1206,3 +1209,22 @@ func _draw_adventure_site(foot: Vector2, site: Dictionary) -> void:
 		_overlay.draw_arc(origin-Vector2(0,3),10,0,TAU,24,violet,1.2)
 		var point:=origin+Vector2(0,-22-pulse)
 		_overlay.draw_colored_polygon(PackedVector2Array([point+Vector2(0,-4),point+Vector2(4,0),point+Vector2(0,4),point+Vector2(-4,0)]),violet)
+
+
+func set_playfield(area: Rect2) -> void:
+	if _playfield_rect == area: return
+	_playfield_rect = area
+	if not _menu and not _state.is_empty() and is_instance_valid(_overlay):
+		_update_view(_state,0.0)
+
+
+func _visible_playfield() -> Rect2:
+	var full := get_viewport_rect()
+	if not _menu and _playfield_rect.has_area():
+		var clipped := full.intersection(_playfield_rect)
+		if clipped.has_area(): return clipped
+	return full
+
+
+func accepts_map_input(point: Vector2) -> bool:
+	return _visible_playfield().has_point(point)

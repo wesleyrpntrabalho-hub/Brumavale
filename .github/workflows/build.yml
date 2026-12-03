@@ -48,6 +48,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_frontier.gd
           timeout 90 godot --headless --script tests/test_living_world.gd
           timeout 90 godot --headless --script tests/test_adventures.gd
+          timeout 90 godot --headless --script tests/test_playfield.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -113,4 +114,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.9.0 • Crônicas Emergentes • conteúdo $REVISION" --notes "Mestre de Aventuras offline: sete situações iniciais e três desdobramentos causais, gerados por exploração, horário, região e memória. Encontros físicos em 28 mapas públicos, pistas, testes d20, complicações, combate real, retorno aos personagens, decisões persistentes, confiança, perigo e comércio regional. Crônicas e Atlas com marcadores violetas. Save v10 migra v1-v9; 60 missões fixas, seis raças, 29 mapas e progressão por uso preservados. APK gratuito e atualização automática de conteúdo." --latest
+          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.9.1 • Mapa e controles separados • conteúdo $REVISION" --notes "Mapa navegável termina acima do objetivo; faixa opaca separa objetivo e duas linhas de ações. Câmera, carregamento de cenário e toques respeitam a área útil; espaços entre botões não movem o personagem. Mantidos os controles, aventuras, saves v10 e atualização gratuita automática. Testes de toques reais simulados em retrato, paisagem, desktop e margens seguras." --latest

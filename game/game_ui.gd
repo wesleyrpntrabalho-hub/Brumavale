@@ -1,5 +1,6 @@
 extends Control
 
+signal playfield_changed(area: Rect2)
 signal action(name: String, payload: Variant)
 
 const Content = preload("res://game/content.gd")
@@ -83,6 +84,9 @@ var _message: Label
 var _start_button: Button
 var _continue_button: Button
 var _play: Control
+var _action_dock: ColorRect
+var _dock_divider: ColorRect
+var _playfield_rect := Rect2()
 var _player_card: PanelContainer
 var _player_portrait: TextureRect
 var _player_name: Label
@@ -582,6 +586,17 @@ func _build_play() -> void:
 	_play.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_play)
 	_play.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# A full-width, opaque footer owns the objective and action controls.
+	# Its background blocks clicks that land between buttons too.
+	_action_dock = ColorRect.new()
+	_action_dock.name = "FaixaDeAcoes"
+	_action_dock.color = Color("#121b16")
+	_action_dock.mouse_filter = Control.MOUSE_FILTER_STOP
+	_play.add_child(_action_dock)
+	_dock_divider = ColorRect.new()
+	_dock_divider.color = Color("#92825d")
+	_dock_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_action_dock.add_child(_dock_divider)
 	_player_card = PanelContainer.new()
 	_player_card.add_theme_stylebox_override("panel", _box(Color("172017ed"), BORDER, 1, 4, 7))
 	_play.add_child(_player_card)
@@ -1444,18 +1459,38 @@ func _layout() -> void:
 	_center_top(_target, minf(300, screen.x - margin * 2), location_top + 40)
 	var status_width: float = minf(tab_width,220.0)
 	_place(_status, Vector2(screen.x-margin-status_width,margin+51),Vector2(status_width,0))
+	var compact := screen.y < 480.0
+	var row_height := 45.0 if compact else 55.0
 	var bars_width := minf(screen.x-margin*2.0,640.0)
 	var bars_left := (screen.x-bars_width)*0.5
 	for row in [_extra_combat,_combat]:
 		for button in row.get_children():
-			button.add_theme_font_size_override("font_size",10 if narrow else 12)
-	_place(_extra_combat,Vector2(bars_left,screen.y-margin-116),Vector2(bars_width,55))
-	_place(_combat,Vector2(bars_left,screen.y-margin-56),Vector2(bars_width,55))
+			button.custom_minimum_size.y = row_height
+			button.add_theme_font_size_override("font_size",10 if narrow or compact else 12)
+			button.add_theme_constant_override("icon_max_width",18 if compact else 22)
+	var bottom_row_top := screen.y-margin-row_height
+	var upper_row_top := bottom_row_top-row_height-5.0
+	_place(_extra_combat,Vector2(bars_left,upper_row_top),Vector2(bars_width,row_height))
+	_place(_combat,Vector2(bars_left,bottom_row_top),Vector2(bars_width,row_height))
 	_keyboard_tip.visible = false
 	var objective_width := minf(510.0,screen.x-margin*2.0)
-	var objective_top := screen.y-margin-194.0
-	_center_top(_objective,objective_width,objective_top)
+	var objective_height := 59.0 if compact else 68.0
+	var objective_top := upper_row_top-objective_height-7.0
+	_objective_label.add_theme_font_size_override("font_size",12 if compact else 13)
+	_place(_objective,Vector2((screen.x-objective_width)*0.5,objective_top),Vector2(objective_width,objective_height))
 	_center_top(_toast,minf(420.0,screen.x-margin*2),objective_top-48.0)
+	# Keep the dock a few pixels above the objective and fill even the
+	# Android safe-area inset below the controls. Use viewport coordinates
+	# so the input gate and camera share the exact same map boundary.
+	var dock_top := maxf(0.0,objective_top-8.0)
+	var full := get_viewport_rect()
+	var ui_origin := global_position
+	_place(_action_dock,Vector2(full.position.x-ui_origin.x,dock_top),Vector2(full.size.x,maxf(0.0,full.end.y-ui_origin.y-dock_top)))
+	_place(_dock_divider,Vector2.ZERO,Vector2(_action_dock.size.x,2.0))
+	var playfield := Rect2(ui_origin,Vector2(screen.x,dock_top)).intersection(full)
+	if playfield != _playfield_rect:
+		_playfield_rect = playfield
+		playfield_changed.emit(playfield)
 	if _active_panel=="inventory":
 		var panel_width := minf(screen.x-margin*2,640.0)
 		var panel_height := minf(screen.y-margin*2,710.0)
@@ -1892,3 +1927,11 @@ func _render_adventures(player: Dictionary) -> void:
 func _adventure_signature(player: Dictionary) -> Array:
 	var a: Dictionary=player.get("adventure",{}).get("active",{})
 	return [a.get("id"),a.get("stage"),a.get("prepared"),a.get("roll"),a.get("method")]
+
+
+func playfield_rect() -> Rect2:
+	return _playfield_rect
+
+
+func accepts_map_input(point: Vector2) -> bool:
+	return _play.visible and _playfield_rect.has_area() and _playfield_rect.has_point(point)

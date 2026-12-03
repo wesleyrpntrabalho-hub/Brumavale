@@ -43,6 +43,7 @@ func _ready() -> void:
 	model.terrain_override = world.is_walkable
 	ui.avatar_texture_provider = world.avatar_texture
 	ui.action.connect(handle_action)
+	ui.playfield_changed.connect(world.set_playfield)
 	var interface_layer := CanvasLayer.new()
 	interface_layer.name = "Interface"
 	add_child(interface_layer)
@@ -118,6 +119,7 @@ func _fit_android_ui() -> void:
 	ui.offset_top = start.y
 	ui.offset_right = end.x
 	ui.offset_bottom = end.y
+	ui._layout()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -137,6 +139,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		# UI hit testing alone cannot prevent taps in gaps between actions.
+		# The same viewport rectangle defines framing AND movement input.
+		if not ui.accepts_map_input(event.position) or not world.accepts_map_input(event.position):
+			get_viewport().set_input_as_handled()
+			return
 		if network.mode == "client":
 			network.send("touch",world.interaction_tile(event.position))
 		elif network.mode == "offline" or network.mode == "host":
@@ -376,8 +383,9 @@ func _enter_game() -> void:
 	_notice.clear()
 	_seen_log = model.state.log.front().duplicate(true) if not model.state.log.is_empty() else {}
 	_autosave = 0.0
-	world.update_world(model, 0.0)
 	ui.show_play()
+	world.set_playfield(ui.playfield_rect())
+	world.update_world(model, 0.0)
 	_sync_ui()
 	_save_game()
 

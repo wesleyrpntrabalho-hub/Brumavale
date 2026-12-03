@@ -1,6 +1,12 @@
-# BRUMAVALE — 1.9.0: Crônicas Emergentes
+# BRUMAVALE — 1.9.1: Crônicas Emergentes
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Correção 1.9.1 — Área navegável
+
+- A tela do mapa termina acima do objetivo. Uma faixa inferior opaca de largura total contém o objetivo e os dois atalhos de ações; toques nos espaços da faixa não chegam à navegação.
+- A câmera, os blocos de cenário e as interações utilizam a mesma área útil, inclusive após rotação e margens seguras do Android. É possível clicar até a borda inferior do mapa sem competir com magias ou itens.
+- Todos os controles, aventuras e saves v10 foram mantidos. Teste automatizado `tests/test_playfield.gd` usa eventos de toque em quatro formatos de tela, verificando o limite inferior, botões, câmera e margens seguras. Teste físico Android pendente.
 
 ## Novidades da 1.9.0 — Crônicas Emergentes
 

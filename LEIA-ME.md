@@ -1,6 +1,15 @@
-# BRUMAVALE — 1.1.0: Ecos do Vale
+# BRUMAVALE — 1.2.0: Luz na Bruma
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades da 1.2.0 — Luz na Bruma
+
+- Todas as 14 missões revisadas: objetivos exatos, crédito de caçadas anteriores, troféus de missão protegidos contra venda prematura e recuperação de troféus perdidos em saves antigos. Corrigida a quantidade de criaturas da Cripta do Eclipse (5 em vez de 6).
+- Mochila em painel central com oito categorias e ícones: tudo, armas, armaduras, escudos/joias, poções, tochas, materiais e missões. O mundo pausa enquanto a mochila está aberta no solo; no cooperativo, continua em andamento.
+- Barra inferior com ataque, poderes básicos, técnicas de nível 10 e 20 da arma equipada, técnicas de escudo (se equipado com espada), esquiva, poções, tocha e interação. As técnicas do mesmo grupo compartilham recarga. Movimento por toque no cenário, sem direcionais virtuais.
+- Curva de XP crescente, redução do XP de criaturas muito fracas, dano mínimo percentual mesmo com armadura forte, chefes mais perigosos, cura parcial ao subir de nível, regeneração fora de combate mais lenta, recargas de poções (8 s de vida e 6 s de mana) e perda de 15% das moedas carregadas ao cair.
+- Tocha comprável por 8 moedas, fabricável ou encontrada na exploração. Dura 5 minutos de jogo; apague para conservar combustível, reacenda para continuar. Cavernas e noites mais escuras, com luz quente real da tocha.
+- Save v4 migra saves v1–v3, preservando nível, itens, pontos e percentual de XP do nível atual.
 
 ## Novidades da 1.1.0 — Ecos do Vale
 
@@ -27,7 +36,7 @@ A prioridade é a experiência solo. O grupo cooperativo existente permanece dis
 - **Arte 2D original ampliada**: clima, partículas, água animada, detalhes de solo, novos monstros, recursos visíveis, armas equipadas e ataques de área telegrafados.
 - **Atlas**: mapa local com exploração em neblina, rotas, regiões e nível recomendado.
 - **Grupo online experimental gratuito**: até 4 jogadores, LAN ou conexão direta por UDP 24520. Não é um MMO com servidor persistente. A campanha, XP e loot são do anfitrião; visitantes usam avatares temporários e acompanham o anfitrião entre mapas. Para jogar pela internet, o anfitrião pode precisar habilitar encaminhamento de porta e firewall. Sem matchmaking, conta ou custo de servidor.
-- **Saves**: versão 3, com migração de versões 1 e 2. Exporte um backup antes de reinstalar.
+- **Saves**: versão 4, com migração de versões 1 a 3. Exporte um backup antes de reinstalar.
 
 ## Abrir no PC
 
@@ -35,8 +44,8 @@ Godot 4.7.2 → importar project.godot → F5. Primeiro fale com a Anciã Amara.
 
 ### Controles
 
-- WASD/setas: movimento; Espaço: ataque; Q: técnica; R: técnica avançada; Shift: esquiva; E: interagir; B: mochila; J: diário; K: talentos; M: atlas; P: profissões; F: facções; Esc: menu; 1/2: poções.
-- Celular: toque no terreno, NPC, inimigo, recurso ou loot. Menu abre atlas, profissões, facções, banco e contratos, companheiros, propriedade, bestiário e grupo online.
+- WASD/setas: movimento; Espaço: ataque; Q: técnica; R: técnica avançada; Shift: esquiva; E: interagir; B: mochila; J: diário; K: talentos; M: atlas; P: profissões; F: facções; Esc: menu/fechar mochila; 1/2: poções; T: tocha.
+- Celular: toque no terreno para se mover; toque no NPC, inimigo, recurso ou loot para interagir. Use a barra inferior para poderes e consumíveis. Menu abre atlas, profissões, facções, banco e contratos, companheiros, propriedade, bestiário e grupo online.
 - Coop: anfitrião abre Menu → Grupo online → Hospedar aventura. Visitantes digitam o IP apresentado e entram. O visitante não altera nem substitui seu save local.
 
 ## Atualizações gratuitas via GitHub
@@ -60,11 +69,13 @@ O workflow suporta os secrets `BRUMAVALE_KEYSTORE_BASE64`, `BRUMAVALE_KEY_ALIAS`
 ```sh
 godot --headless --editor --import --quit
 godot --headless --script tests/test_game.gd
+godot --headless --script tests/test_quests.gd
+godot --headless --script tests/test_interface.gd
 godot --headless --script tests/test_coop.gd -- --host &
 godot --headless --script tests/test_coop.gd
 ```
 
-Teste automatizado de mapas, passagens, recursos, loot, missões, equipamentos, XP, talentos, profissões, facções, técnicas avançadas, esquiva, banco, contratos, propriedade, cultivo, mascotes, conquistas, migração de saves e comunicação cooperativa entre dois processos. A compilação Android verifica a assinatura. Testes de visualização e desempenho em aparelho físico ainda são necessários.
+Testes automatizados das 14 missões completas, migração de missões antigas, categorias da mochila, pausa solo, barra de poderes em três tamanhos de tela, tochas, recarga de poções, mapas, passagens, recursos, loot, missões, equipamentos, XP, talentos, profissões, facções, técnicas avançadas, esquiva, banco, contratos, propriedade, cultivo, mascotes, conquistas, migração de saves e comunicação cooperativa entre dois processos. A compilação Android verifica a assinatura. Testes de visualização e desempenho em aparelho físico ainda são necessários.
 
 ## Estrutura
 

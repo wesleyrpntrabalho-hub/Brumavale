@@ -62,7 +62,7 @@ func _process(delta: float) -> void:
 		return
 	network.tick(model,delta)
 	if network.mode in ["joining","client"]:
-		if not _blocking_input() and not _directions.is_empty():
+		if not _blocking_input() and not ui.is_inventory_open() and not _directions.is_empty():
 			network.send("move",_directions.values().back())
 		if not network.snapshot.is_empty():
 			world._update_view(network.snapshot,delta)
@@ -75,12 +75,17 @@ func _process(delta: float) -> void:
 		return
 	model.state.network = network.info()
 	model.state.muted = audio.muted
-	if not _blocking_input():
+	var inventory_open: bool = ui.is_inventory_open()
+	var paused: bool = inventory_open and network.mode=="offline"
+	model.state.paused = paused
+	if inventory_open:
+		_directions.clear()
+	if not _blocking_input() and not paused:
 		if not _directions.is_empty():
 			var direction: Vector2i = _directions.values().back()
 			model.move(direction.x, direction.y)
 		model.tick(delta)
-	world.update_world(model, delta)
+	world.update_world(model,0.0 if paused else delta)
 	audio.tick(model.state)
 	_sync_ui()
 	_autosave += delta
@@ -121,6 +126,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and not event.pressed:
 		_directions.erase(event.physical_keycode)
 		return
+	if ui.is_inventory_open():
+		if (event is InputEventKey and event.pressed and event.physical_keycode==KEY_B) or event.is_action_pressed("ui_cancel"):
+			ui.cancel_top()
+		get_viewport().set_input_as_handled()
+		return
 	if _blocking_input():
 		if event.is_action_pressed("ui_cancel") and not _file_dialog.visible and not _confirm.visible:
 			handle_action("close_notice")
@@ -154,8 +164,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				if not ui.cancel_top():
 					ui.toggle_panel("settings")
-			KEY_1: handle_action("use_item", "health")
-			KEY_2: handle_action("use_item", "mana")
+			KEY_1: handle_action("quick_potion", true)
+			KEY_2: handle_action("quick_potion", false)
+			KEY_T: handle_action("torch")
 			_: return
 	get_viewport().set_input_as_handled()
 
@@ -216,6 +227,16 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"move_end": _directions.erase(payload)
 		"attack": _run_action(model.attack, "Aproxime-se de um monstro para atacar.")
 		"skill": _run_action(model.skill, "A habilidade ainda está recarregando.")
+		"cast_skill":
+			if not ui.is_inventory_open(): model.cast_skill(str(payload))
+		"cast_advanced":
+			if not ui.is_inventory_open(): model.cast_advanced(str(payload))
+		"torch":
+			model.toggle_torch()
+			_save_game()
+		"quick_potion":
+			model.quick_potion(bool(payload))
+			_save_game()
 		"interact": _run_action(model.interact, "Aproxime-se de algo para interagir.")
 		"use_item":
 			model.use_item(payload)
@@ -298,7 +319,7 @@ func handle_action(name: String, payload: Variant = null) -> void:
 
 
 func _run_action(callback: Callable, message: String) -> void:
-	if not _playing or _blocking_input():
+	if not _playing or _blocking_input() or ui.is_inventory_open():
 		return
 	var log: Array = model.state.log
 	var before: Dictionary = log.front() if not log.is_empty() else {}

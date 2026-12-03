@@ -354,6 +354,7 @@ func _draw_foreground() -> void:
 					_draw_pet(foot,actor.data,int(actor.frame))
 				_draw_hero(foot, appearance, str(actor.data.get("facing", "down")), int(actor.frame))
 				_draw_equipment(foot,actor.data)
+				if actor.data.get("torchLit",false): _draw_torch(foot)
 				if actor.kind == "guest":
 					_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-12,-28),str(appearance.get("name","Aliado")).left(12),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#87e2e2"))
 			"npc": _draw_npc(foot, actor.data)
@@ -425,12 +426,30 @@ func _draw_npc(foot: Vector2, npc: Dictionary) -> void:
 	var position := foot - Vector2(0, 27 + int(_time * 2.5) % 2)
 	_overlay.draw_rect(Rect2(position - Vector2(5, 6), Vector2(10, 10)), Color("#151e24df"))
 	var gold := Color("#f2d18f")
+	var quest: Dictionary = _state.get("quest",{})
+	var player: Dictionary = _state.get("player",{})
+	var marker := "!"
+	if CONTENT.QUESTS.has(_map_id) and CONTENT.QUESTS[_map_id].npc==npc.id:
+		var task: Dictionary = CONTENT.QUESTS[_map_id]
+		var progress: Dictionary = quest.get("expeditions",{}).get(_map_id,{})
+		if player.get("level",1)<task.level and progress.is_empty():
+			gold=Color("#b2b9c3")
+			marker="!"
+		elif progress.get("stage")=="hunt":
+			if progress.get("kills",0)>=task.count and player.get("inventory",{}).has(task.token):
+				gold=Color("#9ce5a2")
+				marker="?"
+			else:
+				gold=Color("#9fcee5")
+				marker="…"
+	elif npc.id=="elder" and ((quest.get("stage")=="hunt" and quest.get("kills",0)>=3) or (quest.get("stage")=="warden" and player.get("inventory",{}).has("relic"))):
+		gold=Color("#9ce5a2")
+		marker="?"
 	if merchant:
 		_overlay.draw_rect(Rect2(position - Vector2(3, 3), Vector2(6, 5)), gold)
 		_overlay.draw_line(position + Vector2(0, -4), position + Vector2(0, 3), Color("#97714d"), 1.0)
 	else:
-		_overlay.draw_rect(Rect2(position - Vector2(1, 4), Vector2(2, 4)), gold)
-		_overlay.draw_rect(Rect2(position + Vector2(-1, 1), Vector2(2, 1)), gold)
+		_overlay.draw_string(ThemeDB.fallback_font,position+Vector2(-3,3),marker,HORIZONTAL_ALIGNMENT_LEFT,-1,10,gold)
 
 
 func _draw_loot(foot: Vector2, loot: Dictionary) -> void:
@@ -735,10 +754,10 @@ func _update_lighting(player: Dictionary, hero: Vector2) -> void:
 	var minutes: float = float(player.get("worldMinutes",540))
 	var sunlight := clampf((sin((minutes-360.0)/1440.0*TAU)+0.18)/0.55,0,1)
 	var day := Color("#ffffff")
-	var night := Color("#6579a6")
+	var night := Color("#455574")
 	var color := night.lerp(day,sunlight)
 	if weather=="cave":
-		color = Color("#6990a7")
+		color = Color("#364455")
 	elif weather in ["storm","ash"]:
 		color = color.lerp(Color("#a28491"),0.45)
 	elif weather=="rain":
@@ -746,14 +765,17 @@ func _update_lighting(player: Dictionary, hero: Vector2) -> void:
 	if _menu:
 		color = Color.WHITE
 	_ambient.color = color
-	_hero_light.enabled = not _menu and (sunlight<0.65 or weather in ["cave","ash","storm"])
+	var lit: bool = player.get("torchLit",false) and float(player.get("torchTime",0))>0
+	var dark: bool = sunlight<0.65 or weather in ["cave","ash","storm"]
+	_hero_light.enabled = not _menu and (dark or lit)
 	_hero_light.position = _foot(hero)-Vector2(0,12)
-	_hero_light.energy = 0.75+sin(_time*3.7)*0.045
-	_hero_light.color = Color("#d7e5ff") if player.get("combatClass")=="mystic" else Color("#ffe4b0")
+	_hero_light.texture_scale = 1.7 if lit else 0.48
+	_hero_light.energy = (1.2+sin(_time*10)*0.08) if lit else 0.23
+	_hero_light.color = Color("#ffd190") if lit else Color("#a8bdd9")
 	for i in _gate_lights.size():
 		var light: PointLight2D = _gate_lights[i]
 		var gates: Array = CONTENT.MAPS[_map_id].exits
-		light.enabled = _hero_light.enabled and i < gates.size()
+		light.enabled = not _menu and dark and i < gates.size()
 		if light.enabled:
 			light.position = _foot(Vector2(gates[i].x,gates[i].y))-Vector2(0,8)
 			light.energy = 0.58+sin(_time*4+i)*0.10
@@ -819,3 +841,13 @@ func _draw_farm() -> void:
 				var at := position+Vector2(7+(i%3)*13,9+(i/3)*14)
 				_overlay.draw_line(at,at+Vector2(0,-6 if mature else -3),Color("#396d45"),2)
 				_overlay.draw_circle(at+Vector2(0,-6 if mature else -3),4 if mature else 2,Color("#9eca6e") if crop.crop=="herb" else Color("#77945e"))
+
+func _draw_torch(foot: Vector2) -> void:
+	var at := foot+Vector2(-8,-16)
+	_overlay.draw_line(at+Vector2(0,10),at+Vector2(2,0),Color("#a17143"),2.3)
+	var flame := PackedVector2Array([at+Vector2(-3,0),at+Vector2(-4,-5),at+Vector2(0,-10-sin(_time*12)*2),at+Vector2(4,-5),at+Vector2(3,0)])
+	_overlay.draw_colored_polygon(flame,Color("#f79c34"))
+	_overlay.draw_rect(Rect2(at+Vector2(-1,-5),Vector2(3,5)),Color("#ffecab"))
+	for i in 3:
+		var spark := at+Vector2(sin(_time*7+i)*3,-fposmod(_time*12+i*4,13))
+		_overlay.draw_rect(Rect2(spark,Vector2.ONE),Color("#ffd7a0"))

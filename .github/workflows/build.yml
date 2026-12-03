@@ -38,6 +38,8 @@ jobs:
         run: |
           godot --headless --editor --import --quit
           timeout 90 godot --headless --script tests/test_game.gd
+          timeout 90 godot --headless --script tests/test_quests.gd
+          timeout 90 godot --headless --script tests/test_interface.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -103,4 +105,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.1.0 • conteúdo $REVISION" --notes "Versão 1.1.0 Ecos do Vale: 18 mapas, iluminação e áudio, técnicas avançadas, esquiva, refinamento, banco e cultivo, mascotes e montarias. Cooperação mantida. Instale o APK uma vez. As atualizações de conteúdo serão baixadas ao abrir o jogo. Exportações nativas futuras exigem a mesma chave de assinatura para instalar por cima." --latest
+          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.2.0 • conteúdo $REVISION" --notes "Versão 1.2.0: campanha e 13 expedições revisadas, inventário por categoria com pausa solo, nova barra de poderes sem direcionais, progressão mais exigente, poções com recarga e tochas utilizáveis. Cooperação mantida. Saves antigos migram automaticamente. Instale o APK uma vez. As atualizações de conteúdo serão baixadas ao abrir o jogo. Exportações nativas futuras exigem a mesma chave de assinatura para instalar por cima." --latest

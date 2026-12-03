@@ -14,6 +14,25 @@ const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
 const TITLES := {"inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário"}
 const MapView = preload("res://game/map_view.gd")
+const ICONS = {
+	"all":preload("res://assets/ui/icons/all.svg"),
+	"weapon":preload("res://assets/ui/icons/weapon.svg"),
+	"armor":preload("res://assets/ui/icons/armor.svg"),
+	"shield":preload("res://assets/ui/icons/shield.svg"),
+	"potion":preload("res://assets/ui/icons/potion.svg"),
+	"mana":preload("res://assets/ui/icons/mana.svg"),
+	"tool":preload("res://assets/ui/icons/tool.svg"),
+	"material":preload("res://assets/ui/icons/material.svg"),
+	"quest":preload("res://assets/ui/icons/quest.svg"),
+	"power":preload("res://assets/ui/icons/power.svg"),
+	"advanced":preload("res://assets/ui/icons/advanced.svg"),
+	"dodge":preload("res://assets/ui/icons/dodge.svg"),
+	"interact":preload("res://assets/ui/icons/interact.svg")
+}
+const INVENTORY_CATEGORIES = [
+	["all","Tudo"],["weapon","Armas"],["armor","Armaduras"],["shield","Escudos/joias"],
+	["potion","Poções"],["tool","Tochas"],["material","Materiais"],["quest","Missões"]
+]
 const PALETTES := [
 	["skin", "PELE", [["#f0bd97", "Clara"], ["#c78662", "Dourada"], ["#955938", "Morena"], ["#633e32", "Escura"]]],
 	["hair", "CABELO", [["#382a29", "Castanho"], ["#95533a", "Ruivo"], ["#c8a462", "Loiro"], ["#ded4bf", "Grisalho"]]],
@@ -64,12 +83,14 @@ var _objective: PanelContainer
 var _objective_label: Label
 var _money: Label
 var _keyboard_tip: Label
-var _movement: GridContainer
 var _combat: HBoxContainer
-var _ability_button: Button
 var _extra_combat: HBoxContainer
-var _advanced_button: Button
-var _dodge_button: Button
+var _hotbar: Dictionary = {}
+var _inventory_filter := "all"
+var _inventory_shade: ColorRect
+var _inventory_tabs: GridContainer
+var _inventory_buttons: Dictionary = {}
+var _inventory_status: Label
 var _panel: PanelContainer
 var _panel_title: Label
 var _panel_scroll: ScrollContainer
@@ -93,6 +114,7 @@ func _ready() -> void:
 	_build_play()
 	_build_dialog()
 	resized.connect(_layout)
+	_panel.minimum_size_changed.connect(_relayout_inventory)
 	_layout()
 	show_menu(false)
 
@@ -129,7 +151,11 @@ func is_modal_open() -> bool:
 
 
 func is_interaction_blocked() -> bool:
-	return is_modal_open() or not _play.visible
+	return is_modal_open() or is_inventory_open() or not _play.visible
+
+
+func is_inventory_open() -> bool:
+	return _active_panel=="inventory" and is_instance_valid(_panel) and _panel.visible
 
 
 func cancel_top() -> bool:
@@ -160,6 +186,13 @@ func toggle_panel(panel_name: String) -> void:
 		return
 	_active_panel = panel_name
 	_panel_title.text = TITLES[panel_name]
+	if panel_name=="inventory":
+		_inventory_filter = "all"
+	_inventory_shade.visible = panel_name=="inventory"
+	_inventory_tabs.visible = panel_name=="inventory"
+	_inventory_status.visible = panel_name=="inventory"
+	_inventory_status.text = "JOGO PAUSADO  ·  Organize seus equipamentos" if _state.get("network",{}).get("mode","offline")=="offline" else "COOPERATIVO  ·  Mundo em andamento"
+	_layout()
 	_pane_signature = ""
 	_panel_scroll.scroll_vertical = 0
 	for key in _tabs:
@@ -212,6 +245,7 @@ func update_state(state: Dictionary) -> void:
 	if map_id == "village" and heading_to_mine:
 		objective += " A mina fica a nordeste."
 	_objective_label.text = objective
+	_objective_label.tooltip_text=objective
 	_money.text = "%d moedas · %d pts" % [player.get("gold", 0), player.get("points", 0)]
 	var found_target := false
 	var target_id: Variant = state.get("targetId")
@@ -223,28 +257,7 @@ func update_state(state: Dictionary) -> void:
 				found_target = true
 				break
 	_target.visible = found_target
-	var ability: Dictionary = player.get("ability", {})
-	var skill_name: String = ability.get("name", "Habilidade")
-	var skill_cost := int(ability.get("cost", 0))
-	var cooldown := float(state.get("cooldowns", {}).get("skill", 0.0))
-	_ability_button.tooltip_text = "%s · %d de mana · %s" % [skill_name, skill_cost, ability.get("description", "")]
-	var button_skill: String = ability.get("short", skill_name) if size.x < 620.0 else skill_name
-	var skill_label := "✦\n" + button_skill
-	if cooldown > 0.01:
-		skill_label = "%.1f s\n%s" % [cooldown, button_skill]
-	if _ability_button.text != skill_label:
-		_ability_button.text = skill_label
-	_ability_button.disabled = cooldown > 0.01 or player.get("mana", 0) < skill_cost
-	var extra: Dictionary = player.get("advancedAbility",{})
-	var advanced_cd: float = float(state.get("cooldowns",{}).get("advanced",0))
-	_advanced_button.disabled = extra.is_empty() or advanced_cd>0 or player.get("mana",0)<extra.get("cost",0) or state.get("network",{}).get("mode") == "client"
-	var adv_text: String = ("%.1f s" % advanced_cd if advanced_cd>0 else "✧")+"\n"+str(extra.get("short","Nv. 20"))
-	if _advanced_button.text!=adv_text: _advanced_button.text=adv_text
-	_advanced_button.tooltip_text = str(extra.get("desc","Desbloqueie uma técnica avançada nos Talentos."))
-	var dodge_cd: float = float(state.get("cooldowns",{}).get("dodge",0))
-	var dodge_text: String = ("%.1f s" % dodge_cd if dodge_cd>0 else "%d vigor" % int(player.get("stamina",100)))+"\nEsquiva"
-	if _dodge_button.text!=dodge_text: _dodge_button.text=dodge_text
-	_dodge_button.disabled = dodge_cd>0 or player.get("stamina",100)<25 or state.get("network",{}).get("mode") == "client"
+	_update_hotbar(player,state)
 	if _panel.visible:
 		_refresh_panel()
 	if is_modal_open() and _notice.get("kind") == "shop":
@@ -543,6 +556,7 @@ func _build_play() -> void:
 	_location = _placard(Color("172017eb"), 7)
 	_location_label = _label("◇  Vila do Vale", 15, GOLD, true)
 	_location_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_location_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_location.add_child(_location_label)
 	_play.add_child(_location)
 	_target = _placard(Color("382820ef"), 6)
@@ -559,6 +573,8 @@ func _build_play() -> void:
 	objective_stack.add_child(_money)
 	_objective_label = _wrap("", 13)
 	_objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_objective_label.max_lines_visible=2
+	_objective_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	objective_stack.add_child(_objective_label)
 	_keyboard_tip = _label("WASD ou setas  ·  Espaço ataca  ·  Q habilidade  ·  E interage", 11, QUIET)
 	_keyboard_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -581,56 +597,106 @@ func _placard(background: Color, pad: int) -> PanelContainer:
 	return item
 
 
+func _icon_button(text: String, icon_name: String, callback: Callable, height: int) -> Button:
+	var button := _button(text,callback,height)
+	button.icon = ICONS[icon_name]
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	button.expand_icon = true
+	button.add_theme_constant_override("icon_max_width",22)
+	button.add_theme_font_size_override("font_size",11)
+	button.add_theme_stylebox_override("normal",_box(Color("#273429"),Color("#677659"),1,5,3))
+	button.add_theme_stylebox_override("hover",_box(Color("#3d4d36"),GOLD,1,5,3))
+	button.add_theme_stylebox_override("pressed",_box(Color("#4b4029"),GOLD,2,5,3))
+	button.add_theme_stylebox_override("disabled",_box(Color("#1d271f"),Color("#414b3f"),1,5,3))
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.clip_text = true
+	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	button.custom_minimum_size.x = 0
+	return button
+
+
 func _build_controls() -> void:
-	_movement = GridContainer.new()
-	_movement.columns = 3
-	_movement.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_movement.add_theme_constant_override("h_separation", 2)
-	_movement.add_theme_constant_override("v_separation", 2)
-	_play.add_child(_movement)
-	var keys := {1: ["▲", Vector2i.UP], 3: ["◀", Vector2i.LEFT], 5: ["▶", Vector2i.RIGHT], 7: ["▼", Vector2i.DOWN]}
-	for index in range(9):
-		if keys.has(index):
-			var key: Array = keys[index]
-			var move := _button(key[0], Callable(), 36)
-			move.add_theme_font_size_override("font_size", 12)
-			move.custom_minimum_size.x = 39
-			move.button_down.connect(_command.bind("move_start", key[1]))
-			move.button_up.connect(_command.bind("move_end", key[1]))
-			_movement.add_child(move)
-		else:
-			var blank := Control.new()
-			blank.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			if index == 4:
-				var reticle := _label("✦", 15, GOLD)
-				reticle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				reticle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-				blank.add_child(reticle)
-				reticle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			_movement.add_child(blank)
-	_combat = _box_row(4)
-	_combat.alignment = BoxContainer.ALIGNMENT_END
-	_play.add_child(_combat)
-	for spec in [["◇\nInteragir", "interact", ""], ["✦\nHabilidade", "skill", ""], ["⚔\nAtacar", "attack", "AttackButton"]]:
-		var button := _button(spec[0], _command.bind(spec[1]), 54, spec[2])
-		button.add_theme_font_size_override("font_size", 12)
-		button.custom_minimum_size.x = 67
-		_combat.add_child(button)
-		if spec[1] == "skill":
-			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			_ability_button = button
 	_extra_combat = _box_row(4)
-	_extra_combat.alignment = BoxContainer.ALIGNMENT_END
 	_play.add_child(_extra_combat)
-	_advanced_button = _button("✧\nNv. 20",_command.bind("advanced"),48)
-	_dodge_button = _button("100 vigor\nEsquiva",_command.bind("dodge"),48)
-	for button in [_advanced_button,_dodge_button]:
-		button.custom_minimum_size.x = 76
-		button.add_theme_font_size_override("font_size",11)
+	for spec in [["basic","Poder","power"],["weapon","Nv.10","weapon"],["advanced","Nv.20","advanced"],["shield","Escudo","shield"],["shieldAdvanced","Muralha","shield"],["dodge","Esquiva","dodge"]]:
+		var button := _icon_button(spec[1],spec[2],_hotbar_action.bind(spec[0]),55)
+		_hotbar[spec[0]] = button
 		_extra_combat.add_child(button)
+	_combat = _box_row(4)
+	_play.add_child(_combat)
+	for spec in [["attack","Atacar","weapon"],["health","Vida","potion"],["mana","Mana","mana"],["torch","Tocha","tool"],["interact","Interagir","interact"]]:
+		var button := _icon_button(spec[1],spec[2],_hotbar_action.bind(spec[0]),54)
+		_hotbar[spec[0]] = button
+		_combat.add_child(button)
+	_hotbar.shield.hide()
+	_hotbar.shieldAdvanced.hide()
+
+
+func _hotbar_action(slot: String) -> void:
+	var player: Dictionary = _state.get("player",{})
+	var hotbar: Dictionary = player.get("hotbar",{})
+	if _state.get("network",{}).get("mode")=="client" and slot=="basic":
+		_command("skill")
+		return
+	match slot:
+		"basic": _command("cast_skill","basic")
+		"weapon": _command("cast_skill",hotbar.get("branch","sword"))
+		"shield": _command("cast_skill","shield")
+		"advanced": _command("cast_advanced",hotbar.get("branch","sword"))
+		"shieldAdvanced": _command("cast_advanced","shield")
+		"health": _command("quick_potion",true)
+		"mana": _command("quick_potion",false)
+		_: _command(slot)
+
+
+func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
+	var hotbar: Dictionary = player.get("hotbar",{})
+	var cds: Dictionary = state.get("cooldowns",{})
+	var guest: bool = state.get("network",{}).get("mode")=="client"
+	var has_shield: bool = hotbar.get("branch")=="sword" and player.get("equipment",{}).has("shield")
+	for slot in ["basic","weapon","advanced","shield","shieldAdvanced"]:
+		var button: Button = _hotbar[slot]
+		var ability: Dictionary = hotbar.get(slot,{})
+		if slot=="basic" and guest:
+			ability=player.get("ability",{})
+		var shield_slot: bool = slot in ["shield","shieldAdvanced"]
+		button.visible = (not shield_slot or has_shield) and (not guest or slot=="basic")
+		var advanced_slot: bool = slot in ["advanced","shieldAdvanced"]
+		var cooldown: float = float(cds.get("advanced" if advanced_slot else "skill",0))
+		var locked: bool = ability.is_empty()
+		var label: String = ("Muralha 20" if slot=="shieldAdvanced" else "Nv.20") if advanced_slot else ("Escudo 10" if slot=="shield" else ("Nv.10" if slot!="basic" else "Poder"))
+		if not locked: label = str(ability.get("short",ability.get("name","Poder")))
+		if cooldown>0 and not locked: label = "%.1fs %s" % [cooldown,label]
+		if button.text!=label: button.text=label
+		button.tooltip_text = ("Desbloqueie a técnica em Talentos." if locked else "%s · %d mana · %s · recarga compartilhada por grupo" % [ability.get("name","Poder"),ability.get("cost",0),ability.get("description",ability.get("desc",""))])
+		button.disabled = locked or cooldown>0 or player.get("mana",0)<ability.get("cost",0)
+	var dodge_cd: float = float(cds.get("dodge",0))
+	_hotbar.dodge.text = "Esquiva %.1fs" % dodge_cd if dodge_cd>0 else "Esquiva %d" % int(player.get("stamina",100))
+	_hotbar.dodge.disabled = guest or dodge_cd>0 or player.get("stamina",100)<25
+	_hotbar.dodge.tooltip_text = "Esquiva: 25 de vigor; afaste-se do inimigo."
+	var inv: Dictionary = player.get("inventory",{})
+	for slot in ["health","mana"]:
+		var num: int = int(inv.get(slot,0))+int(inv.get("greater_"+slot,0))
+		var cd: float = float(cds.get("healthPotion" if slot=="health" else "manaPotion",0))
+		var label: String = ("Vida" if slot=="health" else "Mana")+" ×%d" % num
+		_hotbar[slot].text = "%.1fs" % cd if cd>0 else label
+		_hotbar[slot].disabled = guest or cd>0 or num<=0 or player.get("hp" if slot=="health" else "mana",0)>=player.get("maxHp" if slot=="health" else "maxMana",1)
+	var left: float = float(player.get("torchTime",0))
+	_hotbar.torch.text = "Tocha %ds" % ceili(left) if player.get("torchLit",false) else ("Acender" if left>0 else "Tocha ×%d" % int(inv.get("torch",0)))
+	_hotbar.torch.disabled = guest or (left<=0 and int(inv.get("torch",0))<=0)
+	_hotbar.torch.tooltip_text = "Ilumina cavernas e noites. Toque de novo para apagar e conservar a tocha."
+	_hotbar.attack.tooltip_text = "Atacar alvo próximo"
+	_hotbar.interact.tooltip_text = "Conversar ou recolher itens próximos"
 
 
 func _build_panel() -> void:
+	_inventory_shade = ColorRect.new()
+	_inventory_shade.color = Color("#080d0bda")
+	_inventory_shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_play.add_child(_inventory_shade)
+	_inventory_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_inventory_shade.hide()
 	_panel = PanelContainer.new()
 	_play.add_child(_panel)
 	var body := _box_column(8)
@@ -641,6 +707,20 @@ func _build_panel() -> void:
 	_panel_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_panel_title)
 	header.add_child(_button("×", _close_panel, 36))
+	_inventory_status = _wrap("JOGO PAUSADO",12,Color("#b6d5a7"))
+	body.add_child(_inventory_status)
+	_inventory_status.hide()
+	_inventory_tabs = GridContainer.new()
+	_inventory_tabs.columns = 4
+	_inventory_tabs.add_theme_constant_override("h_separation",4)
+	_inventory_tabs.add_theme_constant_override("v_separation",4)
+	body.add_child(_inventory_tabs)
+	for category in INVENTORY_CATEGORIES:
+		var button := _icon_button(category[1],category[0],_select_inventory_category.bind(category[0]),48)
+		button.toggle_mode=true
+		_inventory_buttons[category[0]]=button
+		_inventory_tabs.add_child(button)
+	_inventory_tabs.hide()
 	_panel_scroll = _scroll()
 	body.add_child(_panel_scroll)
 	_panel_body = _box_column(8)
@@ -689,6 +769,10 @@ func _set_meter(id: String, heading: String, amount: float, limit: float) -> voi
 func _close_panel() -> void:
 	_active_panel = ""
 	_pane_signature = ""
+	if is_instance_valid(_inventory_shade):
+		_inventory_shade.hide()
+		_inventory_tabs.hide()
+		_inventory_status.hide()
 	_panel.hide()
 	for id in _tabs:
 		_tabs[id].set_pressed_no_signal(false)
@@ -723,7 +807,17 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 		if refinement>0: title += " +%d" % refinement
 	if count > 1:
 		title += " ×%d" % count
-	body.add_child(_wrap(title, 15, PAPER))
+	var heading := _box_row(8)
+	body.add_child(heading)
+	var icon := TextureRect.new()
+	icon.texture = ICONS[_category_for(item)]
+	icon.custom_minimum_size=Vector2(30,30)
+	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	heading.add_child(icon)
+	var name_label:=_wrap(title,15,PAPER)
+	name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	heading.add_child(name_label)
 	var tags := PackedStringArray()
 	if worn:
 		tags.append("Equipado")
@@ -746,9 +840,14 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 		choice.disabled = player.get("gold", 0) < item.buy
 	elif kind == "sell" and item.has("sell"):
 		choice = _button("Vender · %d moedas" % item.sell, _command.bind("sell", id), 34)
-		choice.disabled = worn and int(inventory.get(id, 0)) <= 1
+		choice.disabled = (worn and int(inventory.get(id, 0)) <= 1) or _quest_reserved(id)
+		if _quest_reserved(id): choice.text="Reservado à missão"
 	elif kind == "use" and item.kind == "consumable":
 		choice = _button("Usar", _command.bind("use_item", id), 34)
+		choice.disabled = float(_state.get("cooldowns",{}).get("healthPotion" if item.has("heal") else "manaPotion",0))>0
+	elif kind == "use" and item.kind == "tool":
+		choice = _button("Acender tocha",_command.bind("torch"),34)
+		choice.disabled = bool(player.get("torchLit",false))
 	elif kind == "use" and item.kind == "equipment" and not worn:
 		choice = _button("Equipar", _command.bind("use_item", id), 34)
 		choice.disabled = int(player.get("level", 1)) < int(item.get("level",1)) or int(player.get("mastery",{}).get(item.get("branch",""),0)) < int(item.get("mastery",0))
@@ -773,7 +872,7 @@ func _refresh_panel() -> void:
 	var signature := _active_panel
 	match _active_panel:
 		"inventory":
-			signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"),player.get("refinements"),player.get("quality"),_state.mapId])
+			signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"),player.get("refinements"),player.get("quality"),_state.mapId,_inventory_filter,player.get("torchLit"),ceili(float(player.get("torchTime",0))),ceili(float(_state.get("cooldowns",{}).get("healthPotion",0))),ceili(float(_state.get("cooldowns",{}).get("manaPotion",0)))])
 		"journal":
 			signature += str([quest, log, _state.get("mapId"), player.get("inventory")])
 		"skills":
@@ -803,22 +902,22 @@ func _refresh_panel() -> void:
 	_clear_children(_panel_body)
 	match _active_panel:
 		"inventory":
-			_panel_body.add_child(_wrap("%d moedas · Ataque %d · Defesa %d" % [player.get("gold", 0), player.get("attack", 0), player.get("defense", 0)], 13, QUIET))
-			var inventory: Dictionary = player.get("inventory", {})
-			for id in inventory:
-				if Content.ITEMS.has(id) and int(inventory[id]) > 0:
-					_panel_body.add_child(_item_card(id, inventory[id], player, "use"))
+			_render_inventory(player)
 		"skills":
 			_render_skills(player)
 		"journal":
 			var region: String = _state.get("mapId","village")
 			_panel_body.add_child(_label(str(Content.QUESTS[region].title if Content.QUESTS.has(region) else quest.get("title", "O selo da bruma")), 18, GOLD, true))
 			_panel_body.add_child(_wrap(str(quest.get("objective", "")), 15))
+			_panel_body.add_child(_label("Campanha principal",17,GOLD,true))
+			var main_status: String = {"available":"Fale com a anciã em Vila do Vale.","hunt":"Mina do Breu: %d/3 criaturas." % int(quest.get("kills",0)),"warden":"Leve o Selo de Brumavale à anciã." if player.get("inventory",{}).has("relic") else "Derrote o Guardião da Bruma e recolha o selo.","complete":"Concluída"}.get(quest.get("stage","available"),"")
+			_panel_body.add_child(_wrap("O selo da bruma · "+main_status,14,QUIET))
 			_panel_body.add_child(_label("Expedições", 17, GOLD, true))
 			for id in Content.QUESTS:
 				var task: Dictionary = Content.QUESTS[id]
 				var progress: Dictionary = quest.get("expeditions",{}).get(id,{})
-				var status: String = "Concluída" if progress.get("stage") == "complete" else ("%d/%d | troféu %s" % [progress.get("kills",0),task.count,"obtido" if player.get("inventory",{}).has(task.token) else "pendente"] if not progress.is_empty() else "Disponível no nível %d" % task.level)
+				var status: String = "Concluída" if progress.get("stage")=="complete" else ("%d/%d %s · troféu %s" % [progress.get("kills",0),task.count,Content.ENEMY_TYPES[task.kill_type].name,"obtido" if player.get("inventory",{}).has(task.token) else "pendente"] if not progress.is_empty() else ("Disponível no nível %d" % task.level if player.get("level",1)<task.level else "Fale com o guia para aceitar"))
+				if progress.get("stage")=="hunt" and int(progress.kills)>=task.count and player.get("inventory",{}).has(task.token): status="Pronta para entregar ao guia"
 				_panel_body.add_child(_wrap("%s · %s\n%s" % [Content.MAPS[id].name,task.title,status],13,QUIET))
 			_panel_body.add_child(_label("Rotas de exploração",17,GOLD,true))
 			for gate in Content.MAPS[_state.get("mapId","village")].exits:
@@ -1005,7 +1104,7 @@ func _refresh_dialog() -> void:
 	var shop: bool = _notice.get("kind") == "shop"
 	var signature := str(_notice)
 	if shop:
-		signature += str([player.get("inventory"), player.get("equipment"), player.get("gold")])
+		signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"), _state.get("quest",{})])
 	if signature == _shop_signature:
 		return
 	_shop_signature = signature
@@ -1029,6 +1128,11 @@ func _refresh_dialog() -> void:
 		_dialog_body.add_child(_button("Continuar", _close_notice, 43, "GoldButton"))
 	_dialog_scroll.set_deferred("scroll_vertical", scroll)
 	_layout_dialog()
+
+
+func _relayout_inventory() -> void:
+	if _active_panel=="inventory":
+		_layout.call_deferred()
 
 
 func _layout() -> void:
@@ -1060,25 +1164,27 @@ func _layout() -> void:
 	var location_top := 105.0 if narrow else margin
 	_center_top(_location, 204, location_top)
 	_center_top(_target, minf(272, screen.x - margin * 2), location_top + 40)
-	_place(_movement, Vector2(margin, screen.y - margin - 112), Vector2(121, 112))
-	for key in _combat.get_children():
-		key.custom_minimum_size.x = 56.0 if narrow else 94.0
-		key.add_theme_font_size_override("font_size", 10 if narrow else 13)
-	for button in _extra_combat.get_children():
-		button.custom_minimum_size.x = 76 if narrow else 94
-	var extra_width := _extra_combat.get_combined_minimum_size().x
-	_place(_extra_combat,Vector2(screen.x-margin-extra_width,screen.y-margin-112),Vector2(extra_width,48))
-	var combat_width := _combat.get_combined_minimum_size().x
-	_place(_combat, Vector2(screen.x - margin - combat_width, screen.y - margin - 59), Vector2(combat_width, 59))
-	_keyboard_tip.visible = not narrow
-	var objective_width := minf(410.0, screen.x - margin * 2) if narrow else minf(450.0, maxf(210.0, screen.x - 590.0))
-	var objective_top := screen.y - (176.0 if narrow else 80.0)
-	_center_top(_objective, objective_width, objective_top)
-	_center_top(_toast, minf(420.0, screen.x - margin * 2), objective_top - 50.0)
-	var panel_width := minf(screen.x - margin * 2.0, 354.0)
-	var panel_top := 149.0 if narrow else margin + 57.0
-	var panel_bottom := 190.0 if narrow else 124.0
-	_place(_panel, Vector2(screen.x - margin - panel_width, panel_top), Vector2(panel_width, maxf(95.0, screen.y - panel_top - panel_bottom)))
+	var bars_width := minf(screen.x-margin*2.0,640.0)
+	var bars_left := (screen.x-bars_width)*0.5
+	for row in [_extra_combat,_combat]:
+		for button in row.get_children():
+			button.add_theme_font_size_override("font_size",10 if narrow else 12)
+	_place(_extra_combat,Vector2(bars_left,screen.y-margin-116),Vector2(bars_width,55))
+	_place(_combat,Vector2(bars_left,screen.y-margin-56),Vector2(bars_width,55))
+	_keyboard_tip.visible = false
+	var objective_width := minf(510.0,screen.x-margin*2.0)
+	var objective_top := screen.y-margin-194.0
+	_center_top(_objective,objective_width,objective_top)
+	_center_top(_toast,minf(420.0,screen.x-margin*2),objective_top-48.0)
+	if _active_panel=="inventory":
+		var panel_width := minf(screen.x-margin*2,640.0)
+		var panel_height := minf(screen.y-margin*2,710.0)
+		_place(_panel,Vector2((screen.x-panel_width)*0.5,(screen.y-panel_height)*0.5),Vector2(panel_width,panel_height))
+	else:
+		var panel_width := minf(screen.x-margin*2.0,354.0)
+		var panel_top := 149.0 if narrow else margin+57.0
+		var panel_bottom := 200.0
+		_place(_panel,Vector2(screen.x-margin-panel_width,panel_top),Vector2(panel_width,maxf(95.0,screen.y-panel_top-panel_bottom)))
 	_layout_dialog()
 
 
@@ -1239,3 +1345,55 @@ func _render_bestiary(p: Dictionary) -> void:
 			_panel_body.add_child(_wrap("%s · %d derrotado(s) · %d PV · %d XP" % [spec.name,bestiary[id],spec.hp,spec.xp],14,GOLD if spec.get("boss",false) else PAPER))
 		else:
 			_panel_body.add_child(_wrap("??? · não encontrada",13,QUIET))
+
+func _category_for(item: Dictionary) -> String:
+	match item.kind:
+		"equipment":
+			match item.get("slot",""):
+				"weapon": return "weapon"
+				"armor": return "armor"
+				_: return "shield"
+		"consumable": return "potion"
+		"quest": return "quest"
+		"tool": return "tool"
+		_: return "material"
+
+
+func _quest_reserved(id: String) -> bool:
+	var quest: Dictionary = _state.get("quest",{})
+	if id=="relic": return quest.get("stage")!="complete"
+	for map_id in Content.QUESTS:
+		if Content.QUESTS[map_id].token==id and quest.get("expeditions",{}).get(map_id,{}).get("stage")!="complete":
+			return true
+	return false
+
+
+func _select_inventory_category(id: String) -> void:
+	_inventory_filter = id
+	_pane_signature = ""
+	_panel_scroll.scroll_vertical = 0
+	_refresh_panel()
+
+
+func _render_inventory(player: Dictionary) -> void:
+	for id in _inventory_buttons:
+		_inventory_buttons[id].set_pressed_no_signal(id==_inventory_filter)
+	_panel_body.add_child(_wrap("%d moedas  ·  Ataque %d  ·  Defesa %d" % [player.get("gold",0),player.get("attack",0),player.get("defense",0)],14,GOLD))
+	var inventory: Dictionary = player.get("inventory",{})
+	if _inventory_filter in ["all","tool"] and float(player.get("torchTime",0))>0:
+		var remaining: int = ceili(float(player.torchTime))
+		_panel_body.add_child(_wrap("Tocha %s · %ds restantes" % ["acesa" if player.get("torchLit",false) else "apagada",remaining],14,GOLD))
+		_panel_body.add_child(_button("Apagar tocha" if player.get("torchLit",false) else "Reacender tocha",_command.bind("torch"),36))
+	var keys: Array = inventory.keys()
+	keys.sort_custom(func(a,b): return str(Content.ITEMS.get(a,{}).get("name",a))<str(Content.ITEMS.get(b,{}).get("name",b)))
+	var shown := 0
+	for id in keys:
+		if not Content.ITEMS.has(id) or int(inventory[id])<=0: continue
+		var item: Dictionary = Content.ITEMS[id]
+		if _inventory_filter!="all" and _category_for(item)!=_inventory_filter: continue
+		if shown==0:
+			_panel_body.add_child(_wrap("Itens da categoria · toque para equipar ou usar",12,QUIET))
+		_panel_body.add_child(_item_card(id,inventory[id],player,"use"))
+		shown+=1
+	if shown==0:
+		_panel_body.add_child(_wrap("Nenhum item nesta categoria.",15,QUIET))

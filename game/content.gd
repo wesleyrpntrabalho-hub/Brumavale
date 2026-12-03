@@ -5803,24 +5803,24 @@ const ITEMS = {
 	},
 	"forest_token": {
 		"name": "Coração do Bosque",
-		"kind": "material",
+		"kind": "quest",
 		"icon": "gem",
 		"sell": 5,
-		"description": "Troféu de uma criatura lendária."
+		"description": "Troféu de missão. Guarde até entregar ao guia de Bosque da Névoa."
 	},
 	"ruins_token": {
 		"name": "Selo de Valdren",
-		"kind": "material",
+		"kind": "quest",
 		"icon": "gem",
 		"sell": 5,
-		"description": "Troféu de uma criatura lendária."
+		"description": "Troféu de missão. Guarde até entregar ao guia de Ruínas de Valdren."
 	},
 	"crypt_token": {
 		"name": "Fragmento do Eclipse",
-		"kind": "material",
+		"kind": "quest",
 		"icon": "gem",
 		"sell": 5,
-		"description": "Troféu de uma criatura lendária."
+		"description": "Troféu de missão. Guarde até entregar ao guia de Cripta do Eclipse."
 	},
 	"sword_1": {
 		"name": "Espada do Bosque",
@@ -6044,59 +6044,59 @@ const ITEMS = {
 	},
 	"marsh_hydra_token": {
 		"name": "Troféu · Hidra do Pântano",
-		"kind": "material",
+		"kind": "quest",
 		"sell": 30,
 		"icon": "gem",
-		"description": "Prova da vitória nesta expedição."
+		"description": "Troféu de missão. Guarde até entregar ao guia de Pântano dos Esquecidos."
 	},
 	"sand_wyrm_token": {
 		"name": "Troféu · Verme das Dunas",
-		"kind": "material",
+		"kind": "quest",
 		"sell": 40,
 		"icon": "gem",
-		"description": "Prova da vitória nesta expedição."
+		"description": "Troféu de missão. Guarde até entregar ao guia de Deserto das Cinzas."
 	},
 	"magma_colossus_token": {
 		"name": "Troféu · Colosso de Magma",
-		"kind": "material",
+		"kind": "quest",
 		"sell": 48,
 		"icon": "gem",
-		"description": "Prova da vitória nesta expedição."
+		"description": "Troféu de missão. Guarde até entregar ao guia de Reino Subterrâneo."
 	},
 	"leviathan_token": {
 		"name": "Troféu · Leviatã de Corais",
-		"kind": "material",
+		"kind": "quest",
 		"sell": 58,
 		"icon": "gem",
-		"description": "Prova da vitória nesta expedição."
+		"description": "Troféu de missão. Guarde até entregar ao guia de Ilhas Perdidas."
 	},
 	"frost_drake_token": {
 		"name": "Troféu · Dragão do Inverno",
-		"kind": "material",
+		"kind": "quest",
 		"sell": 35,
 		"icon": "gem",
-		"description": "Prova da vitória nesta expedição."
+		"description": "Troféu de missão. Guarde até entregar ao guia de Montanhas de Valdren."
 	},
 	"night_dragon_token": {
 		"name": "Troféu · Dragão da Noite",
-		"kind": "material",
+		"kind": "quest",
 		"sell": 68,
 		"icon": "gem",
-		"description": "Prova da vitória nesta expedição."
+		"description": "Troféu de missão. Guarde até entregar ao guia de Terras do Eclipse."
 	},
 	"beast_king_token": {
 		"name": "Troféu · Rei da Bruma",
-		"kind": "material",
+		"kind": "quest",
 		"sell": 75,
 		"icon": "gem",
-		"description": "Prova da vitória nesta expedição."
+		"description": "Troféu de missão. Guarde até entregar ao guia de Cidadela da Bruma."
 	},
 	"winter_titan_token": {
 		"name": "Troféu · Titã do Inverno",
-		"kind": "material",
+		"kind": "quest",
 		"sell": 44,
 		"icon": "gem",
-		"description": "Prova da vitória nesta expedição."
+		"description": "Troféu de missão. Guarde até entregar ao guia de Cripta do Inverno."
 	},
 	"copper": {
 		"name": "Minério de cobre",
@@ -7177,17 +7177,17 @@ const ITEMS = {
 	},
 	"ember_crown": {
 		"name": "Coroa de Magma",
-		"kind": "material",
+		"kind": "quest",
 		"icon": "gem",
 		"sell": 45,
-		"description": "Material raro para fabricação, refinamento ou contratos."
+		"description": "Troféu de missão. Guarde até entregar ao guia de Caldeira de Ignivar."
 	},
 	"echo_heart": {
 		"name": "Coração do Eco",
-		"kind": "material",
+		"kind": "quest",
 		"icon": "gem",
 		"sell": 45,
-		"description": "Material raro para fabricação, refinamento ou contratos."
+		"description": "Troféu de missão. Guarde até entregar ao guia de Santuário dos Ecos."
 	},
 	"rune_fragment": {
 		"name": "Fragmento rúnico",
@@ -7195,6 +7195,15 @@ const ITEMS = {
 		"icon": "gem",
 		"sell": 12,
 		"description": "Material raro para fabricação, refinamento ou contratos."
+	},
+	"torch": {
+		"name": "Tocha de viagem",
+		"kind": "tool",
+		"icon": "torch",
+		"buy": 8,
+		"sell": 3,
+		"duration": 300,
+		"description": "Ilumina cavernas e noites por 5 minutos de jogo. Apague para conservar a chama."
 	}
 }
 
@@ -7785,6 +7794,7 @@ const ENEMY_TYPES = {
 const SHOP_ITEMS = [
 	"health",
 	"mana",
+	"torch",
 	"mail",
 	"ironblade",
 	"longbow",
@@ -7810,7 +7820,7 @@ const QUESTS = {
 		"xp": 160,
 		"gold": 80,
 		"level": 4,
-		"description": "Derrote cinco Lobos da Bruma e traga o Coração do Bosque do Ent."
+		"description": "Derrote 5 × Lobo da Bruma em Bosque da Névoa. Enfrente Ent da Névoa, recolha o troféu e volte ao guia."
 	},
 	"ruins": {
 		"npc": "scholar",
@@ -7822,19 +7832,19 @@ const QUESTS = {
 		"xp": 310,
 		"gold": 145,
 		"level": 8,
-		"description": "Derrote cinco Cavaleiros Esquecidos e recupere o Selo de Valdren."
+		"description": "Derrote 5 × Cavaleiro Esquecido em Ruínas de Valdren. Enfrente Colosso de Valdren, recolha o troféu e volte ao guia."
 	},
 	"crypt": {
 		"npc": "warden_npc",
 		"title": "O último eclipse",
 		"kill_type": "shade",
-		"count": 6,
+		"count": 5,
 		"boss": "eclipse_lord",
 		"token": "crypt_token",
 		"xp": 600,
 		"gold": 260,
 		"level": 13,
-		"description": "Derrote seis Sombras do Eclipse e traga o Fragmento do Eclipse."
+		"description": "Derrote 5 × Sombra do Eclipse em Cripta do Eclipse. Enfrente Arauto do Eclipse, recolha o troféu e volte ao guia."
 	},
 	"marsh": {
 		"npc": "marsh_guide",
@@ -7846,7 +7856,7 @@ const QUESTS = {
 		"xp": 700,
 		"gold": 250,
 		"level": 10,
-		"description": "Derrote oito Saqueador do Pântano e traga o troféu de Hidra do Pântano."
+		"description": "Derrote 8 × Saqueador do Pântano em Pântano dos Esquecidos. Enfrente Hidra do Pântano, recolha o troféu e volte ao guia."
 	},
 	"desert": {
 		"npc": "desert_guide",
@@ -7858,7 +7868,7 @@ const QUESTS = {
 		"xp": 1400,
 		"gold": 500,
 		"level": 20,
-		"description": "Derrote oito Escorpião das Cinzas e traga o troféu de Verme das Dunas."
+		"description": "Derrote 8 × Escorpião das Cinzas em Deserto das Cinzas. Enfrente Verme das Dunas, recolha o troféu e volte ao guia."
 	},
 	"underrealm": {
 		"npc": "underrealm_guide",
@@ -7870,7 +7880,7 @@ const QUESTS = {
 		"xp": 1960,
 		"gold": 700,
 		"level": 28,
-		"description": "Derrote oito Rastejante Cristalino e traga o troféu de Colosso de Magma."
+		"description": "Derrote 8 × Rastejante Cristalino em Reino Subterrâneo. Enfrente Colosso de Magma, recolha o troféu e volte ao guia."
 	},
 	"isles": {
 		"npc": "isles_guide",
@@ -7882,7 +7892,7 @@ const QUESTS = {
 		"xp": 2660,
 		"gold": 950,
 		"level": 38,
-		"description": "Derrote oito Serpente das Marés e traga o troféu de Leviatã de Corais."
+		"description": "Derrote 8 × Serpente das Marés em Ilhas Perdidas. Enfrente Leviatã de Corais, recolha o troféu e volte ao guia."
 	},
 	"mountains": {
 		"npc": "mountains_guide",
@@ -7894,7 +7904,7 @@ const QUESTS = {
 		"xp": 1050,
 		"gold": 375,
 		"level": 15,
-		"description": "Derrote oito Lobo Boreal e traga o troféu de Dragão do Inverno."
+		"description": "Derrote 8 × Lobo Boreal em Montanhas de Valdren. Enfrente Dragão do Inverno, recolha o troféu e volte ao guia."
 	},
 	"eclipse": {
 		"npc": "eclipse_guide",
@@ -7906,7 +7916,7 @@ const QUESTS = {
 		"xp": 3360,
 		"gold": 1200,
 		"level": 48,
-		"description": "Derrote oito Ceifador do Vazio e traga o troféu de Dragão da Noite."
+		"description": "Derrote 8 × Ceifador do Vazio em Terras do Eclipse. Enfrente Dragão da Noite, recolha o troféu e volte ao guia."
 	},
 	"citadel": {
 		"npc": "citadel_guide",
@@ -7918,7 +7928,7 @@ const QUESTS = {
 		"xp": 3850,
 		"gold": 1375,
 		"level": 55,
-		"description": "Derrote oito Guardião do Abismo e traga o troféu de Rei da Bruma."
+		"description": "Derrote 8 × Guardião do Abismo em Cidadela da Bruma. Enfrente Rei da Bruma, recolha o troféu e volte ao guia."
 	},
 	"frosthold": {
 		"npc": "frosthold_guide",
@@ -7930,7 +7940,7 @@ const QUESTS = {
 		"xp": 1680,
 		"gold": 600,
 		"level": 24,
-		"description": "Derrote oito Lobo Boreal e traga o troféu de Titã do Inverno."
+		"description": "Derrote 8 × Lobo Boreal em Cripta do Inverno. Enfrente Titã do Inverno, recolha o troféu e volte ao guia."
 	},
 	"sanctuary": {
 		"npc": "sanctuary_guide",
@@ -7942,7 +7952,7 @@ const QUESTS = {
 		"xp": 850,
 		"gold": 230,
 		"level": 8,
-		"description": "Derrote oito Espectro do Eco e retorne com o troféu do chefe."
+		"description": "Derrote 8 × Espectro do Eco em Santuário dos Ecos. Enfrente Sentinela dos Ecos, recolha o troféu e volte ao guia."
 	},
 	"volcano": {
 		"npc": "volcano_guide",
@@ -7954,7 +7964,7 @@ const QUESTS = {
 		"xp": 5500,
 		"gold": 1600,
 		"level": 60,
-		"description": "Derrote oito Lagarto Ígneo e retorne com o troféu do chefe."
+		"description": "Derrote 8 × Lagarto Ígneo em Caldeira de Ignivar. Enfrente Imperatriz da Caldeira, recolha o troféu e volte ao guia."
 	}
 }
 
@@ -8719,6 +8729,17 @@ const RECIPES = {
 			"nightflower": 2
 		},
 		"gold": 48
+	},
+	"torch": {
+		"item": "torch",
+		"quantity": 2,
+		"profession": "alchemy",
+		"level": 1,
+		"materials": {
+			"wood": 1,
+			"herb": 1
+		},
+		"gold": 1
 	}
 }
 

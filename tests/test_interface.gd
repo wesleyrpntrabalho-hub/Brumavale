@@ -1,0 +1,111 @@
+extends SceneTree
+const Main = preload("res://game/main.gd")
+var failures := 0
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func cards(ui) -> int:
+	var result := 0
+	for child in ui._panel_body.get_children():
+		if child is PanelContainer:
+			result += 1
+	return result
+
+func _run() -> void:
+	var main := Main.new()
+	main.save_path = "user://brumavale-interface-test.json"
+	root.add_child(main)
+	main.set_process(false)
+	main.audio.muted=true
+	await process_frame
+	main._start_game({"name":"Interface","classId":"guardian"})
+	var model = main.model
+	var ui = main.ui
+	var p: Dictionary = model.state.player
+	model._add_item("torch",2)
+	model._add_item("woodshield",1)
+	model._add_item("relic",1)
+	model.use_item("woodshield")
+	check(model.toggle_torch(),"light torch")
+	check(p.torchLit and int(p.inventory.torch)==1,"one torch consumed")
+	main._process(0.12)
+	var time: float = model.state.time
+	var fuel: float = p.torchTime
+	ui.toggle_panel("inventory")
+	main._process(0.12)
+	check(ui.is_inventory_open() and ui._inventory_shade.visible,"inventory overlay")
+	check(model.state.paused and model.state.time==time and p.torchTime==fuel,"solo inventory pauses simulation and torch")
+	check(ui._inventory_buttons.size()==8,"eight categories")
+	var expected := {"weapon":1,"armor":1,"shield":1,"potion":2,"tool":1,"quest":1,"material":0,"all":7}
+	for category in expected:
+		ui._select_inventory_category(category)
+		check(cards(ui)==expected[category],"filter "+category)
+	for dimensions in [Vector2(360,640),Vector2(640,360),Vector2(1152,720)]:
+		ui.size=dimensions
+		ui._layout()
+		await process_frame
+		await process_frame
+		for row in [ui._extra_combat,ui._combat]:
+			check(row.position.x>=0 and row.position.x+row.size.x<=dimensions.x+1,"hotbar horizontal bounds "+str(dimensions))
+			check(row.position.y>=0 and row.position.y+row.size.y<=dimensions.y+1,"hotbar vertical bounds "+str(dimensions))
+		check(ui._extra_combat.position.y+ui._extra_combat.size.y<=ui._combat.position.y,"hotbar rows don't overlap")
+		check(ui._panel.position.x>=0 and ui._panel.position.x+ui._panel.size.x<=dimensions.x+1,"inventory horizontal bounds "+str(dimensions))
+		check(ui._panel.position.y>=0 and ui._panel.position.y+ui._panel.size.y<=dimensions.y+1,"inventory vertical bounds "+str(dimensions))
+	check(ui._hotbar.size()==11,"eleven action slots")
+	check(ui._hotbar.shield.visible and ui._hotbar.shieldAdvanced.visible,"shield has independent buttons")
+	check(ui._hotbar.weapon.disabled and ui._hotbar.advanced.disabled,"locked techniques at level 1")
+	ui._close_panel()
+	main._process(0.12)
+	check(not model.state.paused and model.state.time>time and p.torchTime<fuel,"close inventory resumes")
+	fuel=p.torchTime
+	check(model.toggle_torch() and not p.torchLit,"put torch out")
+	main._process(0.12)
+	check(p.torchTime==fuel,"unlit torch conserves fuel")
+	check(model.toggle_torch() and int(p.inventory.torch)==1,"relight same torch")
+	p.torchTime=0.06
+	main._process(0.12)
+	check(not p.torchLit and p.torchTime==0,"torch burns out")
+	model._open_notice("shop","Teste","Comércio")
+	var gold: int = p.gold
+	check(model.buy("torch") and p.gold==gold-8 and p.inventory.torch==2,"purchase torch")
+	model.dismiss_notice()
+	model._add_item("wood",1)
+	model._add_item("herb",1)
+	check(model.craft("torch") and p.inventory.torch==4,"craft torches")
+	model._destination("cave",{"x":3,"y":3})
+	main.world.update_world(model,0)
+	var dark_energy: float = main.world._hero_light.energy
+	model.toggle_torch()
+	main.world.update_world(model,0)
+	check(main.world._hero_light.enabled and main.world._hero_light.energy>dark_energy,"torch brightens cave")
+	model._destination("village",{"x":14,"y":14})
+	p.hp=1
+	check(model.quick_potion(true) and p.hp>1,"use quick potion")
+	var count: int = p.inventory.health
+	check(not model.quick_potion(true) and p.inventory.health==count,"potion cooldown prevents spam")
+	p.defense=300
+	check(model._mitigated_damage(100)>=25 and model._mitigated_damage(100,true)>=34,"damage floor")
+	check(model._level_threshold(30)>44+29*24,"level progression grows")
+	p.hp=1
+	model._award_xp(p.nextXp)
+	check(p.level==2 and p.hp<p.maxHp,"level-up restores partially")
+	model._award_xp(2000)
+	for i in range(5):
+		check(model.train("sword"),"train sword")
+	check(model.upgrade_skill("sword"),"unlock sword technique")
+	p.mana=p.maxMana
+	main._process(0.12)
+	check(not ui._hotbar.weapon.disabled,"equipped sword skill available on bottom bar")
+	main.queue_free()
+	await process_frame
+	for suffix in ["",".bak",".tmp"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://brumavale-interface-test.json"+suffix))
+	if failures==0:
+		print("BRUMAVALE INTERFACE TESTS: OK")
+	quit(1 if failures else 0)

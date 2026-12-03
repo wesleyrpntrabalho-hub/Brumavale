@@ -43,6 +43,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_touch_scroll.gd
           timeout 90 godot --headless --script tests/test_progression.gd
           timeout 90 godot --headless --script tests/test_exploration.gd
+          timeout 90 godot --headless --script tests/test_visuals.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -108,4 +109,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.4.0 • Caminhos Ocultos • conteúdo $REVISION" --notes "Caminhos Ocultos: 29 mapas, 11 novos andares, 63 novos inimigos, torre de Valdren, túnel Porto–Aurora, passagens secretas, corda, pá, chaves reutilizáveis, runas, armadilhas e 11 baús únicos. Atlas e diário registram a exploração. Save v6 migra saves anteriores; a maestria continua baseada no uso. Instale o APK uma vez: o jogo baixa atualizações gratuitas de conteúdo ao abrir." --latest
+          gh release create "content-$REVISION" dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk --target "$GITHUB_SHA" --title "Brumavale 1.5.0 • Renascimento Visual • conteúdo $REVISION" --notes "Renascimento Visual: pixel art original 2D em resolução interna dobrada, 192 variantes de terreno, 36 frames de herói, 53 espécies redesenhadas com 212 frames, novos cenários, detalhes, lanternas, sombras e ícones de equipamento. Preserva os 29 mapas, as 14 missões, o save v6 e a evolução por uso. O APK permanece gratuito e o conteúdo se atualiza ao abrir." --latest

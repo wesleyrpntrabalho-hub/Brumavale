@@ -1,6 +1,17 @@
-# BRUMAVALE — 1.4.0: Caminhos Ocultos
+# BRUMAVALE — 1.5.0: Renascimento Visual
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades da 1.5.0 — Renascimento Visual
+
+- Direção artística original em **pixel art 2D medieval**, nítida, com paleta mais sombria e iluminação quente/fria. Os tiles passam de 16 para 32 pixels internos sem alterar a grade lógica; a perspectiva elevada continua 2D. O filtro nearest preserva bordas de pixel.
+- 192 variações de solo e arquitetura (grama, pedra, areia, neve, pântano, água, telhados, paredes, pontes), com pedras irregulares, margens, rachaduras e sombras de contato. As regiões recebem tons distintos.
+- 150 sprites de cenário e detalhes (árvores, cristais, rochas, lanternas, braseiros, colunas, flores, barris, ossadas, fungos, livros e trepadeiras). Os detalhes são cosméticos: não criam bloqueios, não ocupam pontos de missão e as copas ficam translúcidas ao encobrir o herói.
+- 36 frames de personagem em 48×56 pixels, com quatro direções, três poses e personalização de cabelo, pele e roupa preservada; capacetes, escudos, armaduras e famílias de armas aparecem no personagem.
+- 53 espécies de monstros com 212 frames de arte e 27 ícones de item por família visual. Armas, chaves, poções, corda, pá, armaduras e materiais ficam mais fáceis de distinguir. Equipamentos elementais recebem sua cor característica.
+- Luzes de tochas, lanternas e cristais, ciclo dia/noite e maior legibilidade das cavernas; cache de apenas dois mapas de alta resolução para limitar o uso de memória. Sem 3D, sem alterar a jogabilidade, os 29 mapas, as 14 missões ou os saves v6.
+- Os novos sprites são originais e gerados por `tools/build_visual_art.py` (Python e Pillow). Os testes em `tests/test_visuals.gd` verificam dimensões, correspondência dos sprites, terrenos, coordenadas de toque e preservação da grade.
+- A validação automatizada não substitui o teste visual e de desempenho em um dispositivo Android real.
 
 ## Novidades da 1.4.0 — Caminhos Ocultos
 

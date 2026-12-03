@@ -16,6 +16,7 @@ const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
 const TITLES := {"inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada"}
 const MapView = preload("res://game/map_view.gd")
 const FeedScroll = preload("res://game/feed_scroll.gd")
+const Visuals = preload("res://game/visuals.gd")
 const ICONS = {
 	"equipped":preload("res://assets/ui/icons/equipped.svg"),
 	"head":preload("res://assets/ui/icons/head.svg"),
@@ -843,7 +844,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	icon_frame.add_theme_stylebox_override("panel",_box(Color("152019"),GOLD if worn and kind=="use" else Color("677b61"),1,6,7))
 	heading.add_child(icon_frame)
 	var icon := _texture()
-	icon.texture = ICONS.get(item.get("slot",""),ICONS[_category_for(item)])
+	icon.texture = Visuals.item_texture(id,item)
 	icon.custom_minimum_size=Vector2(34,34)
 	icon_frame.add_child(icon)
 	var name_label:=_wrap(title,17,GOLD if worn and kind=="use" else PAPER)

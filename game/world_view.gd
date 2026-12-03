@@ -3,12 +3,12 @@ extends Node2D
 const TILE := 16
 const VILLAGE := preload("res://assets/world/vila_do_vale.tscn")
 const CAVE := preload("res://assets/world/mina_do_breu.tscn")
-const SCENERY := preload("res://assets/world/scenery.png")
-const ENEMIES := preload("res://assets/world/enemies.png")
-const HERO_PALETTE := preload("res://assets/world/hero_palette.png")
+const Visuals := preload("res://game/visuals.gd")
+const SCENERY := Visuals.SCENERY
+const ENEMIES := Visuals.MONSTERS
+const HERO_PALETTE := Visuals.HEROES
 const CONTENT := preload("res://game/content.gd")
 const PROP_IDS := {"T": 0, "^": 1, "b": 2, "o": 3, "c": 4, "x": 5, "!": 6}
-const ACTOR_IDS := {"mushling": 0, "rat": 1, "sentinel": 2, "warden": 3}
 const CLASS_IDS := {"guardian": 0, "scout": 1, "mystic": 2}
 const FACING_IDS := {"down": 0, "up": 1, "left": 2, "right": 3}
 const ELDER := {"classId": "guardian", "skin": "#bd987b", "hair": "#ad9d90", "tunic": "#775e82"}
@@ -21,6 +21,11 @@ var _map_water: Dictionary = {}
 var _map_rects: Dictionary = {}
 var _terrain: TileMapLayer
 var _overlay: Node2D
+var _ground: Sprite2D
+var _ground_cache: Dictionary = {}
+var _ground_order: Array[String] = []
+var _scene_lights: Array[PointLight2D] = []
+var _map_lamps: Dictionary = {}
 var _map_id := ""
 var _time := 0.0
 var _camera := Vector2.ZERO
@@ -40,6 +45,11 @@ var _gate_lights: Array[PointLight2D] = []
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_art_source = HERO_PALETTE.get_image()
+	_ground = Sprite2D.new()
+	_ground.name = "TerrenoPixelArt"
+	_ground.centered = false
+	_ground.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_ground)
 	_overlay = Node2D.new()
 	_overlay.name = "PersonagensEEfeitos"
 	_overlay.z_index = 1
@@ -51,6 +61,8 @@ func _ready() -> void:
 	_hero_light = _new_light(140,Color("#ffe3b0"))
 	for i in 4:
 		_gate_lights.append(_new_light(92,Color("#ffcb7a")))
+	for i in 6:
+		_scene_lights.append(_new_light(90,Color("#ffcb7a")))
 	show_menu(0.0)
 
 
@@ -88,8 +100,8 @@ func interaction_tile(point: Vector2) -> Vector2i:
 				hitbox = Rect2(foot - Vector2(12, 12), Vector2(24, 16)) if actor.kind=="loot" and actor.data.has("corpseType") else Rect2(foot - Vector2(6, 10), Vector2(12, 13))
 			"enemy":
 				var boss: bool = _is_boss(actor.data.get("type",""))
-				var half_width := 15.0 if boss else 8.0
-				var height := 36.0 if boss else 23.0
+				var half_width := 22.0 if boss else 15.0
+				var height := 38.0 if boss else 29.0
 				hitbox = Rect2(foot - Vector2(half_width, height), Vector2(half_width * 2.0, height + 2.0))
 			_:
 				continue
@@ -155,15 +167,33 @@ func _layer_for(map_id: String) -> TileMapLayer:
 	_map_rects[map_id] = layer.get_used_rect()
 	var props: Array[Dictionary] = []
 	var water: Array[Vector2i] = []
-	for cell in layer.get_used_cells():
-		var data := layer.get_cell_tile_data(cell)
-		var token := str(data.get_custom_data("token"))
-		if PROP_IDS.has(token):
-			props.append({"kind": "prop", "token": token, "foot": _foot(Vector2(cell)), "seed": _seed(cell)})
-		elif token == "~" and _seed(cell) % 3 != 0:
-			water.append(cell)
+	var lamps: Array[Dictionary] = []
+	var content: Dictionary = CONTENT.MAPS[map_id]
+	var interactive: Dictionary = {Vector2i(content.start.x,content.start.y):true}
+	for entries in [content.npcs,content.enemies,content.exits,content.get("features",[]),content.get("resources",[])]:
+		for entity in entries: interactive[Vector2i(entity.x,entity.y)] = true
+	for y in content.height:
+		for x in content.width:
+			var cell := Vector2i(x,y)
+			var token: String = content.tiles[y][x]
+			if PROP_IDS.has(token):
+				props.append({"kind": "prop", "token": token, "foot": _foot(Vector2(cell)), "seed": _seed(cell)})
+			elif token == "~" and _seed(cell) % 3 != 0:
+				water.append(cell)
+			if token=="!" or token=="D" or (token=="c" and _seed(cell)%3==0):
+				lamps.append({"cell":cell,"cold":token=="c"})
+			var decor: String = Visuals.wall_decor(content,x,y)
+			if not decor.is_empty():
+				props.append({"kind":"prop","token":decor,"foot":_foot(Vector2(cell)),"seed":_seed(cell)})
+				lamps.append({"cell":cell,"cold":decor=="c"})
+			var detail: int = -1 if interactive.has(cell) else Visuals.detail_row(content,x,y)
+			if detail>=0:
+				props.append({"kind":"detail","row":detail,"foot":_foot(Vector2(cell)),"seed":_seed(cell)})
+				if detail==7 or detail==12:
+					lamps.append({"cell":cell,"cold":detail==12})
 	_map_props[map_id] = props
 	_map_water[map_id] = water
+	_map_lamps[map_id] = lamps
 	return layer
 
 
@@ -179,7 +209,9 @@ func _update_view(new_state: Dictionary, delta: float) -> void:
 		_terrain = _layer_for(next_map)
 		_map_id = next_map
 		_movement.clear()
-		_terrain.show()
+		_terrain.hide()
+		_ground.texture = _ground_for(next_map)
+		_ground.modulate = Visuals.regional_tint(CONTENT.MAPS[next_map])
 		queue_redraw()
 	var player: Dictionary = _state.get("player", {})
 	var hero_position := _position("hero", player)
@@ -197,7 +229,7 @@ func _update_camera(hero_position: Vector2) -> void:
 	var bounds: Rect2i = _map_rects[_map_id]
 	var map_size := Vector2(bounds.size * TILE)
 	var map_origin := Vector2(bounds.position * TILE)
-	_zoom = clampf(maxf(viewport_size.x / 510.0, viewport_size.y / map_size.y), 1.5, 2.75)
+	_zoom = clampf(maxf(viewport_size.x / 510.0, viewport_size.y / map_size.y), 1.8, 2.75)
 	var world_size := viewport_size / _zoom
 	var focus := _foot(hero_position)
 	if _menu:
@@ -213,6 +245,8 @@ func _update_camera(hero_position: Vector2) -> void:
 	var zoom_scale := Vector2(_zoom, _zoom)
 	_terrain.position = offset
 	_terrain.scale = zoom_scale
+	_ground.position = offset
+	_ground.scale = zoom_scale*0.5
 	_overlay.position = offset
 	_overlay.scale = zoom_scale
 
@@ -298,7 +332,7 @@ func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Textur
 		return _hero_textures[cache_key]
 	if _art_source == null:
 		_art_source = HERO_PALETTE.get_image()
-	var image := _art_source.get_region(Rect2i((direction * 3 + phase) * 24, class_index * 28, 24, 28))
+	var image := _art_source.get_region(Rect2i((direction * 3 + phase) * 48, class_index * 56, 48, 56))
 	for y in image.get_height():
 		for x in image.get_width():
 			var pixel := image.get_pixel(x, y)
@@ -343,7 +377,6 @@ func _draw_foreground() -> void:
 			_overlay.draw_line(position + Vector2(0, -15), position + Vector2(5, -10), Color("#f4e8ce"), 1.5)
 	if _map_id.is_empty():
 		return
-	_draw_ground_details()
 	if _map_id=="home": _draw_farm()
 	_draw_water()
 	_draw_path()
@@ -351,6 +384,11 @@ func _draw_foreground() -> void:
 		var foot: Vector2 = actor.foot
 		match actor.kind:
 			"prop": _draw_prop(foot, actor.token, int(actor.seed))
+			"detail":
+				var tint := Color.WHITE
+				if int(actor.row) in [7,10,13,14] and _foot(_at(_state.get("player",{}))).distance_to(foot)<20:
+					tint.a=0.5
+				_draw_atlas(SCENERY,foot,int(actor.seed)%10,int(actor.row),tint)
 			"hero", "guest":
 				var appearance: Dictionary = actor.data.avatar.duplicate()
 				appearance.classId = actor.data.get("combatClass",appearance.classId)
@@ -373,7 +411,7 @@ func _draw_foreground() -> void:
 
 
 func _draw_water() -> void:
-	var at_cave := _map_id == "cave"
+	var at_cave: bool = CONTENT.MAPS[_map_id].get("weather","clear")=="cave"
 	var bright := Color("#72a8ae72") if at_cave else Color("#c4d4a766")
 	var dark := Color("#556d82") if at_cave else Color("#548078")
 	var view_rect := Rect2(_camera, get_viewport_rect().size / _zoom).grow(16.0)
@@ -406,19 +444,28 @@ func _draw_prop(foot: Vector2, token: String, seed: int) -> void:
 	if token == "!":
 		frame = (int(_time * 9.1) + seed) % 3
 	elif token == "c":
-		frame = (int(_time * 1.7) + seed) % 4
-	_draw_atlas(SCENERY, foot, frame, int(PROP_IDS[token]))
+		frame = seed % 10
+	var tint := Color.WHITE
+	var weather: String = CONTENT.MAPS[_map_id].get("weather","clear")
+	if token in ["T","^","b"]:
+		if weather=="snow": tint=Color("#bbdce8")
+		elif weather=="sand": tint=Color("#e6bf8b")
+		elif weather=="mist": tint=Color("#b3caba")
+		var hero: Vector2 = _foot(_at(_state.get("player",{})))
+		if token in ["T","^"] and hero.y<foot.y and Rect2(foot-Vector2(19,35),Vector2(38,32)).has_point(hero):
+			tint.a=0.43
+	_draw_atlas(SCENERY, foot, frame, int(PROP_IDS[token]),tint)
 
 
 func _draw_atlas(atlas: Texture2D, foot: Vector2, column: int, row: int, tint := Color.WHITE) -> void:
-	var frame := Rect2(Vector2(column * 48, row * 48), Vector2(48, 48))
-	var destination := Rect2(foot - Vector2(24, 35), frame.size)
+	var frame := Rect2(Vector2(column * 96, row * 96), Vector2(96, 96))
+	var destination := Rect2(foot - Vector2(24, 35), Vector2(48,48))
 	_overlay.draw_texture_rect_region(atlas, destination, frame, tint)
 
 
 func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: int) -> void:
 	_shadow(foot + Vector2(1, 0), 7.0)
-	_overlay.draw_texture(_avatar_frame(appearance, facing, frame), foot - Vector2(12, 24))
+	_overlay.draw_texture_rect(_avatar_frame(appearance, facing, frame), Rect2(foot - Vector2(12, 26),Vector2(24,28)), false)
 
 
 func _draw_npc(foot: Vector2, npc: Dictionary) -> void:
@@ -498,11 +545,13 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 		_overlay.draw_polyline(arc, Color("#f29d72"), 1.0)
 	var idle := (int(_time * 3.6) + int(foot.x)) % 2
 	var frame := idle if stride == 0 else 1 + stride
-	var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
-	if spec.has("art"):
-		_draw_new_monster(foot,spec,boss,frame)
+	var row: int = Visuals.monster_row(enemy_kind)
+	if row>=0:
+		_shadow(foot,10.0 if boss else 7.0)
+		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2))
 	else:
-		_draw_atlas(ENEMIES, foot, frame, int(spec.get("sprite", ACTOR_IDS.get(enemy_kind, 0))), Color(spec.get("tint", "#ffffff")))
+		var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
+		_draw_new_monster(foot,spec,boss,frame)
 	if enemy.get("enraged",false):
 		_overlay.draw_arc(foot+Vector2(0,-10),14,0,TAU,20,Color("#e7564b9c"),1.3)
 		for i in 4:
@@ -614,41 +663,6 @@ func _is_boss(id: String) -> bool:
 	return CONTENT.ENEMY_TYPES.get(id,{}).get("boss",id in ["warden","treant","colossus","eclipse_lord"])
 
 
-func _draw_ground_details() -> void:
-	var map: Dictionary = CONTENT.MAPS[_map_id]
-	var view := Rect2(_camera,get_viewport_rect().size/_zoom).grow(16)
-	var start := Vector2i((view.position/TILE).floor())
-	var end := Vector2i((view.end/TILE).ceil())
-	var tint := Color(map.get("color","#789a70"))
-	for y in range(maxi(0,start.y),mini(map.height,end.y)):
-		for x in range(maxi(0,start.x),mini(map.width,end.x)):
-			var token: String = map.tiles[y][x]
-			var seed := _seed(Vector2i(x,y))
-			var pos := Vector2(x*TILE,y*TILE)
-			if token == "~":
-				if seed%4 == 0:
-					_overlay.draw_line(pos+Vector2(2,3),pos+Vector2(9,3),Color(0.5,0.8,0.9,0.24),1)
-			elif not CONTENT.BLOCKED_TILES.contains(token):
-				if seed%11 == 0 and token in [".",":"]:
-					var stone := tint.darkened(0.36)
-					stone.a = 0.27
-					_overlay.draw_rect(Rect2(pos+Vector2(3,6),Vector2(6,3)),stone)
-					_overlay.draw_line(pos+Vector2(3,5),pos+Vector2(8,5),tint.lightened(0.28),1)
-				if seed%13 == 0 and token==",":
-					var bloom := Color("#eedc85") if seed%2==0 else Color("#dca1ba")
-					_overlay.draw_rect(Rect2(pos+Vector2(7,10),Vector2(1,4)),Color("#315f42"))
-					_overlay.draw_rect(Rect2(pos+Vector2(6,8),Vector2(3,3)),bloom)
-					_overlay.draw_rect(Rect2(pos+Vector2(7,9),Vector2.ONE),Color("#eed4ae"))
-				if seed % 4 == 0:
-					var hue := tint.lightened(0.25)
-					hue.a = 0.38
-					_overlay.draw_rect(Rect2(pos+Vector2(2+seed%9,3+seed%7),Vector2(2,1)),hue)
-					_overlay.draw_rect(Rect2(pos+Vector2(5+seed%8,10),Vector2(1,2)),hue)
-				if seed%17 == 0 and token != ".":
-					_overlay.draw_line(pos+Vector2(6,12),pos+Vector2(7,8),Color("#2f564c"),1)
-					_overlay.draw_rect(Rect2(pos+Vector2(6,7),Vector2(2,2)),tint.lightened(0.42))
-
-
 func _draw_resource(foot: Vector2, data: Dictionary) -> void:
 	var available: bool = _state.get("player",{}).get("resourceCooldowns",{}).get(data.id,0) <= Time.get_unix_time_from_system()
 	var color := Color(CONTENT.PROFESSIONS[data.kind].color)
@@ -677,28 +691,37 @@ func _draw_resource(foot: Vector2, data: Dictionary) -> void:
 
 
 func _draw_equipment(foot: Vector2, actor: Dictionary) -> void:
-	var item: Dictionary = CONTENT.ITEMS.get(actor.get("equipment",{}).get("weapon","sword"),{})
+	var worn: Dictionary = actor.get("equipment",{})
+	var weapon_id: String = worn.get("weapon","sword")
+	var item: Dictionary = CONTENT.ITEMS.get(weapon_id,{})
 	var branch: String = item.get("branch","sword")
-	var color := Color("#cbd5d5") if not item.has("element") else Color({"fire":"#ff8746","ice":"#8ce9ff","lightning":"#eae96a","heal":"#9af7ba","shadow":"#c19bef"}.get(item.element,"#ffffff"))
-	var side: int = -1 if actor.get("facing") == "left" else 1
-	var base := foot+Vector2(6*side,-9)
-	var refinement: int = int(actor.get("refinements",{}).get(actor.get("equipment",{}).get("weapon","sword"),0))
+	var facing: String = actor.get("facing","down")
+	var side: int = -1 if facing == "left" else 1
+	var metallic := Color("#c5d1ca")
+	var armour: Dictionary = CONTENT.ITEMS.get(worn.get("armor","vest"),{})
+	if armour.get("defense",0)>1:
+		var tint := Color("#b7dce9") if armour.get("set")=="frost" else (Color("#c1a5d8") if armour.get("set")=="eclipse" else metallic)
+		_overlay.draw_texture_rect_region(Visuals.ITEMS,Rect2(foot+Vector2(-6,-16),Vector2(12,13)),Visuals.icon_region("armor"),tint)
+	if worn.has("head"):
+		var hat: Dictionary = CONTENT.ITEMS.get(worn.head,{})
+		var tint := Color("#b8d7e2") if hat.get("level",0)>=25 else Color("#d4c4a7")
+		_overlay.draw_texture_rect_region(Visuals.ITEMS,Rect2(foot+Vector2(-6,-26),Vector2(12,12)),Visuals.icon_region("head"),tint)
+	if worn.has("shield"):
+		_overlay.draw_texture_rect_region(Visuals.ITEMS,Rect2(foot+Vector2(-11 if side==1 else 0,-14),Vector2(11,12)),Visuals.icon_region("shield"))
+	var color := Color.WHITE
+	if item.has("element"):
+		color=Color({"fire":"#ffa37b","ice":"#a4e9ff","lightning":"#f9e985","heal":"#a9fac5","shadow":"#d0a9f4"}.get(item.element,"#ffffff"))
+	var base := foot+Vector2(7*side,-9)
+	var refinement: int = int(actor.get("refinements",{}).get(weapon_id,0))
 	if refinement>0 or item.has("element"):
 		var aura := color
-		aura.a = 0.18+0.04*minf(5,refinement)
-		_overlay.draw_circle(base+Vector2(0,-5),7+sin(_time*4),aura)
-		if refinement>=5:
-			_overlay.draw_rect(Rect2(base+Vector2(sin(_time*7)*5,-12+cos(_time*7)*4),Vector2.ONE*2),color.lightened(0.45))
-	if branch == "staff":
-		_overlay.draw_line(base+Vector2(1,7),base+Vector2(1,-10),Color("#b79460"),2)
-		_overlay.draw_circle(base+Vector2(1,-11),3,color)
-	elif branch in ["bow","crossbow"]:
-		_overlay.draw_arc(base,6,-PI/2,PI/2,8,Color("#ccaa78"),1.5)
-		_overlay.draw_line(base+Vector2(0,-6),base+Vector2(0,6),Color("#d2ddd3"),1)
-	else:
-		var length := 13 if branch in ["spear","greatsword"] else (6 if branch == "dagger" else 9)
-		_overlay.draw_line(base,base+Vector2(4*side,-length),color,2)
-		_overlay.draw_rect(Rect2(base-Vector2(2,1),Vector2(5,2)),Color("#cbb161"))
+		aura.a=0.15+0.04*minf(5,refinement)
+		_overlay.draw_circle(base-Vector2(0,5),6+sin(_time*4),aura)
+	var size := Vector2(14,14)
+	if branch in ["staff","greatsword","spear","bow"]: size=Vector2(18,18)
+	elif branch=="dagger": size=Vector2(10,10)
+	var position := base-Vector2(size.x*0.45,size.y*0.82)
+	_overlay.draw_texture_rect_region(Visuals.ITEMS,Rect2(position,size),Visuals.icon_region(branch),color)
 
 
 func _draw_new_monster(foot: Vector2, spec: Dictionary, boss: bool, frame: int) -> void:
@@ -771,24 +794,24 @@ func _update_lighting(player: Dictionary, hero: Vector2) -> void:
 	var weather: String = CONTENT.MAPS[_map_id].get("weather","clear")
 	var minutes: float = float(player.get("worldMinutes",540))
 	var sunlight := clampf((sin((minutes-360.0)/1440.0*TAU)+0.18)/0.55,0,1)
-	var day := Color("#ffffff")
-	var night := Color("#455574")
+	var day := Color("#eef0df")
+	var night := Color("#64738a")
 	var color := night.lerp(day,sunlight)
 	if weather=="cave":
-		color = Color("#364455")
+		color = Color("#637184")
 	elif weather in ["storm","ash"]:
 		color = color.lerp(Color("#a28491"),0.45)
 	elif weather=="rain":
 		color = color.lerp(Color("#9eb8bc"),0.35)
 	if _menu:
-		color = Color.WHITE
+		color = Color("#bcc8d2")
 	_ambient.color = color
 	var lit: bool = player.get("torchLit",false) and float(player.get("torchTime",0))>0
 	var dark: bool = sunlight<0.65 or weather in ["cave","ash","storm"]
 	_hero_light.enabled = not _menu and (dark or lit)
 	_hero_light.position = _foot(hero)-Vector2(0,12)
-	_hero_light.texture_scale = 1.7 if lit else 0.48
-	_hero_light.energy = (1.2+sin(_time*10)*0.08) if lit else 0.23
+	_hero_light.texture_scale = 1.8 if lit else 0.65
+	_hero_light.energy = (1.2+sin(_time*10)*0.08) if lit else 0.34
 	_hero_light.color = Color("#ffd190") if lit else Color("#a8bdd9")
 	for i in _gate_lights.size():
 		var light: PointLight2D = _gate_lights[i]
@@ -797,6 +820,7 @@ func _update_lighting(player: Dictionary, hero: Vector2) -> void:
 		if light.enabled:
 			light.position = _foot(Vector2(gates[i].x,gates[i].y))-Vector2(0,8)
 			light.energy = 0.58+sin(_time*4+i)*0.10
+	_update_scene_lights(hero,dark or _menu)
 
 
 func _draw_pet(foot: Vector2, actor: Dictionary, frame: int) -> void:
@@ -934,3 +958,34 @@ func _draw_feature(foot: Vector2, data: Dictionary) -> void:
 			_overlay.draw_rect(Rect2(origin+Vector2(-7,-8),Vector2(14,8)),dark)
 			for x in [-5,0,5]:
 				_overlay.draw_colored_polygon(PackedVector2Array([origin+Vector2(x-2,-2),origin+Vector2(x,-4 if safe else -8),origin+Vector2(x+2,-2)]),Color("#7aac97") if safe else Color("#cb7369"))
+
+
+func _ground_for(id: String) -> Texture2D:
+	if _ground_cache.has(id):
+		_ground_order.erase(id)
+		_ground_order.append(id)
+		return _ground_cache[id]
+	var image: Image = Visuals.terrain_image(CONTENT.MAPS[id])
+	var texture := ImageTexture.create_from_image(image)
+	# At most two region textures in memory, not all 29. Current map stays
+	# alive in the sprite while loading the next.
+	_ground_cache[id]=texture
+	_ground_order.append(id)
+	while _ground_order.size()>2:
+		_ground_cache.erase(_ground_order.pop_front())
+	return texture
+
+
+func _update_scene_lights(hero: Vector2, dark: bool) -> void:
+	var lamps: Array = _map_lamps.get(_map_id,[])
+	var sorted: Array = lamps.duplicate()
+	sorted.sort_custom(func(a: Dictionary,b: Dictionary): return Vector2(a.cell).distance_squared_to(hero)<Vector2(b.cell).distance_squared_to(hero))
+	for i in _scene_lights.size():
+		var light: PointLight2D = _scene_lights[i]
+		light.enabled = dark and i<sorted.size() and Vector2(sorted[i].cell).distance_squared_to(hero)<225.0
+		if light.enabled:
+			var lamp: Dictionary = sorted[i]
+			light.position = _foot(Vector2(lamp.cell))-Vector2(0,15)
+			light.color = Color("#7cc7cf") if lamp.cold else Color("#ffcb7a")
+			light.energy = 0.42 if lamp.cold else 0.74+sin(_time*7+i)*0.06
+			light.texture_scale = 0.75 if lamp.cold else 1.0

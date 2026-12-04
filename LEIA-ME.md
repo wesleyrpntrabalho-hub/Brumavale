@@ -1,6 +1,16 @@
-# BRUMAVALE — 1.9.4: Luz e Sombra
+# BRUMAVALE — 1.10.0: A Era dos Nove Selos
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.10.0 — A Era dos Nove Selos
+
+- **Fauna:** 20 espécies originais, 138 novos surgimentos de peões em 25 áreas perigosas. Morcegos e ratos aparecem em vários túneis; a fauna se modifica conforme o clima e a profundidade. As quatro localidades seguras continuam sem monstros.
+- **Hierarquia:** peões com pelo menos 200 PV, crescendo conforme a região, nunca o nível do jogador. Novos encontros: 25 generais (4× os PV-base locais), 9 comandantes (16×), 9 chefes (40×) e 9 elites (400×). Os guardiões da campanha e vigias das explorações anteriores mantêm seus atributos, IDs e objetivos originais.
+- **Desafios opcionais:** toque diretamente no monstro para combatê-lo; não há aquisição automática de alvos neutros nem dano colateral neles. Uma fuga a mais de 12 quadrículas reinicia o encontro. Nenhum novo desafio é necessário para a campanha ou exploração anterior. Golpes telegrafados, fúria a meia vida, recompensas escaladas e equipamento de qualidade; cada elite entrega uma relíquia única na primeira vitória.
+- **História:** nove selos ancestrais, nove protetores corrompidos e histórias próprias nos 29 locais. Menu → Crônicas dos Nove Selos; o Atlas exibe losangos por escalão nos setores descobertos.
+- **Arte:** 20 novos sprites animados com quatro quadros cada, adicionados à textura de criaturas sem substituir as 53 anteriores. Gerador incremental: tools/build_biome_art.py. Paleta, neblina, tocha e mapa clicável preservados.
+- **Saves v11:** migra v1–v10 mantendo personagem, inventário, missões, marcas, tesouros, criaturas vencidas e proporção de PV dos inimigos feridos. Novos pontos de surgimento são anexados aos anteriores; teste tests/test_biomes.gd verifica hierarquia, acesso às rotas, recompensas, painel e migração. Teste manual em aparelho Android ainda pendente.
+
 
 ## Correção 1.9.4 — Luz e Sombra
 

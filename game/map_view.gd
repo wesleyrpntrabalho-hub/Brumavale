@@ -1,5 +1,6 @@
 extends Control
 const C = preload("res://game/content.gd")
+const Biomes = preload("res://game/biomes.gd")
 var _state: Dictionary = {}
 var _world := false
 var _detail := false
@@ -81,6 +82,14 @@ func _draw() -> void:
 			if f.kind=="trap": color = Color("#7a9786") if flags.get(f.disabled_by,false) else Color("#dc8272")
 			if f.kind=="survey": color=Color("#78debb") if flags.get(f.id,false) else Color("#b9dcf3")
 			draw_circle(origin+(Vector2(f.x,f.y)+Vector2(.5,.5))*scale_factor,2.6,color)
+		# Rank locations only appear after the local sector has been explored.
+		for encounter in m.encounters:
+			if not area.has_point(Vector2i(encounter.x,encounter.y)) or not fog.has("%d,%d"%[floori(encounter.x/6.0),floori(encounter.y/6.0)]): continue
+			var center:=origin+(Vector2(encounter.x,encounter.y)+Vector2(.5,.5))*scale_factor
+			var hue: Color=Biomes.color(encounter)
+			if flags.get("defeat:"+encounter.id,false): hue=hue.darkened(0.4)
+			var radius: float=5.0 if encounter.rank=="elite" else 3.5
+			draw_colored_polygon(PackedVector2Array([center+Vector2(0,-radius),center+Vector2(radius,0),center+Vector2(0,radius),center+Vector2(-radius,0)]),hue)
 		for marker in _state.get("adventureSites",[]):
 			if not area.has_point(Vector2i(marker.x,marker.y)): continue
 			var center:=origin+(Vector2(marker.x,marker.y)+Vector2(.5,.5))*scale_factor

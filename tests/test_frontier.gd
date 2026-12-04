@@ -54,7 +54,7 @@ func _run()->void:
 		var old: Dictionary=C.BASE_MAPS[id]
 		old_area+=old.width*old.height
 		area+=m.width*m.height
-		mobs+=m.enemies.size()-old.enemies.size()
+		mobs+=m.legacy_enemy_count-old.enemies.size()
 		resources+=m.resources.size()-old.resources.size()
 		check(m.width==old.width*3 and m.height==old.height*2 and m.tiles.size()==m.height,"sixfold area "+id)
 		check(m.start==old.start and m.exits==old.exits and m.npcs.slice(0,old.npcs.size())==old.npcs,"preserved locations "+id)
@@ -172,7 +172,7 @@ func _run()->void:
 	# All exploration flags survive the new save version; malformed v10 missing
 	# spawn data is still rejected rather than resetting the campaign.
 	var saved: Dictionary=model.save()
-	check(saved.version==10 and model.restore(JSON.stringify(saved)),"v10 round trip distant sector")
+	check(saved.version==11 and model.restore(JSON.stringify(saved)),"v11 round trip distant sector")
 	for id in C.MAPS:
 		check(model._explored_flag(C.MAPS[id].survey.treasure),"saved mission "+id)
 	var corrupt: Dictionary=saved.duplicate(true)

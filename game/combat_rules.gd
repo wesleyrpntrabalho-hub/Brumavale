@@ -11,14 +11,14 @@ const ELEMENTS = {
 	"light":{"name":"Luz","color":"#fff0bd","short":"Luz"}
 }
 const GROUPS = {
-	"plant":["mushling","thorn","treant","root_lurker"],
-	"animal":["rat","wolf","void_beast"],
-	"stone":["sentinel","warden","runeguard","colossus","deep_knight","echo_guard","star_sentry","relic_guard"],
-	"undead":["revenant","shade","bone_sentinel","sepulcher_lord","eclipse_guard","eclipse_lord","void_reaver","abyss_guard","eclipse_mage","night_dragon","beast_king","veil_serpent"],
-	"water":["bog","marsh_hydra","sea_serpent","leviathan","tide_crawler","root_keeper"],
-	"venom":["spider","scorpion","crystal_crawler","amber_beetle","sand_wyrm"],
-	"frost":["frost_wolf","ice_golem","frost_drake","winter_titan","glacial_spider","glacial_colossus"],
-	"ember":["magma_colossus","ember_lizard","ember_golem","ember_empress"],
+	"plant":["mushling","thorn","treant","root_lurker","root_worm"],
+	"animal":["rat","wolf","void_beast","mine_bat","wild_boar","mist_crow","dune_lizard","ash_vulture"],
+	"stone":["sentinel","warden","runeguard","colossus","deep_knight","echo_guard","star_sentry","relic_guard","crystal_larva"],
+	"undead":["revenant","shade","bone_sentinel","sepulcher_lord","eclipse_guard","eclipse_lord","void_reaver","abyss_guard","eclipse_mage","night_dragon","beast_king","veil_serpent","wandering_skeleton","chained_wraith","void_larva"],
+	"water":["bog","marsh_hydra","sea_serpent","leviathan","tide_crawler","root_keeper","tide_eel","salt_amphibian"],
+	"venom":["spider","scorpion","crystal_crawler","amber_beetle","sand_wyrm","cave_centipede","giant_wasp","giant_leech","venom_toad","tomb_scarab"],
+	"frost":["frost_wolf","ice_golem","frost_drake","winter_titan","glacial_spider","glacial_colossus","glacial_fox","frost_mite"],
+	"ember":["magma_colossus","ember_lizard","ember_golem","ember_empress","ember_mite"],
 	"spirit":["echo_sprite","echo_keeper","archive_wisp"],
 	"human":["raider","pirate"]
 }
@@ -34,7 +34,7 @@ const PROFILES = {
 	"spirit":{"mod":{"physical":0.85,"shadow":0.70,"light":1.35},"attack":"lightning","reach":3},
 	"human":{"mod":{"physical":1.0,"poison":1.20},"attack":"physical","reach":1}
 }
-const RANGED = {"shade":3,"eclipse_mage":4,"eclipse_lord":4,"sepulcher_lord":4,"archive_wisp":3,"echo_sprite":3,"echo_keeper":4,"sand_wyrm":3,"frost_drake":3,"ember_empress":3,"night_dragon":3,"veil_serpent":3}
+const RANGED = {"mist_crow":2,"chained_wraith":3,"ash_vulture":2,"tide_eel":2,"shade":3,"eclipse_mage":4,"eclipse_lord":4,"sepulcher_lord":4,"archive_wisp":3,"echo_sprite":3,"echo_keeper":4,"sand_wyrm":3,"frost_drake":3,"ember_empress":3,"night_dragon":3,"veil_serpent":3}
 const STATUS = {"burn":{"name":"Queimadura","color":"#ff9364"},"venom":{"name":"Envenenado","color":"#8dd277"},"chill":{"name":"Congelamento","color":"#91e0fa"},"shock":{"name":"Choque","color":"#f5df79"}}
 const STATUS_ELEMENT = {"burn":"fire","venom":"poison","chill":"ice","shock":"lightning"}
 const RESIST_LOOT = {"ember_golem":"emberward_ring","star_sentry":"stormward_ring","sepulcher_lord":"shadeguard_amulet"}

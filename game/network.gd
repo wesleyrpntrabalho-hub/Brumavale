@@ -3,6 +3,7 @@ extends Node
 const PORT := 24520
 const C = preload("res://game/content.gd")
 const M = preload("res://game/model.gd")
+const B = preload("res://game/biomes.gd")
 var mode := "offline"
 var status := "Desconectado"
 var snapshot: Dictionary = {}
@@ -124,7 +125,7 @@ func tick(model, dt: float) -> void:
 				guest.target = null
 		if guest.hurt <= 0:
 			for enemy in model.state.enemies:
-				if enemy.alive and model._distance(model._point(enemy),model._point(guest.hero)) <= 1:
+				if enemy.alive and not B.neutral(enemy) and model._distance(model._point(enemy),model._point(guest.hero)) <= 1:
 					var spec: Dictionary = C.ENEMY_TYPES[enemy.type]
 					guest.hero.hp = maxi(0,guest.hero.hp-maxi(2,spec.damage-guest.hero.defense))
 					guest.hurt = 1.2
@@ -210,7 +211,7 @@ func command(name: String, payload: Variant) -> void:
 			var min_distance := 100
 			for enemy in _model.state.enemies:
 				var distance: int = _model._distance(pos,_model._point(enemy))
-				if enemy.alive and distance < min_distance:
+				if enemy.alive and not B.neutral(enemy) and distance < min_distance:
 					selected = enemy
 					min_distance = distance
 			if not selected.is_empty():

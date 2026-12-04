@@ -11,6 +11,7 @@ const Visuals := preload("res://game/visuals.gd")
 const Lore := preload("res://game/living_rules.gd")
 const Living := preload("res://game/living_world.gd")
 const Rules := preload("res://game/combat_rules.gd")
+const Biomes := preload("res://game/biomes.gd")
 const SCENERY := Visuals.SCENERY
 const ENEMIES := Visuals.MONSTERS
 const HERO_PALETTE := Visuals.HEROES
@@ -735,7 +736,8 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var targeted: bool = enemy.get("id") == _state.get("targetId")
 	var elite: bool=enemy.get("elite",false)
 	var rare: bool=enemy.get("rare",false)
-	var boss: bool = elite or rare or _is_boss(enemy_kind)
+	var challenge: bool=Biomes.challenge(enemy)
+	var boss: bool = elite or rare or challenge or _is_boss(enemy_kind)
 	if targeted:
 		var radius := 12.0 if boss else 7.5
 		var arc := PackedVector2Array()
@@ -745,10 +747,10 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 		_overlay.draw_polyline(arc, Color("#f29d72"), 1.0)
 	var idle := (int(_time * 3.6) + int(foot.x)) % 2
 	var frame := idle if stride == 0 else 1 + stride
-	var row: int = Visuals.monster_row(enemy_kind)
+	var row: int = Visuals.monster_row(str(enemy.get("art_type",enemy_kind)))
 	if row>=0:
 		_shadow(foot,10.0 if boss else 7.0)
-		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),Color("#dcb3ff") if rare else (Color("#f6d48f") if elite else Color.WHITE))
+		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),Color("#dcb3ff") if rare else (Color("#f6d48f") if elite else (Color.WHITE.lerp(Biomes.color(enemy),0.28) if challenge else Color.WHITE)))
 	else:
 		var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
 		_draw_new_monster(foot,spec,boss,frame)
@@ -758,9 +760,14 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	if rare:
 		_overlay.draw_arc(foot-Vector2(0,4),12,0,TAU,24,Color("#c998f6"),1.5)
 		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-11,-39),"RARO",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#e9baff"))
+	elif challenge:
+		var hue: Color=Biomes.color(enemy)
+		_overlay.draw_arc(foot-Vector2(0,4),13 if enemy.rank=="elite" else 10,0,TAU,24,hue,1.6)
+		var tag: String=Biomes.rank_name(enemy).to_upper()
+		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-40,-39),tag,HORIZONTAL_ALIGNMENT_CENTER,80,8,hue)
 	elif elite:
 		_overlay.draw_arc(foot-Vector2(0,4),10,0,TAU,20,Color("#e3b86b"),1.3)
-		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-10,-38),"ELITE",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#fce19e"))
+		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-10,-38),"VIGIA",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#fce19e"))
 	if enemy.get("enraged",false):
 		_overlay.draw_arc(foot+Vector2(0,-10),14,0,TAU,20,Color("#e7564b9c"),1.3)
 		for i in 4:

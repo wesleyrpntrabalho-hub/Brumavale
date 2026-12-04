@@ -7308,6 +7308,7 @@ const BASE_MAPS = {
 
 const FRONTIER = preload("res://game/expanded_world.gd")
 const LORE = preload("res://game/living_world.gd")
+const BIOMES = preload("res://game/biomes.gd")
 static var MAPS: Dictionary = _expanded_maps()
 
 static func _expanded_maps() -> Dictionary:
@@ -7328,6 +7329,7 @@ static func _expanded_maps() -> Dictionary:
 		map["survey"] = extra.survey
 		map.npcs.append_array(LORE.NPCS.get(id,[]))
 		map.features.append(LORE.SECRETS[id])
+	BIOMES.decorate(result)
 	return result
 
 const PUZZLES = {"archive":{"order":["archive_sun","archive_moon","archive_star"],"flag":"archive_solved"}}
@@ -7383,6 +7385,16 @@ const CLASSES = {
 }
 
 const ITEMS = {
+	"seal_caverns": {"name": "Âncora da Rocha","kind": "material","icon": "material","rarity": "Lendário","description": "Nó de cristal pulsante. Relíquia única de Nharok, Coração da Rocha. A sentinela de pedra fundiu-se à raiz ancestral quando o selo rachou. A água conduz seus pulsos e mantém adormecida a Bruma abaixo."},
+	"seal_forest": {"name": "Semente de Vyrna","kind": "material","icon": "material","rarity": "Lendário","description": "Semente de prata. Relíquia única de Vyrna, Matriarca dos Espinhos. Vyrna foi uma árvore guardiã. Seus espinhos preservam os nomes dos druidas mortos, e sua fúria nasce do medo de perder a última semente."},
+	"seal_marsh": {"name": "Sino dos Afogados","kind": "material","icon": "material","rarity": "Lendário","description": "Fragmento de sino submerso. Relíquia única de Devorador das Águas Mortas. O monstro guarda o sino da cidade afundada. Suas cabeças repetem os avisos que ninguém ouviu naquela noite."},
+	"seal_ruins": {"name": "Códice de Aurelion","kind": "material","icon": "material","rarity": "Lendário","description": "Página de metal gravada. Relíquia única de Aurelion, Vigia dos Nove Selos. Último arquivista real, Aurelion jurou guardar os registros do ritual. Nem a morte anulou seu juramento."},
+	"seal_desert": {"name": "Olho das Dunas","kind": "material","icon": "material","rarity": "Lendário","description": "Escama vitrificada. Relíquia única de Sahrak, Rei das Dunas. Sahrak aprendeu a ouvir o selo enterrado. Defende as ruínas para impedir que a tempestade que destruiu seu ninho retorne."},
+	"seal_ice": {"name": "Coração Invernal","kind": "material","icon": "material","rarity": "Lendário","description": "Cristal de gelo eterno. Relíquia única de Iskarn, Fome do Inverno. Iskarn mantém o gelo eterno com o próprio coração. Seu dever tornou-se obsessão; cada fonte de calor é um inimigo."},
+	"seal_coast": {"name": "Pérola da Maré","kind": "material","icon": "material","rarity": "Lendário","description": "Pérola com uma tempestade dentro. Relíquia única de Malthera, Soberana da Maré. Malthera vigia o altar onde os capitães quebraram o juramento das águas. Ataca quem tenta tomar outra relíquia do fundo."},
+	"seal_volcano": {"name": "Brasa Primordial","kind": "material","icon": "material","rarity": "Lendário","description": "Carvão inesgotável. Relíquia única de Ignaroth, Primogênito da Brasa. Ignaroth carrega nas escamas as marcas dos ferreiros. A chama ancestral o mantém vivo enquanto o último martelo estiver quente."},
+	"seal_void": {"name": "Fragmento do Nono Selo","kind": "material","icon": "material","rarity": "Lendário","description": "Pedra negra que sussurra. Relíquia única de Nocthar, Arauto da Bruma. Nocthar foi o protetor do último selo. Agora tenta convencer os outros guardiões de que abrir a prisão libertará o mundo."},
+
 	"helm_1": {
 		"name": "Capacete de couro",
 		"kind": "equipment",
@@ -10310,7 +10322,27 @@ const ENEMY_TYPES = {
 		"art": "serpent",
 		"tint": "#c27cce",
 		"boss": true
-	}
+	},
+	"mine_bat": {"name": "Morcego da Mina","hp": 200,"damage": 7,"xp": 23,"gold": 6,"drop": "fang","radius": 4,"speed": 0.52,"respawn": 23,"art": "bat","tint": "#80678b","boss": false},
+	"cave_centipede": {"name": "Centopeia Cavernícola","hp": 200,"damage": 9,"xp": 30,"gold": 6,"drop": "fang","radius": 4,"speed": 0.7,"respawn": 23,"art": "centipede","tint": "#b18a52","boss": false},
+	"root_worm": {"name": "Verme das Raízes","hp": 200,"damage": 13,"xp": 40,"gold": 8,"drop": "spore","radius": 4,"speed": 0.7,"respawn": 23,"art": "worm","tint": "#947c56","boss": false},
+	"crystal_larva": {"name": "Larva Cristalina","hp": 200,"damage": 17,"xp": 54,"gold": 10,"drop": "shard","radius": 4,"speed": 0.7,"respawn": 23,"art": "larva","tint": "#8fc1db","boss": false},
+	"wild_boar": {"name": "Javali Selvagem","hp": 200,"damage": 9,"xp": 35,"gold": 7,"drop": "fang","radius": 4,"speed": 0.7,"respawn": 23,"art": "boar","tint": "#9a6956","boss": false},
+	"mist_crow": {"name": "Corvo da Névoa","hp": 200,"damage": 10,"xp": 38,"gold": 7,"drop": "fang","radius": 4,"speed": 0.52,"respawn": 23,"art": "bird","tint": "#717d99","boss": false},
+	"giant_wasp": {"name": "Vespa Gigante","hp": 200,"damage": 12,"xp": 46,"gold": 9,"drop": "fang","radius": 4,"speed": 0.52,"respawn": 23,"art": "wasp","tint": "#cdaa55","boss": false},
+	"giant_leech": {"name": "Sanguessuga Gigante","hp": 200,"damage": 16,"xp": 67,"gold": 13,"drop": "fang","radius": 4,"speed": 0.7,"respawn": 23,"art": "leech","tint": "#82505f","boss": false},
+	"venom_toad": {"name": "Sapo Venenoso","hp": 200,"damage": 19,"xp": 79,"gold": 15,"drop": "fang","radius": 4,"speed": 0.7,"respawn": 23,"art": "toad","tint": "#81a75f","boss": false},
+	"wandering_skeleton": {"name": "Esqueleto Errante","hp": 200,"damage": 13,"xp": 48,"gold": 9,"drop": "shard","radius": 4,"speed": 0.7,"respawn": 23,"art": "skeleton","tint": "#c4bd9b","boss": false},
+	"chained_wraith": {"name": "Espectro Acorrentado","hp": 200,"damage": 20,"xp": 82,"gold": 16,"drop": "shard","radius": 4,"speed": 0.7,"respawn": 23,"art": "ghost","tint": "#ac9bc9","boss": false},
+	"tomb_scarab": {"name": "Escaravelho Funerário","hp": 200,"damage": 22,"xp": 88,"gold": 17,"drop": "shard","radius": 4,"speed": 0.7,"respawn": 23,"art": "beetle","tint": "#8c9471","boss": false},
+	"dune_lizard": {"name": "Lagarto das Dunas","hp": 200,"damage": 25,"xp": 110,"gold": 22,"drop": "fang","radius": 4,"speed": 0.7,"respawn": 23,"art": "lizard","tint": "#c6a468","boss": false},
+	"ash_vulture": {"name": "Abutre das Cinzas","hp": 200,"damage": 27,"xp": 120,"gold": 24,"drop": "fang","radius": 4,"speed": 0.52,"respawn": 23,"art": "bird","tint": "#a8947e","boss": false},
+	"glacial_fox": {"name": "Raposa Glacial","hp": 200,"damage": 24,"xp": 103,"gold": 20,"drop": "fang","radius": 4,"speed": 0.52,"respawn": 23,"art": "fox","tint": "#b4d4da","boss": false},
+	"frost_mite": {"name": "Ácaro do Gelo","hp": 200,"damage": 32,"xp": 158,"gold": 31,"drop": "shard","radius": 4,"speed": 0.7,"respawn": 23,"art": "spider","tint": "#91bcdf","boss": false},
+	"tide_eel": {"name": "Enguia das Marés","hp": 200,"damage": 23,"xp": 92,"gold": 18,"drop": "fang","radius": 4,"speed": 0.7,"respawn": 23,"art": "eel","tint": "#6cabae","boss": false},
+	"salt_amphibian": {"name": "Anfíbio Salino","hp": 200,"damage": 30,"xp": 138,"gold": 27,"drop": "fang","radius": 4,"speed": 0.7,"respawn": 23,"art": "toad","tint": "#72a6a3","boss": false},
+	"ember_mite": {"name": "Ácaro de Brasa","hp": 200,"damage": 66,"xp": 480,"gold": 96,"drop": "shard","radius": 4,"speed": 0.7,"respawn": 23,"art": "beetle","tint": "#c46e46","boss": false},
+	"void_larva": {"name": "Larva do Véu","hp": 200,"damage": 58,"xp": 420,"gold": 84,"drop": "shard","radius": 4,"speed": 0.7,"respawn": 23,"art": "larva","tint": "#9c73b9","boss": false}
 }
 
 # Drops exclusive to specific creatures, independent of regional equipment rolls.

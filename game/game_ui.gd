@@ -9,6 +9,7 @@ const Lore = preload("res://game/living_rules.gd")
 const Living = preload("res://game/living_world.gd")
 const Adventure = preload("res://game/adventure_director.gd")
 const Rules = preload("res://game/combat_rules.gd")
+const Biomes = preload("res://game/biomes.gd")
 
 const INK := Color("0d1219")
 const PAPER := Color("f4e8d0")
@@ -19,7 +20,7 @@ const BORDER := Color("637167")
 const PANEL := Color("1a232a")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
-const TITLES := {"adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
+const TITLES := {"chronicles":"Crônicas dos Nove Selos","adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
 const MapView = preload("res://game/map_view.gd")
 const FeedScroll = preload("res://game/feed_scroll.gd")
 const Visuals = preload("res://game/visuals.gd")
@@ -298,7 +299,7 @@ func update_state(state: Dictionary) -> void:
 			if enemy.get("id") == target_id and enemy.get("alive", false):
 				var enemy_spec: Dictionary = Content.ENEMY_TYPES.get(enemy.get("type"), {})
 				_target_label.text = "%s · %d/%d PV\n%s" % [("Ameaça: "+enemy_spec.get("name","Alvo") if enemy.get("eventEnemy",false) else Lore.enemy_name(enemy,enemy_spec.get("name", "Alvo"))), enemy.get("hp", 0), enemy.get("maxHp", 0), Rules.weakness_brief(str(enemy.type))]
-				_target_label.tooltip_text = "Fraquezas: "+Rules.affinity_text(enemy.type,true)+"\nResistências: "+Rules.affinity_text(enemy.type,false)+"\nAtaque: "+Rules.element_name(Rules.attack_element(enemy.type))
+				_target_label.tooltip_text = Biomes.rank_name(enemy)+" · "+str(enemy.get("encounter_lore",""))+"\nFraquezas: "+Rules.affinity_text(enemy.type,true)+"\nResistências: "+Rules.affinity_text(enemy.type,false)+"\nAtaque: "+Rules.element_name(Rules.attack_element(enemy.type))
 				found_target = true
 				break
 	_target.visible = found_target
@@ -1021,7 +1022,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 		else: tags.append("Nv. %d · Maestria %d" % [item.level,item.get("mastery",0)])
 	if item.has("element"): tags.append("Elemento: "+Rules.element_name(Rules.weapon_element(item.element)))
 	if id.begins_with("frontier_"):
-		body.add_child(_wrap("Espólio exclusivo dos vigias de elite da fronteira.",12,GOLD))
+		body.add_child(_wrap("Espólio exclusivo dos vigias da fronteira.",12,GOLD))
 	for species in Rules.RESIST_LOOT:
 		if Rules.RESIST_LOOT[species]==id: body.add_child(_wrap("Espólio raro: "+Content.ENEMY_TYPES[species].name,12,GOLD))
 	for element in item.get("resists",{}):
@@ -1106,6 +1107,8 @@ func _refresh_panel() -> void:
 			signature += str([player.get("gold"),player.get("pet"),player.get("mount"),player.get("pets"),player.get("mounts"),player.get("avatar"),_state.mapId])
 		"property":
 			signature += str([player.get("gold"),player.get("house"),player.get("farm"),player.get("inventory"),_state.mapId,floori(Time.get_unix_time_from_system()) if not player.get("farm",{}).is_empty() else 0])
+		"chronicles":
+			signature += str([_state.mapId,player.get("discovered"),player.get("exploration",{}).get("flags",{})])
 		"bestiary":
 			signature += str([player.get("bestiary"),player.get("achievements"),player.get("level"),player.get("discovered"),player.get("refinements"),quest.get("expeditions"),player.get("rareDefeats")])
 		"combat":
@@ -1169,6 +1172,8 @@ func _refresh_panel() -> void:
 			_render_companions(player)
 		"property":
 			_render_property(player)
+		"chronicles":
+			_render_chronicles(player)
 		"bestiary":
 			_render_bestiary(player)
 		"combat":
@@ -1179,6 +1184,7 @@ func _refresh_panel() -> void:
 			_render_identity(player)
 		"settings":
 			_panel_body.add_child(_button("◇ Crônicas de aventura",toggle_panel.bind("adventures")))
+			_panel_body.add_child(_button("✦ Crônicas dos Nove Selos",toggle_panel.bind("chronicles")))
 			_panel_body.add_child(_button("✧ Ficha do personagem",toggle_panel.bind("identity")))
 			_panel_body.add_child(_button("◇ Atlas e mapa local",toggle_panel.bind("map")))
 			_panel_body.add_child(_button("◆ Profissões e fabricação",toggle_panel.bind("professions")))
@@ -1266,6 +1272,8 @@ func _render_skills(player: Dictionary) -> void:
 func _render_map(player: Dictionary) -> void:
 	_panel_body.add_child(_label(_floor_name(Content.MAPS[_state.mapId]),18,GOLD,true))
 	var current_map: Dictionary=Content.MAPS[_state.mapId]
+	_panel_body.add_child(_wrap(current_map.history,14,QUIET))
+	_panel_body.add_child(_button("História e desafios opcionais",toggle_panel.bind("chronicles"),40))
 	_panel_body.add_child(_wrap("%d × %d quadrículas · %d setores novos" % [current_map.width,current_map.height,current_map.zones.size()],13,QUIET))
 	_panel_body.add_child(_label("Mapa geral",15,GOLD,true))
 	var local := MapView.new()
@@ -1275,7 +1283,7 @@ func _render_map(player: Dictionary) -> void:
 	var detail := MapView.new()
 	detail.setup(_state,false,true)
 	_panel_body.add_child(detail)
-	_panel_body.add_child(_wrap("Branco: você · Dourado: passagem · Laranja: baú · Vermelho: armadilha · Verde: mecanismos · Azul: marco · Violeta: aventura",12,QUIET))
+	_panel_body.add_child(_wrap("Branco: você · Dourado: passagem · Laranja: baú · Vermelho: armadilha · Verde: mecanismos · Azul: marco · Violeta: aventura · Losango colorido: desafio dos selos",12,QUIET))
 	for gate in Content.MAPS[_state.mapId].exits:
 		_panel_body.add_child(_wrap("→ %s · %d, %d" % [Content.MAPS[gate.to].name,gate.x+1,gate.y+1],13,QUIET))
 	_render_exploration(player)
@@ -1709,7 +1717,47 @@ func _render_hunt(player: Dictionary) -> void:
 			_entry_body(_panel_body).add_child(_wrap("%s ×%d" % [Content.ITEMS[id].name,report.items[id]],14))
 
 
+func _render_chronicles(p: Dictionary) -> void:
+	_panel_body.add_child(_label("A Era dos Nove Selos",21,GOLD,true))
+	_panel_body.add_child(_wrap(Biomes.WORLD_STORY,15))
+	_panel_body.add_child(_wrap("Toque diretamente na criatura para desafiá-la. Os encontros especiais não atacam antes de sofrer dano; você pode evitá-los ou fugir.",14,QUIET))
+	_panel_body.add_child(_label("Hierarquia",18,GOLD,true))
+	var current: Dictionary=Content.MAPS[_state.mapId]
+	for rank in Biomes.RANKS:
+		var data: Dictionary=Biomes.RANKS[rank]
+		_entry_body(_panel_body,Color(data.color)).add_child(_wrap("%s · %dx PV · %d PV nesta região"%[data.name,data.hp,int(current.pawn_hp)*int(data.hp)],15,Color(data.color)))
+	_panel_body.add_child(_label("Seu local • "+current.name,18,GOLD,true))
+	_panel_body.add_child(_wrap(current.history,14,PAPER))
+	var flags: Dictionary=p.get("exploration",{}).get("flags",{})
+	for e in current.encounters:
+		var entry:=_entry_body(_panel_body,Biomes.color(e))
+		entry.add_child(_wrap(Biomes.rank_name(e)+" · "+e.encounter_name,15,Biomes.color(e)))
+		entry.add_child(_wrap("%d PV · %s · posição %d, %d"%[int(current.pawn_hp)*int(Biomes.RANKS[e.rank].hp),"Derrotado" if flags.get("defeat:"+e.id,false) else "Não enfrentado",e.x+1,e.y+1],13,QUIET))
+	_panel_body.add_child(_label("Os nove guardiões lendários",19,GOLD,true))
+	for id in Biomes.FAMILIES:
+		var f: Dictionary=Biomes.FAMILIES[id]
+		var map: Dictionary=Content.MAPS[f.host]
+		var defeated: bool=flags.get("defeat:biome-"+str(f.host)+"-elite",false)
+		var entry:=_entry_body(_panel_body,Color("#d2ad69"))
+		entry.add_child(_wrap(f.name+" · "+f.elite,16,GOLD))
+		entry.add_child(_wrap(f.story,14))
+		entry.add_child(_wrap(f.lore,13,QUIET))
+		entry.add_child(_wrap(map.name+" · "+("%d PV · relíquia %s"%[map.pawn_hp*400,f.trophy]),13,GOLD))
+		entry.add_child(_wrap("Derrotado" if defeated else "Lenda ainda não vencida",13,Color("#a6d8b6") if defeated else QUIET))
+	_panel_body.add_child(_label("História dos locais visitados",18,GOLD,true))
+	for id in Content.MAPS:
+		if not id in p.get("discovered",[]): continue
+		var map: Dictionary=Content.MAPS[id]
+		var entry:=_entry_body(_panel_body)
+		entry.add_child(_wrap(map.name,15,GOLD))
+		entry.add_child(_wrap(map.history,13))
+		if not Biomes.REGIONS[id].species.is_empty():
+			var names:=PackedStringArray()
+			for species in Biomes.REGIONS[id].species: names.append(Content.ENEMY_TYPES[species].name)
+			entry.add_child(_wrap("Fauna: "+", ".join(names),13,QUIET))
+
 func _render_bestiary(p: Dictionary) -> void:
+	_panel_body.add_child(_button("Hierarquia e crônicas dos Nove Selos",toggle_panel.bind("chronicles"),40))
 	var bestiary: Dictionary = p.get("bestiary",{})
 	_panel_body.add_child(_label("Criaturas raras",18,GOLD,true))
 	var rare: Dictionary=p.get("rareDefeats",{})
@@ -1743,7 +1791,7 @@ func _render_bestiary(p: Dictionary) -> void:
 		var spec: Dictionary = Content.ENEMY_TYPES[id]
 		if bestiary.has(id):
 			var entry:=_entry_body(_panel_body)
-			entry.add_child(_wrap("%s · %d derrotado(s) · %d PV · %d XP" % [spec.name,bestiary[id],spec.hp,spec.xp],14,GOLD if spec.get("boss",false) else PAPER))
+			entry.add_child(_wrap("%s · %d derrotado(s) · %d+ PV base · %d XP base" % [spec.name,bestiary[id],spec.hp if Biomes.legacy_boss(id,spec) else maxi(200,int(spec.hp)),spec.xp],14,GOLD if spec.get("boss",false) else PAPER))
 			entry.add_child(_wrap("Fraquezas: "+Rules.affinity_text(id,true),13,Color("#afe0a3")))
 			entry.add_child(_wrap("Resistências: "+Rules.affinity_text(id,false),13,Color("#b7c4d9")))
 			entry.add_child(_wrap("Ataque: "+Rules.element_name(Rules.attack_element(id))+(" · À distância (%d passos)" % Rules.reach(id) if Rules.reach(id)>1 else " · Corpo a corpo"),12,QUIET))

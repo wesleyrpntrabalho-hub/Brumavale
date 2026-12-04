@@ -8,7 +8,8 @@ const Living = preload("res://game/living_world.gd")
 const Adventure = preload("res://game/adventure_director.gd")
 const DIRECTIONS = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT]
 const NO_TILE = Vector2i(-1, -1)
-const SAVE_VERSION = 10
+const Biomes = preload("res://game/biomes.gd")
+const SAVE_VERSION = 11
 const MASTERY_CAP = 60
 const TECHNIQUE_CAP = 10
 const ADVANCED_CAP = 5
@@ -234,7 +235,7 @@ func cast_skill(branch: String) -> bool:
 			pass
 	if ability.branch in ["staff", "greatsword", "axe"] or (ability.branch in ["bow", "crossbow", "dagger"] and rank > 0):
 		for other in state.enemies:
-			if other.id != enemy.id and other.alive and _within_range(_point(enemy), _point(other), 2):
+			if other.id != enemy.id and other.alive and not Biomes.neutral(other) and _within_range(_point(enemy), _point(other), 2):
 				_element_hit(other, _player.attack + 4 + rank * 4, "skill", Rules.weapon_element(_player.element), false)
 	_strike_effect(enemy, "ability")
 	_element_hit(enemy, damage, "skill", Rules.weapon_element(_player.element), true)
@@ -442,7 +443,7 @@ func restore(value: Variant) -> bool:
 		if json.parse(value) != OK:
 			return false
 		saved = json.data
-	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == 6 or saved.get("version") == 7 or saved.get("version") == 8 or saved.get("version") == 9 or saved.get("version") == SAVE_VERSION):
+	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == 6 or saved.get("version") == 7 or saved.get("version") == 8 or saved.get("version") == 9 or saved.get("version") == 10 or saved.get("version") == SAVE_VERSION):
 		return false
 	saved = saved.duplicate(true)
 	var old_version: int = int(saved.version)
@@ -473,6 +474,8 @@ func restore(value: Variant) -> bool:
 			elif old_version < 8 and saved.worlds[id] is Dictionary and saved.worlds[id].get("enemies") is Array and saved.worlds[id].enemies.size() == int(map.base_enemy_count):
 				# Append stable spawns; never reset/reorder the originals.
 				saved.worlds[id].enemies.append_array(_map_spawns(map).slice(int(map.base_enemy_count)))
+			if old_version < 11 and not _migrate_biomes(map,saved.worlds[id]):
+				return false
 		saved.version = SAVE_VERSION
 	var map_id = saved.get("mapId")
 	if not Content.MAPS.has(map_id) or not _valid_player(Content.MAPS[map_id], saved.get("player")):
@@ -566,18 +569,52 @@ func _map_spawns(map: Dictionary) -> Array:
 	for spawn in map.enemies:
 		var spec: Dictionary = Content.ENEMY_TYPES[spawn.type]
 		var elite: bool = spawn.get("elite",false)
+		var rank: String = str(spawn.get("rank","watch" if elite else ("story" if Biomes.legacy_boss(spawn.type,spec) else "pawn")))
 		var hp: int = roundi(float(spec.hp)*1.65) if elite else int(spec.hp)
+		if spawn.get("optional_encounter",false):
+			hp = int(map.pawn_hp)*int(Biomes.RANKS[rank].hp)
+		elif rank=="pawn":
+			hp = maxi(int(spec.hp),int(map.pawn_hp))
 		var enemy := {
 			"id": spawn.id, "type": spawn.type, "x": spawn.x, "y": spawn.y, "homeX": spawn.x, "homeY": spawn.y,
-			"hp": hp, "maxHp": hp, "alive": true, "facing": "down",
+			"hp": hp, "maxHp": hp, "alive": true, "facing": "down","rank":rank,
 			"moveWait": 0.25 + (enemies.size() % 3) * 0.13, "attackWait": 0.8, "stun": 0.0, "slow": 0.0, "respawn": 0.0, "afflictions":{},"shotTimer":0.0,"elementHits":0,
 		}
+		for key in ["optional_encounter","encounter_name","encounter_lore","trophy","art_type"]:
+			if spawn.has(key): enemy[key]=spawn[key]
 		if elite:
 			enemy["elite"] = true
 			enemy["elite_name"] = spawn.elite_name
 			enemy["rare_loot"] = spawn.rare_loot
 		enemies.append(enemy)
 	return enemies
+
+
+# v10 and earlier retain their original ordered records. Scale the old health
+# fraction rather than healing wounded creatures or reviving quest guardians.
+func _migrate_biomes(map: Dictionary, world: Variant) -> bool:
+	if not world is Dictionary or not world.get("enemies") is Array: return false
+	var canonical: Array = _map_spawns(map)
+	var old: Array = world.enemies
+	if old.size()!=int(map.legacy_enemy_count) and old.size()!=canonical.size(): return false
+	for i in old.size():
+		var e = old[i]
+		var spawn: Dictionary = canonical[i]
+		if not e is Dictionary: return false
+		for key in ["id","type","homeX","homeY","elite","elite_name","rare_loot"]:
+			if e.get(key)!=spawn.get(key): return false
+		var spec: Dictionary=Content.ENEMY_TYPES[spawn.type]
+		var former_hp: int=roundi(float(spec.hp)*1.65) if spawn.get("elite",false) else int(spec.hp)
+		if not _nonnegative_integer(e.get("hp")) or not _nonnegative_integer(e.get("maxHp")) or e.maxHp<=0 or e.hp>e.maxHp or e.get("alive")!=(e.hp>0): return false
+		if e.maxHp!=former_hp and e.maxHp!=spawn.maxHp: return false
+		if e.maxHp!=spawn.maxHp:
+			e.hp=clampi(roundi(float(e.hp)/float(e.maxHp)*spawn.maxHp),1,spawn.maxHp) if e.alive else 0
+			e.maxHp=spawn.maxHp
+		for key in ["rank","optional_encounter","encounter_name","encounter_lore","trophy","art_type"]:
+			if spawn.has(key): e[key]=spawn[key]
+			else: e.erase(key)
+	old.append_array(canonical.slice(old.size()))
+	return true
 
 
 func _walkable(point: Vector2i) -> bool:
@@ -1021,22 +1058,29 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		_adventure_defeat(enemy)
 		return
 	var spec: Dictionary = Content.ENEMY_TYPES[enemy.type]
+	var challenge: bool = Biomes.challenge(enemy)
+	var rank: String = str(enemy.get("rank","pawn"))
+	var first: bool = challenge and not _explored_flag("defeat:"+str(enemy.id))
 	enemy.alive = false
+	if challenge:
+		_player.exploration.flags["defeat:"+str(enemy.id)] = true
 	if enemy.get("elite",false) or (_terrain.has("root_region") and spec.get("boss",false)):
 		_player.exploration.flags["defeat:"+str(enemy.id)] = true
 	var rare: bool=bool(enemy.get("rare",false)) and Living.RARE.has(enemy.id)
-	enemy.respawn = 90.0 if rare else (150.0 if enemy.get("elite",false) else spec.respawn)
+	enemy.respawn = {"general":120.0,"commander":210.0,"boss":330.0,"elite":600.0}[rank] if challenge else (90.0 if rare else (150.0 if enemy.get("elite",false) else spec.respawn))
 	var items: Dictionary = {spec.drop: 1}
 	if enemy.type == "sentinel" or randf() < 0.18:
 		items.health = 1
 	if enemy.type == "warden":
 		items.shard = 2
 	var tier: int = _terrain.get("loot_tier", 1)
-	var boss: bool = rare or spec.get("boss", enemy.type in ["warden", "treant", "colossus", "eclipse_lord"])
+	var boss: bool = challenge or rare or Biomes.legacy_boss(enemy.type,spec)
 	if boss or randf() < 0.17 + int(_player.passives.get("fortune",0))*0.015:
 		if boss and state.mapId == "crypt" and randf() < 0.25:
 			tier = 4
-		var branch: String = Content.BRANCHES.keys().pick_random()
+		var branches: Array = Content.BRANCHES.keys()
+		if challenge: branches.erase("shield")
+		var branch: String = branches.pick_random()
 		var item_id: String = "%s_%d" % [branch, tier]
 		if Content.ITEMS.has(item_id):
 			items[item_id] = 1
@@ -1060,13 +1104,15 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 	if rare:
 		if randf()<0.25: items[Living.RARE[enemy.id].loot]=1
 		_player.rareDefeats[enemy.id]=int(_player.rareDefeats.get(enemy.id,0))+1
+	if first and enemy.has("trophy"):
+		items[enemy.trophy]=1
 	var rolls: Dictionary = {}
 	var affixes: Dictionary={}
 	for id in items:
 		if Content.ITEMS[id].kind == "equipment":
 			var roll := randf()
-			rolls[id] = 3 if roll < 0.07 else (2 if roll < 0.25 else (1 if roll < 0.65 or boss else 0))
-			var extras: Array=Lore.roll_affixes(Content.ITEMS[id],boss,rare)
+			rolls[id] = 3 if (challenge and rank=="elite") or roll < 0.07 else (2 if (challenge and rank in ["commander","boss"]) or roll < 0.25 else (1 if roll < 0.65 or boss else 0))
+			var extras: Array=Lore.roll_affixes(Content.ITEMS[id],boss,rare or (challenge and rank in ["boss","elite"]))
 			if not extras.is_empty(): affixes[id]=extras
 	if _terrain.get("weather") in ["cave","storm","ash"] and (boss or randf()<0.27):
 		items.torch = 1
@@ -1080,18 +1126,22 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 	if Rules.attack_element(enemy.type)=="poison" and randf()<0.12: items.antidote=1
 	var jewel: String = Rules.RESIST_LOOT.get(enemy.type,"")
 	if not jewel.is_empty() and randf()<(0.12 if boss else 0.04): items[jewel]=1
-	_player.bestiary[enemy.type] = int(_player.bestiary.get(enemy.type,0))+1
+	if not challenge: _player.bestiary[enemy.type] = int(_player.bestiary.get(enemy.type,0))+1
 	_reputation("wardens", 8 if boss else 1)
-	state.loot.append({"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "rolls":rolls, "affixes":affixes,"rareCorpse":rare, "corpseType":enemy.type,"gold": spec.gold + (int(spec.gold * 0.15) if _player.faction == "traders" and _player.reputation >= 100 else 0)})
+	state.loot.append({"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "rolls":rolls, "affixes":affixes,"rareCorpse":rare, "corpseType":enemy.type,"gold": roundi(float(spec.gold)*(float(Biomes.RANKS[rank].xp) if challenge else 1.0)*(1.15 if _player.faction=="traders" and _player.reputation>=100 else 1.0))})
 	_next_loot_id += 1
 	var overlevel: int = maxi(0,int(_player.level)-int(_terrain.get("max_level",_player.level))-3)
-	var xp_earned: int = maxi(1,roundi(float(spec.xp)*(1.7 if rare else (1.5 if enemy.get("elite",false) else 1.0))*maxf(0.2,1.0-overlevel*0.055)*(1.1 if _player.pet=="owl" else 1.0)))
+	var xp_earned: int = maxi(1,roundi(float(spec.xp)*(float(Biomes.RANKS[rank].xp) if challenge else (1.7 if rare else (1.5 if enemy.get("elite",false) else (1.35 if rank=="pawn" and spec.hp<200 else 1.0))))*maxf(0.2,1.0-overlevel*0.055)*(1.1 if _player.pet=="owl" else 1.0)))
 	if _player.huntReport.active:
 		_player.huntReport.kills+=1
 		_player.huntReport.xp+=xp_earned
 		_player.huntReport.species[enemy.type]=int(_player.huntReport.species.get(enemy.type,0))+1
 	_record("%s derrotado · +%d XP." % [Lore.enemy_name(enemy,spec.name),xp_earned],"combat")
 	_award_xp(xp_earned)
+	if challenge:
+		if first: _record("Crônicas dos Nove Selos: "+str(enemy.encounter_name)+" derrotado.","reward")
+		if state.targetId==enemy.id: _clear_action()
+		return
 	_progress_story_hunt(enemy.type)
 	if state.mapId=="cave" and enemy.type!="warden":
 		_quest.huntHistory.cave = mini(3,int(_quest.huntHistory.get("cave",0))+1)
@@ -1160,7 +1210,7 @@ func _nearest_enemy(radius: int = 8) -> Dictionary:
 	var origin: Vector2i = _point(_player)
 	for enemy in state.enemies:
 		var distance: int = _distance(origin, _point(enemy))
-		if enemy.alive and distance < smallest:
+		if enemy.alive and not Biomes.neutral(enemy) and distance < smallest:
 			best = enemy
 			smallest = distance
 	return best
@@ -1266,7 +1316,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	if enemy.alive and _distance(origin,player_pos)>maxi(12,int(spec.radius)+4) and _distance(origin,home)<2 and enemy.hp==enemy.maxHp and enemy.get("afflictions",{}).is_empty() and float(enemy.get("warning",0))<=0 and float(enemy.get("shotTimer",0))<=0 and float(enemy.get("dot",0))<=0:
 		return
 	if not enemy.alive:
-		if enemy.get("eventEnemy",false) or spec.respawn <= 0:
+		if enemy.get("eventEnemy",false) or (spec.respawn <= 0 and not Biomes.challenge(enemy)):
 			return
 		enemy.respawn -= dt
 		if enemy.respawn <= 0 and _distance(player_pos, home) > 2 and not _occupied(home, enemy.id):
@@ -1287,6 +1337,22 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			enemy.warning = 0.0
 			enemy.specialWait = 5.0
 		return
+	if Biomes.challenge(enemy):
+		if Biomes.neutral(enemy):
+			return
+		if _distance(origin,player_pos)>maxi(12,int(spec.radius)+5):
+			enemy.x=home.x
+			enemy.y=home.y
+			enemy.hp=enemy.maxHp
+			enemy.afflictions={}
+			enemy.dot=0.0
+			enemy.stun=0.0
+			enemy.slow=0.0
+			enemy.warning=0.0
+			enemy.shotTimer=0.0
+			enemy.enraged=false
+			enemy.specialWait=5.0
+			return
 	_tick_enemy_afflictions(enemy,dt)
 	if not enemy.alive: return
 	if float(enemy.get("dot",0)) > 0:
@@ -1304,11 +1370,11 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	if enemy.stun > 0:
 		return
 	var distance: int = _distance(player_pos, origin)
-	if enemy.get("elite",false) or enemy.get("rare",false) or spec.get("boss", enemy.type in ["warden","treant","colossus","eclipse_lord"]):
+	if enemy.get("elite",false) or enemy.get("rare",false) or Biomes.legacy_boss(enemy.type,spec) or Biomes.challenge(enemy):
 		if enemy.hp <= enemy.maxHp*0.5 and not enemy.get("enraged",false):
 			enemy.enraged = true
 			enemy.specialWait = 0.0
-			_record("O chefe entrou em fúria! Ataques mais frequentes.","combat")
+			_record(Biomes.rank_name(enemy)+" entrou em fúria! Ataques mais frequentes.","combat")
 		enemy.specialWait = float(enemy.get("specialWait", 5.0)) - dt
 		if enemy.get("warning", 0.0) > 0:
 			enemy.warning -= dt
@@ -1317,14 +1383,15 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 				_effect("blast", {"x":impact.x,"y":impact.y})
 				if _distance(player_pos, impact) <= int(enemy.get("warningRadius",2)):
 					_enemy_hit(enemy,int(spec.damage*(2.15 if enemy.get("enraged",false) else 1.8)),true)
-				enemy.specialWait = 3.6 if enemy.get("enraged",false) else 6.0
+				var cadence: float = float({"general":7.0,"commander":6.0,"boss":5.2,"elite":4.6}.get(enemy.get("rank",""),6.0))
+				enemy.specialWait = cadence*0.6 if enemy.get("enraged",false) else cadence
 			return
 		if distance <= 5 and enemy.specialWait <= 0 and float(enemy.get("shotTimer",0))<=0:
 			enemy.warning = 1.4
-			enemy.warningRadius = 3 if enemy.get("enraged",false) else 2
+			enemy.warningRadius = 3 if enemy.get("enraged",false) or enemy.get("rank","")=="elite" else 2
 			enemy.warningX = _player.x
 			enemy.warningY = _player.y
-			_record("Ataque do chefe! Saia do círculo vermelho.", "combat")
+			_record("Ataque de "+Biomes.rank_name(enemy)+"! Saia do círculo vermelho.", "combat")
 			return
 	var reach: int = Rules.reach(enemy.type)
 	if float(enemy.get("shotTimer",0))>0:
@@ -1344,7 +1411,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 		return
 	if distance == 1:
 		if enemy.attackWait <= 0:
-			enemy.attackWait = 1.12
+			enemy.attackWait = 1.50 if int(_terrain.min_level)<=4 and enemy.get("rank","pawn")=="pawn" else 1.12
 			_face(enemy, player_pos)
 			_enemy_hit(enemy,spec.damage+randi_range(0,2),false)
 		return
@@ -1432,7 +1499,7 @@ func _valid_world(map: Dictionary, world: Variant) -> bool:
 		var enemy = world.enemies[i]
 		if not _valid_position(map, enemy) or not _nonnegative_integer(enemy.get("hp")) or enemy.hp > spawn.maxHp or enemy.get("alive") != (enemy.hp > 0):
 			return false
-		for key in ["id", "type", "homeX", "homeY", "maxHp","elite","elite_name","rare_loot"]:
+		for key in ["id", "type", "homeX", "homeY", "maxHp","elite","elite_name","rare_loot","rank","optional_encounter","encounter_name","encounter_lore","trophy","art_type"]:
 			if enemy.get(key) != spawn.get(key):
 				return false
 		for key in ["moveWait", "attackWait", "stun", "slow", "respawn"]:
@@ -1750,7 +1817,7 @@ func cast_advanced(branch: String) -> bool:
 	var damage: int = _player.attack*3 + 12 + rank*18
 	if skill_data.style in ["guard","burn","stun"] or skill_data.branch == "crossbow":
 		for other in state.enemies:
-			if other.id != enemy.id and other.alive and _within_range(_point(enemy),_point(other),2):
+			if other.id != enemy.id and other.alive and not Biomes.neutral(other) and _within_range(_point(enemy),_point(other),2):
 				_element_hit(other,int(damage*0.5),"skill",Rules.weapon_element(_player.element),false)
 				if other.alive and skill_data.style == "stun":
 					other.stun = 1.4
@@ -1970,6 +2037,7 @@ func _repair_quests() -> void:
 	var cave_kills: int = int(_quest.get("kills",0))
 	var dead_cave := 0
 	for enemy in _worlds.cave.enemies:
+		if Biomes.challenge(enemy): continue
 		if not enemy.alive and enemy.type!="warden":
 			dead_cave += 1
 		if enemy.type=="warden" and not enemy.alive:
@@ -1993,7 +2061,7 @@ func _repair_quests() -> void:
 		var progress: Dictionary = _quest.expeditions.get(id,{})
 		var dead := 0
 		for enemy in _worlds[id].enemies:
-			if enemy.type==task.kill_type and not enemy.alive: dead+=1
+			if not Biomes.challenge(enemy) and enemy.type==task.kill_type and not enemy.alive: dead+=1
 		var zones := 0
 		for region in Content.MAPS:
 			for spawn in Content.MAPS[region].enemies:
@@ -2232,7 +2300,7 @@ func _tick_player_afflictions(dt: float) -> void:
 func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false) -> void:
 	var element: String = Rules.attack_element(enemy.type)
 	var resist: float = Rules.resistance(_player,element,Content.ITEMS)
-	var damage: int = maxi(1,roundi(_mitigated_damage(roundi(raw*(1.35 if enemy.get("rare",false) else (1.2 if enemy.get("elite",false) else 1.0))),boss)*(1.0-resist)))
+	var damage: int = maxi(1,roundi(_mitigated_damage(roundi(raw*(float(Biomes.RANKS[enemy.rank].damage) if Biomes.challenge(enemy) else (1.35 if enemy.get("rare",false) else (1.2 if enemy.get("elite",false) else 1.0)))),boss)*(1.0-resist)))
 	var avoided: bool = state.cooldowns.evade>0
 	var map_before: String = state.mapId
 	_hurt(damage,false,element)
@@ -2326,7 +2394,7 @@ func cast_rune(id: String = "") -> bool:
 	var hit: int = _element_hit(enemy,raw,"rune",element,true)
 	if int(item.area)>0:
 		for other in state.enemies:
-			if other.id!=enemy.id and other.alive and _within_range(position,_point(other),int(item.area)):
+			if other.id!=enemy.id and other.alive and not Biomes.neutral(other) and _within_range(position,_point(other),int(item.area)):
 				_element_hit(other,roundi(raw*0.62),"rune",element,true)
 	if element=="shadow" and hit>0:
 		var recovered: int = maxi(1,roundi(hit*0.20))
@@ -2656,7 +2724,7 @@ func _generate_adventure() -> bool:
 	if not _town():
 		var pool: Array=[]
 		for enemy in _terrain.enemies:
-			if not enemy.get("elite",false) and not Content.ENEMY_TYPES[enemy.type].get("boss",false) and int(Content.ENEMY_TYPES[enemy.type].get("respawn",0))>0 and not enemy.type in pool:
+			if not Biomes.challenge(enemy) and not enemy.get("elite",false) and not Content.ENEMY_TYPES[enemy.type].get("boss",false) and int(Content.ENEMY_TYPES[enemy.type].get("respawn",0))>0 and not enemy.type in pool:
 				pool.append(enemy.type)
 		if not pool.is_empty(): threat=pool[random.randi_range(0,pool.size()-1)]
 	data.serial+=1

@@ -5,6 +5,7 @@ signal action(name: String, payload: Variant)
 
 const Content = preload("res://game/content.gd")
 const Model = preload("res://game/model.gd")
+const Mysteries = preload("res://game/mystery_rules.gd")
 const Factions = preload("res://game/faction_rules.gd")
 const Calendar = preload("res://game/world_calendar.gd")
 const Lore = preload("res://game/living_rules.gd")
@@ -27,7 +28,7 @@ const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
 const Trade=preload("res://game/trade_rules.gd")
 var _recipe_filter: String="all"
-const TITLES := {"world":"Mundo Vivo","relics":"Relicário do Vale","appearance":"Aparência do aventureiro","chronicles":"Crônicas dos Nove Selos","adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
+const TITLES := {"mysteries":"Mistérios do Vale","world":"Mundo Vivo","relics":"Relicário do Vale","appearance":"Aparência do aventureiro","chronicles":"Crônicas dos Nove Selos","adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
 const MapView = preload("res://game/map_view.gd")
 const FeedScroll = preload("res://game/feed_scroll.gd")
 const Visuals = preload("res://game/visuals.gd")
@@ -243,7 +244,7 @@ func is_inventory_open() -> bool:
 
 
 func is_planner_open() -> bool:
-	return _active_panel in ["journal","map","relics","world","factions"] and is_instance_valid(_panel) and _panel.visible
+	return _active_panel in ["journal","map","relics","world","factions","mysteries"] and is_instance_valid(_panel) and _panel.visible
 
 
 func cancel_top() -> bool:
@@ -278,9 +279,9 @@ func toggle_panel(panel_name: String) -> void:
 	_panel_title.tooltip_text = TITLES[panel_name]
 	if panel_name=="inventory":
 		_inventory_filter = "all"
-	_inventory_shade.visible = panel_name in ["inventory","journal","map","relics","world","factions"]
+	_inventory_shade.visible = panel_name in ["inventory","journal","map","relics","world","factions","mysteries"]
 	_inventory_tabs.visible = panel_name=="inventory"
-	_inventory_status.visible = panel_name in ["inventory","journal","map","relics","world","factions"]
+	_inventory_status.visible = panel_name in ["inventory","journal","map","relics","world","factions","mysteries"]
 	_inventory_status.text = ("JOGO PAUSADO  ·  Organize seus equipamentos" if panel_name=="inventory" else ("JOGO PAUSADO  ·  Consulte seu relicário" if panel_name=="relics" else "JOGO PAUSADO  ·  Consulte o clima" if panel_name=="world" else "JOGO PAUSADO  ·  Planeje sua próxima jornada")) if _state.get("network",{}).get("mode","offline")=="offline" else "COOPERATIVO  ·  Mundo em andamento"
 	_layout()
 	_pane_signature = ""
@@ -1267,6 +1268,8 @@ func _refresh_panel() -> void:
 			signature += str([player.get("gold"),player.get("house"),player.get("farm"),player.get("inventory"),_state.mapId,floori(Time.get_unix_time_from_system()) if not player.get("farm",{}).is_empty() else 0])
 		"chronicles":
 			signature += str([_state.mapId,player.get("discovered"),player.get("exploration",{}).get("flags",{})])
+		"mysteries":
+			signature+=str([player.get("exploration",{}).get("flags"),player.get("mysteryLocks"),_state.mapId,Mysteries.now(player)])
 		"world":
 			signature += str([Calendar.slot(player),_state.mapId,player.get("discovered")])
 		"relics":
@@ -1315,6 +1318,8 @@ func _refresh_panel() -> void:
 			_render_chronicles(player)
 		"bestiary":
 			_render_bestiary(player)
+		"mysteries":
+			_render_mysteries(player)
 		"world":
 			_render_world_calendar(player)
 		"relics":
@@ -1331,6 +1336,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_label("Versão de conteúdo "+Content.CONTENT_VERSION,15,GOLD,true))
 			_panel_body.add_child(_button("☀ Mundo Vivo e clima",toggle_panel.bind("world")))
 			_panel_body.add_child(_button("◇ Crônicas de aventura",toggle_panel.bind("adventures")))
+			_panel_body.add_child(_button("✧ Mistérios do Vale",toggle_panel.bind("mysteries")))
 			_panel_body.add_child(_button("✦ Crônicas dos Nove Selos",toggle_panel.bind("chronicles")))
 			_panel_body.add_child(_button("✧ Ficha do personagem",toggle_panel.bind("identity")))
 			_panel_body.add_child(_button("✧ Aparência",toggle_panel.bind("appearance")))
@@ -1351,7 +1357,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
 			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
 			_panel_body.add_child(_button("Salvar e voltar ao início", _command.bind("return_menu")))
-	if _active_panel in ["journal","map","relics","world","commerce","factions"]:
+	if _active_panel in ["journal","map","relics","world","commerce","factions","mysteries"]:
 		_fit_planner_width(_panel_body)
 	# Recalculate after the previous panel minimum size is released.
 	_layout.call_deferred()
@@ -1943,7 +1949,7 @@ func _render_city_shop(player: Dictionary,merchant: String) -> void:
 
 
 func _relayout_inventory() -> void:
-	if _active_panel in ["inventory","journal","map","relics","world","factions"]:
+	if _active_panel in ["inventory","journal","map","relics","world","factions","mysteries"]:
 		_layout.call_deferred()
 
 
@@ -2018,7 +2024,7 @@ func _layout() -> void:
 	if playfield != _playfield_rect:
 		_playfield_rect = playfield
 		playfield_changed.emit(playfield)
-	if _active_panel in ["inventory","journal","map","relics","world","factions"]:
+	if _active_panel in ["inventory","journal","map","relics","world","factions","mysteries"]:
 		var panel_width := minf(screen.x-margin*2,640.0)
 		var panel_height := minf(screen.y-margin*2,710.0)
 		_place(_panel,Vector2((screen.x-panel_width)*0.5,(screen.y-panel_height)*0.5),Vector2(panel_width,panel_height))
@@ -2555,3 +2561,34 @@ func _render_world_calendar(player:Dictionary)->void:
 		body.add_child(_wrap(other.name,15,GOLD))
 		body.add_child(_wrap(Calendar.summary(other,player),13))
 	_panel_body.add_child(_wrap("O clima não altera vida, dano, XP, passagens ou inimigos. As oportunidades de coleta são opcionais e não substituem as graduações profissionais.",12,QUIET))
+
+func _render_mysteries(player:Dictionary)->void:
+	var flags:Dictionary=player.get("exploration",{}).get("flags",{})
+	var solved:=0
+	var found:=0
+	for id in Mysteries.CASES:
+		if Mysteries.known(id,flags): found+=1
+		if flags.get(Mysteries.site_id(id,2),false): solved+=1
+	_panel_body.add_child(_wrap("CADERNO DE INVESTIGAÇÕES",18,GOLD))
+	_panel_body.add_child(_wrap("%d/%d mistérios encontrados · %d desvendados"%[found,Mysteries.CASES.size(),solved],14,GOLD))
+	_panel_body.add_child(_wrap("Procure inscrições em setores esquecidos. Cada história tem duas pistas e um selo. Somente descobertas registradas aparecem no Atlas. A resposta errada bloqueia novas tentativas por uma hora do mundo; nenhuma investigação é obrigatória.",13,QUIET))
+	for id in Mysteries.CASES:
+		if not Mysteries.known(id,flags): continue
+		var spec:Dictionary=Mysteries.CASES[id]
+		var complete:bool=flags.get(Mysteries.site_id(id,2),false)
+		var card:=_entry_body(_panel_body,GOLD if complete else Color("#a495b5"))
+		card.add_child(_wrap(("✓ " if complete else "◇ ")+spec.title,17,GOLD))
+		for i in range(2):
+			var loc:Dictionary=Content.MAPS[spec.sites[i][0]]
+			var zone:Dictionary=loc.zones[spec.sites[i][1]]
+			var read:bool=flags.get(Mysteries.site_id(id,i),false)
+			card.add_child(_wrap(("✓ " if read else "◇ ")+"Inscrição %d · %s · %s"%[i+1,loc.name,zone.name],13,GOLD))
+			if read: card.add_child(_wrap(spec.clues[i],13))
+		var seal:Dictionary=Content.MAPS[spec.sites[2][0]]
+		card.add_child(_wrap("Selo · "+seal.name+" · "+seal.zones[spec.sites[2][1]].name,13,GOLD))
+		if complete: card.add_child(_wrap(spec.ending,14))
+		else:
+			var remaining:int=int(player.get("mysteryLocks",{}).get(id,0))-Mysteries.now(player)
+			if remaining>0: card.add_child(_wrap("Nova tentativa em %d minutos do mundo."%remaining,13,QUIET))
+			elif Mysteries.clue_count(id,flags)==2: card.add_child(_wrap("Pistas completas. Procure o selo.",13,GOLD))
+	if found==0: _panel_body.add_child(_wrap("Nenhuma inscrição registrada. Explore o Vale, especialmente os setores mais afastados das estradas.",14,QUIET))

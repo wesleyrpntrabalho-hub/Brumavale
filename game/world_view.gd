@@ -1461,6 +1461,16 @@ func _draw_feature(foot: Vector2, data: Dictionary) -> void:
 	var metal := Color("#c4ba94")
 	var gold := Color("#e2ba62")
 	match data.kind:
+		"mystery_clue":
+			_shadow(origin,7)
+			_overlay.draw_rect(Rect2(origin+Vector2(-5,-11),Vector2(10,10)),Color("#626975"))
+			_overlay.draw_rect(Rect2(origin+Vector2(-5,-12),Vector2(10,2)),metal)
+			for y in [-9,-6,-3]: _overlay.draw_line(origin+Vector2(-3,y),origin+Vector2(3,y),Color("#81cdb9") if used else gold,1)
+		"mystery_seal":
+			_shadow(origin,8)
+			_overlay.draw_circle(origin-Vector2(0,5),7,dark)
+			_overlay.draw_arc(origin-Vector2(0,5),6,0,TAU,20,Color("#81cdb9") if used else gold,1.5)
+			_overlay.draw_polyline(PackedVector2Array([origin+Vector2(0,-9),origin+Vector2(4,-5),origin+Vector2(0,-1),origin+Vector2(-4,-5),origin+Vector2(0,-9)]),Color("#81cdb9") if used else metal,1.5)
 		"passage":
 			var mode: String = data.mode
 			if data.get("secret",false) and not used:

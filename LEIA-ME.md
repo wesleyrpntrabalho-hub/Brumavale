@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.18.0: Facções e Reputação
+# BRUMAVALE — 1.19.0: Mistérios do Vale
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.19.0 — Mistérios do Vale
+
+- Seis investigações opcionais originais: A Última Lanterna, O Pacto das Raízes, O Rei sem Coroa, A Maré que Não Voltou, A Memória sob o Gelo e A Testemunha do Eclipse. 18 novos pontos físicos, posicionados nos setores exploráveis sem modificar terreno, NPCs ou a campanha.
+- Encontre duas inscrições em regiões distintas ou setores diferentes e interprete suas pistas para abrir o selo. As pistas podem ser encontradas fora de ordem. Um erro bloqueia o selo por 60 minutos de jogo, inclusive após salvar e sair; a resposta correta entrega suprimentos, ouro e uma revelação da história, uma única vez. Sem XP adicional ou equipamento de poder superior.
+- Menu → Mistérios do Vale: caderno de pistas descobertas, localização aproximada dos próximos pontos, relatos finais, progresso e tempo até nova tentativa. O Atlas marca somente inscrições lidas e selos encontrados. Arte discreta e original de pedras esculpidas e selos, sem substituir as texturas existentes.
+- Saves v14 preservados; mistérios são novos conteúdos opcionais. Nenhuma alteração na curva de evolução, combate, facções, clima ou mapas anteriores.
+
 
 ## Novidades 1.18.0 — Facções e Reputação
 

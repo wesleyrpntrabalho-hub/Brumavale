@@ -3,6 +3,7 @@ extends RefCounted
 
 const Content = preload("res://game/content.gd")
 const Rules = preload("res://game/combat_rules.gd")
+const Mysteries = preload("res://game/mystery_rules.gd")
 const Factions = preload("res://game/faction_rules.gd")
 const Calendar = preload("res://game/world_calendar.gd")
 const Trade = preload("res://game/trade_rules.gd")
@@ -1820,6 +1821,7 @@ func _prepare_player(player: Dictionary) -> void:
 	player.factionReward = bool(player.get("factionReward",false))
 	Factions.normalize(player)
 	Calendar.prepare(player)
+	Mysteries.normalize(player)
 	player.stamina = clampf(float(player.get("stamina",100.0)),0,100)
 	player.torchTime = clampf(float(player.get("torchTime",0.0)),0,TORCH_SECONDS)
 	player.torchLit = bool(player.get("torchLit",false)) and player.torchTime>0
@@ -2469,6 +2471,7 @@ func _trigger_trap(feature: Dictionary) -> void:
 
 func _activate_feature(feature: Dictionary) -> bool:
 	if feature.kind=="adventure": return _open_adventure(feature)
+	if feature.kind in ["mystery_clue","mystery_seal"]: return _open_mystery(feature)
 	var flags: Dictionary = _player.exploration.flags
 	var id: String = feature.id
 	match feature.kind:
@@ -2882,6 +2885,7 @@ func dialogue_choice(option: String) -> bool:
 	if state.is_empty() or not state.notice is Dictionary: return false
 	var notice: Dictionary=state.notice
 	if notice.kind=="adventure": return _adventure_choice(option)
+	if notice.kind=="mystery": return _answer_mystery(option)
 	if notice.kind=="riddle":
 		var f: Dictionary=_find_id(_terrain.get("features",[]),str(notice.get("feature_id","")))
 		if f.is_empty() or f.kind!="buried" or _distance(_point(f),_point(_player))>1 or not _player.inventory.has("shovel") or _explored_flag(f.id): return false
@@ -3365,4 +3369,59 @@ func _finish_adventure(result: String) -> bool:
 	if not a.get("roll",{}).is_empty() and Adventure.flow(a.kind)!="trail":
 		roll_text="\nD20 %d + %d / CD %d · %s" % [a.roll.die,a.roll.bonus,a.roll.dc,"Sucesso" if a.roll.success else "Falha"]
 	_open_notice("dialog",h.title,h.text+roll_text+reward+"\nConfiança regional %d · Perigo %d." % [memory.trust,memory.peril])
+	return true
+
+# Archives and seals share the normal tap-to-interact path; no map transitions
+# or combat statistics are modified by an investigation.
+func _open_mystery(feature:Dictionary)->bool:
+	var id:String=feature.mystery
+	if not Mysteries.CASES.has(id) or _distance(_point(feature),_point(_player))>1: return false
+	var spec:Dictionary=Mysteries.CASES[id]
+	var flags:Dictionary=_player.exploration.flags
+	if feature.kind=="mystery_clue":
+		var first:bool=not flags.get(feature.id,false)
+		flags[feature.id]=true
+		if first: _record("Pista registrada: "+spec.title,"quest")
+		_open_notice("dialog",spec.title,"Inscrição "+str(int(feature.part)+1)+"/2\n"+spec.clues[int(feature.part)]+"\n\nConsulte Menu → Mistérios do Vale.")
+		return true
+	flags[feature.id+"-seen"]=true
+	if flags.get(feature.id,false):
+		_open_notice("dialog",spec.title,spec.ending+"\n\nO selo já foi desvendado.")
+		return true
+	var clues:int=Mysteries.clue_count(id,flags)
+	if clues<2:
+		_open_notice("dialog",spec.title,"O selo exige duas inscrições. Pistas reunidas: %d/2. Consulte o caderno de mistérios."%clues)
+		return true
+	var remaining:int=int(_player.mysteryLocks.get(id,0))-Mysteries.now(_player)
+	if remaining>0:
+		_open_notice("dialog",spec.title,"As runas estão apagadas. Aguarde %d minutos do mundo antes de tentar novamente."%remaining)
+		return true
+	_open_notice("mystery",spec.title,spec.question+"\nO selo aceita apenas uma resposta por hora do mundo.")
+	state.notice.feature_id=feature.id
+	state.notice.choices=[]
+	for i in spec.answers.size(): state.notice.choices.append({"id":str(i),"text":spec.answers[i]})
+	return true
+
+
+func _answer_mystery(option:String)->bool:
+	var feature:Dictionary=_find_id(_terrain.get("features",[]),str(state.notice.get("feature_id","")))
+	if feature.is_empty() or feature.kind!="mystery_seal" or _distance(_point(feature),_point(_player))>1: return false
+	var id:String=feature.mystery
+	var spec:Dictionary=Mysteries.CASES[id]
+	var flags:Dictionary=_player.exploration.flags
+	if flags.get(feature.id,false) or Mysteries.clue_count(id,flags)!=2 or int(_player.mysteryLocks.get(id,0))>Mysteries.now(_player): return false
+	if not option.is_valid_int() or int(option)<0 or int(option)>=spec.answers.size(): return false
+	if int(option)!=int(spec.correct):
+		_player.mysteryLocks[id]=Mysteries.now(_player)+60
+		_open_notice("dialog",spec.title,"A resposta não corresponde às inscrições. O selo se apaga por uma hora do mundo. Revise suas pistas.")
+		return false
+	flags[feature.id]=true
+	_player.mysteryLocks.erase(id)
+	var gifts:=PackedStringArray()
+	for item in spec.items:
+		_add_item(item,int(spec.items[item]))
+		gifts.append("%s ×%d"%[Content.ITEMS[item].name,spec.items[item]])
+	_player.gold+=int(spec.gold)
+	_record("Mistério desvendado: "+spec.title,"reward")
+	_open_notice("dialog",spec.title,spec.ending+"\n\n%d moedas · %s"%[spec.gold,", ".join(gifts)])
 	return true

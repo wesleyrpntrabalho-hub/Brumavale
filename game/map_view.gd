@@ -89,6 +89,9 @@ func _draw() -> void:
 			var color := Color("#f5d78a") if f.kind=="passage" else Color("#9de1ca")
 			if f.kind in ["chest","buried"]: color = Color("#7a9786") if flags.get(f.id,false) else Color("#e7a157")
 			if f.kind=="trap": color = Color("#7a9786") if flags.get(f.disabled_by,false) else Color("#dc8272")
+			if f.kind in ["mystery_clue","mystery_seal"]:
+				if not flags.get(f.id,false) and not flags.get(f.id+"-seen",false): continue
+				color=Color("#c2a4ec")
 			if f.kind=="survey": color=Color("#78debb") if flags.get(f.id,false) else Color("#b9dcf3")
 			draw_circle(origin+(Vector2(f.x,f.y)+Vector2(.5,.5))*scale_factor,2.6,color)
 		for npc in m.npcs:

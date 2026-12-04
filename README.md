@@ -1,6 +1,13 @@
-# BRUMAVALE — 1.15.0: Relicário dos Nove Selos
+# BRUMAVALE — 1.16.0: Mestres do Vale
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.16.0 — Mestres do Vale
+
+- 11 receitas novas para tochas, antídotos, comida, chá e as sete runas, com ingredientes e perícia. Oficinas especializadas mantêm suas categorias; a estalagem fabrica alimentos.
+- Graduação de profissão: aprendiz, oficial (7), veterano (15) e mestre (30). Coletores experientes ganham +1/+2 recursos por coleta; XP de personagem e de combate permanece igual.
+- Mercados da Cidade do Vale, Porto das Marés e Vigília de Aurora têm demanda diária rotativa: bônus de venda de 20% no recurso local e encomenda pessoal de seis unidades, uma por dia em cada mercado. Painel Banco e contratos mostra preço e destino; registro persiste no save. Filtros de receitas por forja, alquimia ou disponíveis.
+- Arte, mapa, dificuldade, loot e saves v14 preservados.
 
 ## Novidades 1.15.0 — Relicário dos Nove Selos
 

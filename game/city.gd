@@ -6,7 +6,7 @@ const SHOPS = {
 	"vale_bowyer":{"title":"Arcos do Freixo","role":"Arqueiro artesão","name":"Rowan","stock":["longbow","crossbow_starter","city_ash_bow"],"categories":["ranged"],"services":["craft","refine"],"factor":0.94,"region":"village","description":"A madeira dos bosques tem memória. Conheço as melhores fibras para arcos e bestas.","color":"#95b883","plot":[58,3,8,5],"x":61,"y":8},
 	"vale_arcane":{"title":"Luz entre Brumas","role":"Artefatos mágicos","name":"Miriel","stock":["runestaff","rune_fire","rune_ice","city_ember_staff","city_ward_amulet"],"categories":["arcane"],"services":["craft","refine"],"factor":0.94,"region":"village","description":"Estudo os cristais que restaram dos antigos selos. Cajados, runas e talismãs são minha especialidade.","color":"#b6a4dc","plot":[58,14,8,5],"x":61,"y":19},
 	"vale_alchemist":{"title":"Ervas e Elixires","role":"Alquimista","name":"Iolanda","stock":["health","mana","antidote","greater_health","greater_mana"],"categories":["alchemy"],"services":["craft"],"factor":0.94,"region":"village","description":"Preparo remédios com as plantas do Vale. Não entre nas cavernas sem suprimentos.","color":"#79baaa","plot":[3,29,7,5],"x":6,"y":34},
-	"vale_inn":{"title":"Estalagem da Lanterna","role":"Estalajadeira","name":"Nora","stock":["travel_stew","herbal_tea"],"categories":["food"],"services":["rest"],"factor":1.0,"region":"village","description":"Os viajantes dividem histórias aqui. Pode comprar comida ou descansar por seis moedas.","color":"#d8b77a","plot":[21,28,8,5],"x":24,"y":33},
+	"vale_inn":{"title":"Estalagem da Lanterna","role":"Estalajadeira","name":"Nora","stock":["travel_stew","herbal_tea"],"categories":["food"],"services":["rest","craft"],"factor":1.0,"region":"village","description":"Os viajantes dividem histórias aqui. Pode comprar comida ou descansar por seis moedas.","color":"#d8b77a","plot":[21,28,8,5],"x":24,"y":33},
 	"vale_broker":{"title":"Mercado dos Coletores","role":"Comerciante de recursos","name":"Tomas","stock":["copper","wood","herb","fish"],"categories":["materials"],"services":[],"factor":1.0,"region":"village","description":"Negocio minérios, madeira, ervas e materiais de exploração. Os artesãos dependem dos coletores.","color":"#bb9b71","plot":[3,41,8,4],"x":6,"y":45},
 	"vale_jeweler":{"title":"Prata Lunar","role":"Joalheira","name":"Selen","stock":["ring_1","living_ring","city_moon_ring"],"categories":["jewelry"],"services":["craft","refine"],"factor":0.94,"region":"village","description":"Anéis e joias carregam encantamentos discretos. Posso fabricar e melhorar seus acessórios.","color":"#e4c5af","plot":[22,41,8,4],"x":25,"y":45},
 }
@@ -19,6 +19,7 @@ static func matches(merchant: String, id: String, item: Dictionary) -> bool:
 	if not SHOPS.has(merchant): return true
 	var categories: Array = SHOPS[merchant].categories
 	if id in ["travel_stew","herbal_tea"]: return "food" in categories
+	if id=="torch": return "melee" in categories
 	match item.get("kind"):
 		"equipment":
 			var slot: String = item.get("slot","")

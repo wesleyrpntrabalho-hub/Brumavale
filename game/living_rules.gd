@@ -1,4 +1,5 @@
 extends RefCounted
+const Trade=preload("res://game/trade_rules.gd")
 const Data=preload("res://game/living_world.gd")
 const City=preload("res://game/city.gd")
 const LootRules=preload("res://game/loot_rules.gd")
@@ -38,7 +39,7 @@ static func sell_price(merchant: String,id: String,item: Dictionary) -> int:
 	# A fishing port pays a little more for fish, and the capital values ores.
 	if merchant=="harbor_merchant" and id in ["fish","salmon","deep_fish","moon_fish"]: factor=1.15
 	elif merchant=="capital_merchant" and id in ["copper","iron_ore","silver_ore","star_ore"]: factor=1.15
-	return maxi(0,roundi(int(item.get("sell",0))*factor))
+	return maxi(0,roundi(int(item.get("sell",0))*factor*Trade.sell_bonus(merchant,id,Trade.day())))
 
 static func normalize_affixes(value: Variant,item: Dictionary) -> Array:
 	var result: Array=[]

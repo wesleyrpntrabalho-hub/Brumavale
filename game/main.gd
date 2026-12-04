@@ -284,6 +284,9 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"claim_achievement":
 			model.claim_achievement(payload)
 			_save_game()
+		"regional_order":
+			model.regional_order(str(payload))
+			_save_game()
 		"contract":
 			model.contract(payload)
 			_save_game()

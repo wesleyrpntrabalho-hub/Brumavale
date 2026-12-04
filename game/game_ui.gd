@@ -23,6 +23,8 @@ const BORDER := Color("637167")
 const PANEL := Color("1a232a")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
+const Trade=preload("res://game/trade_rules.gd")
+var _recipe_filter: String="all"
 const TITLES := {"relics":"Relicário do Vale","appearance":"Aparência do aventureiro","chronicles":"Crônicas dos Nove Selos","adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
 const MapView = preload("res://game/map_view.gd")
 const FeedScroll = preload("res://game/feed_scroll.gd")
@@ -1250,7 +1252,7 @@ func _refresh_panel() -> void:
 		"map":
 			signature += str([_state.mapId,player.x,player.y,player.get("exploration"),_state.get("adventureSites"),player.get("trackedQuest"),quest,player.get("inventory"),player.get("sideQuests"),player.get("level")])
 		"professions":
-			signature += str([_state.mapId,player.get("professions"),player.get("inventory"),player.get("gold")])
+			signature += str([_state.mapId,player.get("professions"),player.get("inventory"),player.get("gold"),_recipe_filter])
 		"factions":
 			signature += str([player.get("faction"),player.get("reputation"),player.get("factionReward"),_state.mapId])
 		"coop":
@@ -1680,13 +1682,42 @@ func _render_professions(player: Dictionary) -> void:
 	for id in Content.PROFESSIONS:
 		var spec: Dictionary = Content.PROFESSIONS[id]
 		var progress: Dictionary = player.professions[id]
-		_entry_body(_panel_body).add_child(_wrap("%s  %s · Nv. %d · %d/%d XP" % [spec.icon,spec.name,progress.level,progress.xp,progress.level*24],14,Color(spec.color)))
+		var entry:=_entry_body(_panel_body,Color(spec.color))
+		entry.add_child(_wrap("%s  %s · Nv. %d · %s" % [spec.icon,spec.name,progress.level,Trade.profession_rank(progress.level)],15,Color(spec.color)))
+		entry.add_child(_wrap("%d/%d XP de profissão%s" % [progress.xp,progress.level*24,(" · +%d recurso por coleta" % Trade.yield_bonus(progress.level)) if not spec.materials.is_empty() else ""],13,QUIET))
 	_panel_body.add_child(_label("Receitas",18,GOLD,true))
+	var filters:Dictionary={"all":"Todas","smithing":"Forja","alchemy":"Alquimia","ready":"Prontas"}
+	var row:=_box_row(4)
+	_panel_body.add_child(row)
+	for key in filters:
+		var b:=_button(filters[key],_select_recipe_filter.bind(key),36,"GoldButton" if key==_recipe_filter else "")
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size",11)
+		row.add_child(b)
 	var town: bool = Content.MAPS[_state.mapId].get("town",_state.mapId=="village")
 	if not town:
 		_panel_body.add_child(_wrap("A fabricação está disponível na Vila, no Porto ou na Vigília de Aurora.",13,QUIET))
+	var shown:=0
 	for id in Content.RECIPES:
+		var recipe:Dictionary=Content.RECIPES[id]
+		if _recipe_filter not in ["all","ready",recipe.profession]: continue
+		if _recipe_filter=="ready" and not _recipe_ready(recipe,player,town): continue
 		_render_recipe(_panel_body,id,player,town)
+		shown+=1
+	if shown==0: _panel_body.add_child(_wrap("Nenhuma receita disponível neste filtro.",14,QUIET))
+
+
+func _select_recipe_filter(key:String)->void:
+	_recipe_filter=key
+	_pane_signature=""
+	_refresh_panel()
+
+
+func _recipe_ready(recipe:Dictionary,player:Dictionary,town:bool)->bool:
+	if not town or player.professions[recipe.profession].level<recipe.level or player.gold<recipe.gold: return false
+	for material in recipe.materials:
+		if _quest_reserved(material) or int(player.inventory.get(material,0))<recipe.materials[material]: return false
+	return true
 
 
 func _render_recipe(parent: Container,id: String,player: Dictionary,town: bool) -> void:
@@ -1697,7 +1728,7 @@ func _render_recipe(parent: Container,id: String,player: Dictionary,town: bool) 
 	for material in recipe.materials:
 		var own: int = player.inventory.get(material,0)
 		materials.append("%s %d/%d" % [Content.ITEMS[material].name,own,recipe.materials[material]])
-		can = can and own >= recipe.materials[material]
+		can = can and own >= recipe.materials[material] and not _quest_reserved(material)
 	var entry := _entry_body(parent)
 	entry.add_child(_wrap("%s ×%d" % [spec.name,recipe.quantity],15,GOLD))
 	entry.add_child(_wrap("%s Nv. %d · %s · %d moedas" % [Content.PROFESSIONS[recipe.profession].name,recipe.level,", ".join(materials),recipe.gold],13,QUIET))
@@ -1746,7 +1777,7 @@ func _refresh_dialog() -> void:
 	var shop: bool = _notice.get("kind") == "shop"
 	var signature := str(_notice)
 	if shop:
-		signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"), _state.get("quest",{}),player.get("localReputation"),_city_shop_tab,player.get("professions"),player.get("refinements"),player.get("hp"),player.get("mana"),floori(float(player.get("stamina",0)))])
+		signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"), _state.get("quest",{}),player.get("localReputation"),_city_shop_tab,Trade.day(),player.get("professions"),player.get("refinements"),player.get("hp"),player.get("mana"),floori(float(player.get("stamina",0)))])
 	if signature == _shop_signature:
 		return
 	_shop_signature = signature
@@ -1981,6 +2012,16 @@ func _render_commerce(p: Dictionary) -> void:
 		var ret := _button("Sacar %d" % amount,_command.bind("bank_move",-amount))
 		ret.disabled = not town or p.bank<amount
 		row.add_child(ret)
+	_panel_body.add_child(_label("Mercados regionais · encomendas",18,GOLD,true))
+	for region in Trade.MARKETS:
+		var order:Dictionary=Trade.order(region,Trade.day(),Content.ITEMS)
+		var entry:=_entry_body(_panel_body)
+		var redeemed:bool=int(p.contracts.get(order.key,-1))==Trade.day()
+		entry.add_child(_wrap(Trade.MARKETS[region].name,16,GOLD))
+		entry.add_child(_wrap("Demanda de hoje: "+Content.ITEMS[order.id].name+" · "+str(order.count)+" unidades · "+str(order.gold)+" moedas. O comerciante também paga mais por esse recurso.",13,QUIET))
+		var b:=_button("Entregue hoje" if redeemed else "Entregar encomenda",_command.bind("regional_order",region),38)
+		b.disabled=redeemed or _state.mapId!=region or int(p.inventory.get(order.id,0))<order.count or _quest_reserved(order.id)
+		entry.add_child(b)
 	_panel_body.add_child(_label("Contratos diários",18,GOLD,true))
 	var day: int = floori(Time.get_unix_time_from_system()/86400.0)
 	for id in Content.CONTRACTS:

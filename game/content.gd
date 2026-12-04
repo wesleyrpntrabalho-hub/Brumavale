@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## BRUMAVALE — conteúdo do universo original.
-const CONTENT_VERSION = "1.15.0"
+const CONTENT_VERSION = "1.16.0"
 
 const BASE_MAPS = {
 	"village": {
@@ -10766,6 +10766,17 @@ const PROFESSIONS = {
 }
 
 const RECIPES = {
+	"craft_antidote":{"item":"antidote","quantity":2,"profession":"alchemy","level":2,"materials":{"herb":2},"gold":3},
+	"craft_torch":{"item":"torch","quantity":2,"profession":"smithing","level":1,"materials":{"wood":2,"herb":1},"gold":2},
+	"craft_stew":{"item":"travel_stew","quantity":2,"profession":"alchemy","level":1,"materials":{"fish":2,"herb":1},"gold":2},
+	"craft_tea":{"item":"herbal_tea","quantity":2,"profession":"alchemy","level":1,"materials":{"herb":2},"gold":2},
+	"craft_rune_fire":{"item":"rune_fire","quantity":2,"profession":"smithing","level":2,"materials":{"copper":1,"herb":1},"gold":4},
+	"craft_rune_ice":{"item":"rune_ice","quantity":2,"profession":"smithing","level":3,"materials":{"copper":1,"fish":1},"gold":4},
+	"craft_rune_poison":{"item":"rune_poison","quantity":2,"profession":"smithing","level":4,"materials":{"iron_ore":1,"sage":1},"gold":4},
+	"craft_rune_lightning":{"item":"rune_lightning","quantity":2,"profession":"smithing","level":4,"materials":{"iron_ore":1,"oak":1},"gold":6},
+	"craft_rune_ward":{"item":"rune_ward","quantity":2,"profession":"smithing","level":5,"materials":{"silver_ore":1,"sage":1},"gold":8},
+	"craft_rune_shadow":{"item":"rune_shadow","quantity":2,"profession":"smithing","level":7,"materials":{"silver_ore":1,"nightflower":1},"gold":10},
+	"craft_rune_light":{"item":"rune_light","quantity":2,"profession":"smithing","level":6,"materials":{"silver_ore":1,"sunpetal":1},"gold":10},
 	"city_forge_blade": {"item": "city_forge_blade","quantity": 1,"profession": "smithing","level": 2,"materials": {"copper": 4,"wood": 2},"gold": 12},
 	"city_guard_mail": {"item": "city_guard_mail","quantity": 1,"profession": "smithing","level": 2,"materials": {"copper": 5,"wood": 1},"gold": 12},
 	"city_guard_shield": {"item": "city_guard_shield","quantity": 1,"profession": "smithing","level": 2,"materials": {"wood": 4,"copper": 2},"gold": 10},

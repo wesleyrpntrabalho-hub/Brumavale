@@ -3,6 +3,7 @@ extends RefCounted
 
 const Content = preload("res://game/content.gd")
 const Rules = preload("res://game/combat_rules.gd")
+const Trade = preload("res://game/trade_rules.gd")
 const AI = preload("res://game/enemy_ai.gd")
 const LootRules = preload("res://game/loot_rules.gd")
 const Lore = preload("res://game/living_rules.gd")
@@ -1865,7 +1866,7 @@ func gather(id: String) -> bool:
 		_record("Treine %s até o nível %d." % [Content.PROFESSIONS[node.kind].name,1+(tier-1)*3])
 		return false
 	var material: String = Content.PROFESSIONS[node.kind].materials[tier-1]
-	var amount: int = node.amount + (1 if _player.pet == "fox" else 0) + (int(Lore.race(_player.avatar).get("fish",0)) if node.kind=="fishing" else 0)
+	var amount: int = node.amount + Trade.yield_bonus(_player.professions[node.kind].level) + (1 if _player.pet == "fox" else 0) + (int(Lore.race(_player.avatar).get("fish",0)) if node.kind=="fishing" else 0)
 	_add_item(material,amount)
 	_player.resourceCooldowns[id] = Time.get_unix_time_from_system() + node.cooldown
 	_profession_xp(node.kind, 9*tier)
@@ -1888,7 +1889,7 @@ func craft(id: String) -> bool:
 	if _player.professions[recipe.profession].level < recipe.level or _player.gold < recipe.gold:
 		return false
 	for material in recipe.materials:
-		if int(_player.inventory.get(material,0)) < recipe.materials[material]:
+		if _quest_item_reserved(material) or int(_player.inventory.get(material,0)) < recipe.materials[material]:
 			return false
 	for material in recipe.materials:
 		for amount in recipe.materials[material]:
@@ -2130,6 +2131,24 @@ func bank_move(amount: int) -> bool:
 	else:
 		return false
 	_record("Banco: %d moedas guardadas." % _player.bank)
+	return true
+
+
+func regional_order(region: String) -> bool:
+	if state.is_empty() or state.mapId!=region or not _town(): return false
+	var date:int=Trade.day()
+	var order:Dictionary=Trade.order(region,date,Content.ITEMS)
+	if order.is_empty() or int(_player.contracts.get(order.key,-1))==date: return false
+	if _quest_item_reserved(order.id) or int(_player.inventory.get(order.id,0))<order.count: return false
+	for i in order.count: _remove_item(order.id)
+	_player.gold+=order.gold
+	_player.contracts[order.key]=date
+	for profession in Content.PROFESSIONS:
+		if order.id in Content.PROFESSIONS[profession].materials:
+			_profession_xp(profession,18)
+			break
+	_reputation("traders",3)
+	_record("Encomenda regional entregue: +%d moedas." % order.gold,"reward")
 	return true
 
 

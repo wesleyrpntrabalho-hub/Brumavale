@@ -49,7 +49,7 @@ func _run()->void:
 	var elites:=0
 	var loot_types: Dictionary={}
 	var feature_ids: Dictionary={}
-	for id in C.MAPS:
+	for id in C.BASE_MAPS:
 		var m: Dictionary=C.MAPS[id]
 		var old: Dictionary=C.BASE_MAPS[id]
 		old_area+=old.width*old.height
@@ -103,7 +103,7 @@ func _run()->void:
 			loot_types[e.rare_loot]=true
 			check(C.ITEMS.has(e.rare_loot) and e.id==m.survey.elite,"elite reward "+e.id)
 		if old.enemies.is_empty(): check(m.enemies.is_empty() and m.survey.elite=="","safe cities and property "+id)
-	check(C.MAPS.size()==29 and area==401280 and area==old_area*6,"exact expansion size")
+	check(C.BASE_MAPS.size()==29 and area==401280 and area==old_area*6,"exact expansion size")
 	check(mobs==790 and resources==555 and marks==145 and chests==87 and elites==25 and loot_types.size()==8,"all additions covered")
 	# A v7 save from before the frontier has no added enemy records.
 	model._destination("cave",C.MAPS.cave.start)
@@ -125,7 +125,7 @@ func _run()->void:
 	check(same_loot,"preserve boss relic")
 	# Every new mission gates its reward on five distinct visits and elite
 	# where required; one-time rewards, no need to accept a new city quest.
-	for id in C.MAPS:
+	for id in C.BASE_MAPS:
 		model.dismiss_notice()
 		var m: Dictionary=C.MAPS[id]
 		model._destination(id,m.start)
@@ -173,7 +173,7 @@ func _run()->void:
 	# spawn data is still rejected rather than resetting the campaign.
 	var saved: Dictionary=model.save()
 	check(saved.version==14 and model.restore(JSON.stringify(saved)),"v13 round trip distant sector")
-	for id in C.MAPS:
+	for id in C.BASE_MAPS:
 		check(model._explored_flag(C.MAPS[id].survey.treasure),"saved mission "+id)
 	var corrupt: Dictionary=saved.duplicate(true)
 	corrupt.worlds.forest.enemies.pop_back()

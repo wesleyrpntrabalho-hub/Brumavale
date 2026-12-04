@@ -1,6 +1,13 @@
-# BRUMAVALE — 1.19.0: Mistérios do Vale
+# BRUMAVALE — 1.20.0: Profundezas
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.20.0 — Profundezas
+
+- Três cavernas opcionais interligadas: Gruta dos Ecos (níveis 12–17), Veios da Fratura (18–24) e Abismo Silencioso (25–32). O mundo passa a ter 32 mapas. Leve uma corda ao Lago das Raízes para encontrar a entrada; sempre há um retorno livre.
+- 36 criaturas comuns e três Generais com PV e dano regionais, sem alteração da curva existente. Cada área tem cinco marcos, uma relíquia de recompensa única, duas placas de pressão contornáveis e uma alavanca que desarma os perigos.
+- Três registros de história e três situações narrativas locais novas. A relíquia final libera uma rota secreta de ida e volta ao Lago das Raízes. A expedição não é necessária para a campanha.
+- Saves v14 preservados; os novos mapas são inicializados ao carregar. Arte original, criaturas existentes, dificuldade, mapas anteriores e atualizador mantidos.
 
 ## Novidades 1.19.0 — Mistérios do Vale
 

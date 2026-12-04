@@ -23,6 +23,9 @@ const FAMILIES = {
 	"void": {"name": "Terras da Bruma","story": "O nono selo, no centro da cidadela, foi o primeiro a falhar. A Bruma tomou os antigos protetores e os transformou em arautos de sua vontade.","host": "citadel_reliquary","type": "veil_serpent","elite": "Nocthar, Arauto da Bruma","lore": "Nocthar foi o protetor do último selo. Agora tenta convencer os outros guardiões de que abrir a prisão libertará o mundo.","trophy": "Fragmento do Nono Selo","description": "Pedra negra que sussurra"}
 }
 const REGIONS = {
+	"echo_grotto":{"family":"caverns","species":["mine_bat","cave_centipede","root_worm"],"story":"Mineiros registravam ecos nas paredes para encontrar o caminho de volta. A última expedição deixou uma corda junto ao lago."},
+	"fracture_ways":{"family":"caverns","species":["crystal_larva","root_worm","cave_centipede"],"story":"Os veios de Valdren foram partidos durante o Eclipse. Alavancas ainda contêm parte da pressão da rocha."},
+	"silent_abyss":{"family":"caverns","species":["root_worm","crystal_larva","mine_bat"],"story":"Os cartógrafos ergueram o Portão do Silêncio para retornar ao lago. Sua relíquia preserva o mecanismo da passagem."},
 	"village": {"family": "safe","species": [],"story": "Brumavale nasceu do refúgio dos sobreviventes da queda de Valdren. A anciã preserva fragmentos da história."},
 	"harbor": {"family": "safe","species": [],"story": "Os navegadores da Maré mantêm as últimas rotas seguras entre o Vale e as ilhas."},
 	"capital": {"family": "safe","species": [],"story": "A Vigília reuniu estudiosos e guardas para impedir um novo rompimento dos selos."},

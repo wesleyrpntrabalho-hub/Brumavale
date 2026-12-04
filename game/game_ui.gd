@@ -1291,7 +1291,7 @@ func _render_map(player: Dictionary) -> void:
 	for gate in Content.MAPS[_state.mapId].exits:
 		_panel_body.add_child(_wrap("→ %s · %d, %d" % [Content.MAPS[gate.to].name,gate.x+1,gate.y+1],13,QUIET))
 	if _state.mapId=="village":
-		_panel_body.add_child(_label("Cidade do Vale · Guia de comércio",18,GOLD,true))
+		_panel_body.add_child(_label("Guia da Cidade",18,GOLD,true))
 		_panel_body.add_child(_wrap("Escolha um estabelecimento para caminhar automaticamente até ele. Os pontos coloridos indicam artesãos e serviços no mapa.",13,QUIET))
 		for id in Content.CITY.SHOPS:
 			var shop: Dictionary=Content.CITY.SHOPS[id]

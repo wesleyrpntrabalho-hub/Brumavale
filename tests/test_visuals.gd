@@ -24,7 +24,14 @@ func _run() -> void:
 		var item: Dictionary=C.ITEMS[i]
 		var texture: AtlasTexture=Art.item_texture(i,item)
 		check(texture.region.size==Vector2(48,48),"item icon "+i)
-		check(texture.region.end.x<=Art.ITEMS.get_width() and texture.region.end.y<=Art.ITEMS.get_height(),"icon within atlas "+i)
+		check(texture.region.end.x<=texture.atlas.get_width() and texture.region.end.y<=texture.atlas.get_height(),"icon within atlas "+i)
+	var relic_regions:Dictionary={}
+	for family in C.BIOMES.FAMILIES:
+		var id:String="spoils_"+family+"_artifact"
+		var tex:AtlasTexture=Art.item_texture(id,C.ITEMS[id])
+		check(tex.atlas==Art.RELICS and not relic_regions.has(tex.region.position),"distinct artifact icon "+id)
+		relic_regions[tex.region.position]=true
+	check(relic_regions.size()==9,"nine original artifact sprites")
 	var world=World.new()
 	root.add_child(world)
 	await process_frame

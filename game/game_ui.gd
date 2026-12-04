@@ -10,6 +10,7 @@ const Living = preload("res://game/living_world.gd")
 const Adventure = preload("res://game/adventure_director.gd")
 const Rules = preload("res://game/combat_rules.gd")
 const AI = preload("res://game/enemy_ai.gd")
+const LootRules = preload("res://game/loot_rules.gd")
 const Biomes = preload("res://game/biomes.gd")
 const Tracker = preload("res://game/quest_tracker.gd")
 
@@ -22,7 +23,7 @@ const BORDER := Color("637167")
 const PANEL := Color("1a232a")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
-const TITLES := {"appearance":"Aparência do aventureiro","chronicles":"Crônicas dos Nove Selos","adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
+const TITLES := {"relics":"Relicário do Vale","appearance":"Aparência do aventureiro","chronicles":"Crônicas dos Nove Selos","adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
 const MapView = preload("res://game/map_view.gd")
 const FeedScroll = preload("res://game/feed_scroll.gd")
 const Visuals = preload("res://game/visuals.gd")
@@ -238,7 +239,7 @@ func is_inventory_open() -> bool:
 
 
 func is_planner_open() -> bool:
-	return _active_panel in ["journal","map"] and is_instance_valid(_panel) and _panel.visible
+	return _active_panel in ["journal","map","relics"] and is_instance_valid(_panel) and _panel.visible
 
 
 func cancel_top() -> bool:
@@ -273,10 +274,10 @@ func toggle_panel(panel_name: String) -> void:
 	_panel_title.tooltip_text = TITLES[panel_name]
 	if panel_name=="inventory":
 		_inventory_filter = "all"
-	_inventory_shade.visible = panel_name in ["inventory","journal","map"]
+	_inventory_shade.visible = panel_name in ["inventory","journal","map","relics"]
 	_inventory_tabs.visible = panel_name=="inventory"
-	_inventory_status.visible = panel_name in ["inventory","journal","map"]
-	_inventory_status.text = ("JOGO PAUSADO  ·  Organize seus equipamentos" if panel_name=="inventory" else "JOGO PAUSADO  ·  Planeje sua próxima jornada") if _state.get("network",{}).get("mode","offline")=="offline" else "COOPERATIVO  ·  Mundo em andamento"
+	_inventory_status.visible = panel_name in ["inventory","journal","map","relics"]
+	_inventory_status.text = ("JOGO PAUSADO  ·  Organize seus equipamentos" if panel_name=="inventory" else ("JOGO PAUSADO  ·  Consulte seu relicário" if panel_name=="relics" else "JOGO PAUSADO  ·  Planeje sua próxima jornada")) if _state.get("network",{}).get("mode","offline")=="offline" else "COOPERATIVO  ·  Mundo em andamento"
 	_layout()
 	_pane_signature = ""
 	_panel_scroll.scroll_vertical = 0
@@ -969,8 +970,9 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 		button.disabled = locked or cooldown>0 or player.get("mana",0)<ability.get("cost",0) or player.get("afflictions",{}).has("shock")
 	var dodge_cd: float = float(cds.get("dodge",0))
 	_hotbar.dodge.text = "Esquiva %.1fs" % dodge_cd if dodge_cd>0 else "Esquiva %d" % int(player.get("stamina",100))
-	_hotbar.dodge.disabled = guest or dodge_cd>0 or player.get("stamina",100)<25
-	_hotbar.dodge.tooltip_text = "Esquiva: 25 de vigor; afaste-se do inimigo."
+	var dodge_cost:int=25-int(LootRules.artifact_value(player,Content.ITEMS,"dodge_cost"))
+	_hotbar.dodge.disabled = guest or dodge_cd>0 or player.get("stamina",100)<dodge_cost
+	_hotbar.dodge.tooltip_text = "Esquiva: %d de vigor; afaste-se do inimigo." % dodge_cost
 	var inv: Dictionary = player.get("inventory",{})
 	for slot in ["health","mana"]:
 		var num: int = int(inv.get(slot,0))+int(inv.get("greater_"+slot,0))
@@ -989,7 +991,7 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 	if _hotbar.rune.get_meta("rune_id","")!=rune_id:
 		_hotbar.rune.set_meta("rune_id",rune_id)
 		_hotbar.rune.icon = Visuals.item_texture(rune_id,rune) if not rune.is_empty() else ICONS.rune
-	_hotbar.rune.disabled = guest or (eligible and (rune_cd>0 or int(player.get("mana",0))<int(rune.get("mana_cost",0)) or player.get("afflictions",{}).has("shock")))
+	_hotbar.rune.disabled = guest or (eligible and (rune_cd>0 or int(player.get("mana",0))<maxi(1,int(rune.get("mana_cost",0))-int(LootRules.artifact_value(player,Content.ITEMS,"rune_cost"))) or player.get("afflictions",{}).has("shock")))
 	_hotbar.rune.tooltip_text = str(rune.get("name","Runas"))+" · "+str(rune.get("description","Selecione uma runa na mochila."))
 	var left: float = float(player.get("torchTime",0))
 	_hotbar.torch.text = "Tocha %ds" % ceili(left) if player.get("torchLit",false) else ("Acender" if left>0 else "Tocha ×%d" % int(inv.get("torch",0)))
@@ -1122,7 +1124,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	var item: Dictionary = Content.ITEMS[id]
 	var inventory: Dictionary = player.get("inventory", {})
 	var worn: bool = id in player.get("equipment", {}).values()
-	var accent:=Color.from_string({"Raro":"#80bada","Épico":"#ba92e6","Lendário":"#ebbd70","Mítico":"#e67f85"}.get(item.get("rarity",""),"#899678"),Color("899678"))
+	var accent:=Color(LootRules.COLORS[LootRules.rarity(item)])
 	var card := _list_card(GOLD if worn and kind=="use" else accent)
 	card.set_meta("item_id",id)
 	var body := _box_column(6)
@@ -1146,6 +1148,9 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	var icon := _texture()
 	icon.texture = Visuals.item_texture(id,item)
 	icon.custom_minimum_size=Vector2(34,34)
+	if item.has("spoils"):
+		if not item.get("unique",false): icon.modulate=Color.WHITE.lerp(Color(item.tint),0.45)
+		icon_frame.add_theme_stylebox_override("panel",_box(Color("152029"),accent,2,6,7))
 	icon_frame.add_child(icon)
 	var name_label:=_wrap(title,17,GOLD if worn and kind=="use" else PAPER)
 	name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -1154,7 +1159,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	if worn:
 		tags.append("Equipado")
 	if kind != "buy" and item.kind == "equipment" and (quality>0 or refinement>0):
-		tags.append("Bônus +%d %s" % [quality*4+refinement*3 if item.slot=="weapon" else (quality+refinement)*2,"ataque" if item.slot=="weapon" else "defesa"])
+		tags.append("Bônus +%d %s" % [(quality+refinement)*2,"ataque" if item.slot=="weapon" else "defesa"])
 	if item.has("attack"):
 		tags.append("+%d ataque" % item.attack)
 	if item.has("defense"):
@@ -1163,7 +1168,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 		tags.append(item.rarity)
 	if item.kind=="equipment": tags.append(str(Content.GEAR_SLOTS.get(item.slot,item.slot)))
 	if item.has("level"):
-		if item.kind=="rune": tags.append("Nv. %d · %d mana · 5,5s" % [item.level,item.mana_cost])
+		if item.kind=="rune": tags.append("Nv. %d · %d mana · 5,5s" % [item.level,maxi(1,int(item.mana_cost)-int(LootRules.artifact_value(player,Content.ITEMS,"rune_cost")))])
 		else: tags.append("Nv. %d · Maestria %d" % [item.level,item.get("mastery",0)])
 	if item.has("element"): tags.append("Elemento: "+Rules.element_name(Rules.weapon_element(item.element)))
 	if id.begins_with("frontier_"):
@@ -1175,6 +1180,10 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	if not tags.is_empty():
 		body.add_child(_wrap(" · ".join(tags), 12, GOLD))
 	body.add_child(_wrap(str(item.get("description", "")), 13, QUIET))
+	if item.has("spoils"): body.add_child(_wrap("Origem: "+Biomes.FAMILIES[item.spoils].name,12,accent))
+	if item.get("unique",false):
+		body.add_child(_wrap("✦ "+item.artifact_hint,14,Color("#e7b5f3")))
+		body.add_child(_wrap("Artefato único · amuleto · não vendável nem refinável",12,GOLD))
 	if kind!="buy" and item.kind=="equipment":
 		for affix in Lore.normalize_affixes(player.get("affixes",{}).get(id,[]),item):
 			body.add_child(_wrap("✦ "+Lore.affix_text(affix),13,Color("#cdb1ed")))
@@ -1210,7 +1219,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 		choice.custom_minimum_size.y=42
 		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		body.add_child(choice)
-	if kind == "use" and item.kind == "equipment" and refinement < 10:
+	if kind == "use" and item.kind == "equipment" and refinement < 10 and not item.get("unique",false):
 		var cost: int = 25*(refinement+1)
 		var fragments: int = refinement/3+1
 		var forge := _button("Refinar +%d · %d mo · %d runa(s)" % [refinement+1,cost,fragments],_command.bind("refine",id),36)
@@ -1254,6 +1263,8 @@ func _refresh_panel() -> void:
 			signature += str([player.get("gold"),player.get("house"),player.get("farm"),player.get("inventory"),_state.mapId,floori(Time.get_unix_time_from_system()) if not player.get("farm",{}).is_empty() else 0])
 		"chronicles":
 			signature += str([_state.mapId,player.get("discovered"),player.get("exploration",{}).get("flags",{})])
+		"relics":
+			signature += str([player.get("lootDiscoveries"),player.get("inventory"),player.get("equipment"),player.get("exploration"),player.get("level")])
 		"bestiary":
 			signature += str([player.get("bestiary"),player.get("achievements"),player.get("level"),player.get("discovered"),player.get("refinements"),quest.get("expeditions"),player.get("rareDefeats")])
 		"combat":
@@ -1298,6 +1309,8 @@ func _refresh_panel() -> void:
 			_render_chronicles(player)
 		"bestiary":
 			_render_bestiary(player)
+		"relics":
+			_render_relics(player)
 		"combat":
 			_render_combat(player)
 		"hunt":
@@ -1320,6 +1333,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("♞ Companheiros e montarias",toggle_panel.bind("companions")))
 			_panel_body.add_child(_button("⌂ Propriedade e cultivo",toggle_panel.bind("property")))
 			_panel_body.add_child(_button("✦ Combate elemental",toggle_panel.bind("combat")))
+			_panel_body.add_child(_button("✦ Relicário e espólios",toggle_panel.bind("relics")))
 			_panel_body.add_child(_button("☷ Bestiário",toggle_panel.bind("bestiary")))
 			_panel_body.add_child(_button("◎ Grupo online",toggle_panel.bind("coop")))
 			_panel_body.add_child(_button("Ativar som" if _state.get("muted",false) else "Silenciar som",_command.bind("sound")))
@@ -1328,7 +1342,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
 			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
 			_panel_body.add_child(_button("Salvar e voltar ao início", _command.bind("return_menu")))
-	if _active_panel in ["journal","map"]:
+	if _active_panel in ["journal","map","relics"]:
 		_fit_planner_width(_panel_body)
 		_layout.call_deferred()
 	_panel_scroll.set_deferred("scroll_vertical", scroll)
@@ -1829,7 +1843,7 @@ func _render_city_shop(player: Dictionary,merchant: String) -> void:
 
 
 func _relayout_inventory() -> void:
-	if _active_panel in ["inventory","journal","map"]:
+	if _active_panel in ["inventory","journal","map","relics"]:
 		_layout.call_deferred()
 
 
@@ -1904,7 +1918,7 @@ func _layout() -> void:
 	if playfield != _playfield_rect:
 		_playfield_rect = playfield
 		playfield_changed.emit(playfield)
-	if _active_panel in ["inventory","journal","map"]:
+	if _active_panel in ["inventory","journal","map","relics"]:
 		var panel_width := minf(screen.x-margin*2,640.0)
 		var panel_height := minf(screen.y-margin*2,710.0)
 		_place(_panel,Vector2((screen.x-panel_width)*0.5,(screen.y-panel_height)*0.5),Vector2(panel_width,panel_height))
@@ -2148,6 +2162,32 @@ func _render_chronicles(p: Dictionary) -> void:
 			var names:=PackedStringArray()
 			for species in Biomes.REGIONS[id].species: names.append(Content.ENEMY_TYPES[species].name)
 			entry.add_child(_wrap("Fauna: "+", ".join(names),13,QUIET))
+
+func _render_relics(player:Dictionary)->void:
+	var discoveries:Dictionary=player.get("lootDiscoveries",{})
+	var inventory:Dictionary=player.get("inventory",{})
+	var artifacts:=0
+	for family in Biomes.FAMILIES:
+		if discoveries.has(LootRules.id_for(family,"elite")): artifacts+=1
+	_panel_body.add_child(_label("Relicário dos Nove Selos",20,GOLD,true))
+	_panel_body.add_child(_wrap("%d/36 espólios descobertos · %d/9 artefatos" % [discoveries.size(),artifacts],15,GOLD))
+	_panel_body.add_child(_wrap("O catálogo registra descobertas mesmo depois de vender um item. Derrote inimigos locais e escolha desafios opcionais. Cada artefato equipa no espaço de amuleto: apenas um poder único ativo de cada vez.",13,QUIET))
+	for family in Biomes.FAMILIES:
+		var region:Dictionary=Biomes.FAMILIES[family]
+		_panel_body.add_child(_label(region.name,18,GOLD,true))
+		var map:Dictionary=Content.MAPS[region.host]
+		_panel_body.add_child(_wrap("Sede dos desafios: "+map.name+" · Nv. %d–%d" % [map.min_level,map.max_level],13,QUIET))
+		for rank in ["general","commander","boss","elite"]:
+			var id:String=LootRules.id_for(family,rank)
+			var item:Dictionary=Content.ITEMS[id]
+			var owned:bool=inventory.has(id)
+			var card:=_item_card(id,int(inventory.get(id,0)),player,"guide")
+			var body:VBoxContainer=card.get_child(0)
+			body.add_child(_wrap(("✓ Equipado" if id in player.get("equipment",{}).values() else "✓ Na mochila") if owned else ("✓ Já descoberto" if discoveries.has(id) else "○ Ainda não descoberto"),13,Color("#a8ddc6") if discoveries.has(id) else QUIET))
+			body.add_child(_wrap(LootRules.source(item),12,QUIET))
+			if rank=="elite": body.add_child(_wrap("Guardião: "+region.elite,13,GOLD))
+			_panel_body.add_child(card)
+
 
 func _render_bestiary(p: Dictionary) -> void:
 	_panel_body.add_child(_button("Hierarquia e crônicas dos Nove Selos",toggle_panel.bind("chronicles"),40))

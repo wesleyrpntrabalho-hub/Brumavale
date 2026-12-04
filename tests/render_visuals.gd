@@ -83,6 +83,17 @@ func _render_profile(mobile:bool) -> void:
 		check(atlas.save_png("res://dist/Brumavale-Rotas.png")==OK,"save journey routes")
 		main.ui._close_panel()
 		main.model.track_quest("")
+		main.model._add_item("spoils_caverns_artifact",1)
+		main.ui.update_state(main.model.state)
+		main.ui.toggle_panel("relics")
+		for frame in 5: await process_frame
+		for card in main.ui._panel_body.get_children():
+			if card.get_meta("item_id","")=="spoils_caverns_artifact":
+				main.ui._panel_scroll.ensure_control_visible(card)
+				break
+		var collection:Image=await _capture()
+		check(collection.save_png("res://dist/Brumavale-Relicario.png")==OK,"save relic catalog preview")
+		main.ui._close_panel()
 	main.model._destination("cave", {"x":18,"y":12})
 	var p: Dictionary = main.model.state.player
 	p.worldMinutes = 480
@@ -146,6 +157,10 @@ func _render_profile(mobile:bool) -> void:
 			check(main.model._begin_enemy_warning(foe,"sweep",hero,2,1.4),"real tactical preview warning")
 			var danger:Image=await _capture()
 			check(danger.save_png("res://dist/Brumavale-Instinto.png")==OK,"save tactical combat preview")
+			main.model._damage_enemy(foe,foe.hp,"skill")
+			check(main.model.state.loot[-1].items.has("spoils_caverns_rare"),"guaranteed regional loot in real preview")
+			var spoils:Image=await _capture()
+			check(spoils.save_png("res://dist/Brumavale-Espolios.png")==OK,"save rarity loot preview")
 	DirAccess.remove_absolute(main.save_path)
 	main.queue_free()
 	await process_frame

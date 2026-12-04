@@ -56,6 +56,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_journey.gd
           timeout 90 godot --headless --script tests/test_tracker.gd
           timeout 90 godot --headless --script tests/test_enemy_ai.gd
+          timeout 90 godot --headless --script tests/test_spoils.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -131,7 +132,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           files=(dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk)
-          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png; do
+          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.14.0 • Instinto da Bruma • conteúdo $REVISION" --notes "73 espécies com quatro comportamentos táticos; memória de perseguição, matilhas, desvio local, recuo à distância e ataques de patente distintos. Quadrículas de perigo exatas, golpes pesados, avisos e bestiário tático. Desafios continuam opcionais. Arte, iluminação, equilíbrio regional, Diário, Atlas e saves v14 preservados. Atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.15.0 • Relicário dos Nove Selos • conteúdo $REVISION" --notes "36 peças regionais, nove artefatos míticos únicos com ícones próprios e poderes táticos, espólios garantidos na primeira vitória dos desafios opcionais, chances regionais e catálogo de descobertas. Preserva equipamentos antigos, equilíbrio, IA, arte, iluminação e saves v14; recuperação de artefatos de Elites já derrotados. Atualização automática." --latest

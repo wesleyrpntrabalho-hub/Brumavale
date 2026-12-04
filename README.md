@@ -1,6 +1,13 @@
-# BRUMAVALE — 1.14.0: Instinto da Bruma
+# BRUMAVALE — 1.15.0: Relicário dos Nove Selos
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.15.0 — Relicário dos Nove Selos
+
+- 36 espólios originais em nove biomas: 9 raros, 9 épicos, 9 lendários e 9 artefatos míticos. As peças regionais têm níveis e maestrias fixos, comparáveis aos equipamentos anteriores. Não substituem armas comuns, espólios exclusivos, troféus, encantamentos ou recompensas de missão.
+- Peões locais têm 2% de chance de largar a peça rara regional, guardiões da história 10% e vigias 12%. Na primeira vitória contra um General, Comandante ou Chefe opcional, a peça regional respectiva é garantida; nas seguintes, 18%, 23% ou 28%, respectivamente. Cada Elite concede seu artefato único, além da relíquia narrativa original; não há cópias se já estiver na mochila ou aguardando no espólio.
+- Artefatos são amuletos não vendáveis, não refináveis e sem qualidade/encantamentos aleatórios. Apenas um pode estar equipado: bônus modestos de esquiva, poções, runas, veneno, queimadura, congelamento ou crítico limitado, além de resistência elemental. Os nove têm ícones pixel art próprios, lore e requisitos de nível. Nenhuma alteração nos multiplicadores de PV, XP, dano, arma normal ou IA.
+- Menu → Relicário e espólios: catálogo de 36 peças, origem, chance, requisitos, efeito e estado de descoberta. O registro mantém a descoberta depois de vender equipamento regional. Painel rolável com pausa offline; espólios novos têm feixe e contorno pela raridade. Os saves v14 são compatíveis: artefatos de Elites derrotados antes da versão são recuperados uma única vez se ainda não estiverem na mochila ou no espólio. Arte, mapas, iluminação e personalização existentes preservados.
 
 ## Novidades 1.14.0 — Instinto da Bruma
 

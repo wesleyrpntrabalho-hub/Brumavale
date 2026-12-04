@@ -12,6 +12,7 @@ const Lore := preload("res://game/living_rules.gd")
 const Living := preload("res://game/living_world.gd")
 const Rules := preload("res://game/combat_rules.gd")
 const AI := preload("res://game/enemy_ai.gd")
+const LootRules := preload("res://game/loot_rules.gd")
 const Biomes := preload("res://game/biomes.gd")
 const SCENERY := Visuals.SCENERY
 const ENEMIES := Visuals.MONSTERS
@@ -770,10 +771,14 @@ func _draw_loot(foot: Vector2, loot: Dictionary) -> void:
 	var quality := 0
 	for n in loot.get("rolls",{}).values(): quality = clampi(maxi(quality,int(n)),0,3)
 	if loot.get("rareCorpse",false): quality=3
-	if quality>0:
-		var hue := [Color.TRANSPARENT,Color("#a8e18b"),Color("#a2d7ff"),Color("#efbbff")][quality] as Color
+	var rarity:int=LootRules.spoils_rarity(loot,CONTENT.ITEMS)
+	if quality>0 or rarity>0:
+		var hue := Color(LootRules.COLORS[rarity]) if rarity>0 else [Color.TRANSPARENT,Color("#a8e18b"),Color("#a2d7ff"),Color("#efbbff")][quality] as Color
 		_overlay.draw_circle(foot+Vector2(0,-3),8,Color(hue,0.20+sin(_time*4)*0.04))
-		_overlay.draw_line(foot+Vector2(0,-8),foot+Vector2(0,-22-quality*3),Color(hue,0.55),1.8)
+		_overlay.draw_line(foot+Vector2(0,-8),foot+Vector2(0,-22-maxi(quality,rarity)*3),Color(hue,0.70 if rarity>0 else 0.55),2.0 if rarity>0 else 1.8)
+		if rarity>=4:
+			_overlay.draw_arc(foot+Vector2(0,-3),10,0,TAU,24,Color(hue,0.85),1.4)
+			_draw_fx_diamond(foot+Vector2(0,-29-rarity*3),3.0,hue)
 	if CONTENT.ENEMY_TYPES.has(loot.get("corpseType")):
 		var spec: Dictionary=CONTENT.ENEMY_TYPES[loot.corpseType]
 		var shade:=Color(spec.get("tint","#9c8f71")).darkened(0.35)

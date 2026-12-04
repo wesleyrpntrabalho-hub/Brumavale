@@ -44,7 +44,7 @@ static func recipe_ids(merchant: String, recipes: Dictionary, items: Dictionary)
 	return result
 
 static func can_refine(merchant: String,id: String,item: Dictionary) -> bool:
-	return not SHOPS.has(merchant) or ("refine" in SHOPS[merchant].services and matches(merchant,id,item) and item.kind=="equipment")
+	return item.kind=="equipment" and not item.get("unique",false) and (not SHOPS.has(merchant) or ("refine" in SHOPS[merchant].services and matches(merchant,id,item)))
 
 static func decorate(map: Dictionary) -> void:
 	var rows: Array = map.tiles.duplicate()

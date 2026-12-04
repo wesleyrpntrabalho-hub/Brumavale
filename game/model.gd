@@ -4,6 +4,7 @@ extends RefCounted
 const Content = preload("res://game/content.gd")
 const Rules = preload("res://game/combat_rules.gd")
 const AI = preload("res://game/enemy_ai.gd")
+const LootRules = preload("res://game/loot_rules.gd")
 const Lore = preload("res://game/living_rules.gd")
 const Living = preload("res://game/living_world.gd")
 const Adventure = preload("res://game/adventure_director.gd")
@@ -411,7 +412,7 @@ func use_item(id: String) -> bool:
 	_remove_item(id)
 	_hunt_supply(id)
 	state.cooldowns[cooldown] = 8.0 if heals else 6.0
-	var recovered: int = mini(limit - _player[attribute], item.heal if heals else item.mana)
+	var recovered: int = mini(limit - _player[attribute], roundi(float(item.heal if heals else item.mana)*(1.0+_artifact("heal_bonus" if heals else "mana_bonus"))))
 	_player[attribute] += recovered
 	_effect("heal", _player, "+%d" % recovered)
 	_record("%s usada." % item.name, "loot")
@@ -583,6 +584,7 @@ func _load_state(saved: Dictionary) -> void:
 		"enemies": _worlds[saved.mapId].enemies, "loot": _worlds[saved.mapId].loot,
 	}
 	_sync_adventure()
+	_recover_earned_artifacts()
 	_movement_wait = 0
 	_ambient_time = 0
 	_clear_action()
@@ -838,7 +840,32 @@ func _update_quest() -> void:
 
 
 func _add_item(id: String, amount: int) -> void:
-	_player.inventory[id] = int(_player.inventory.get(id, 0)) + amount
+	var item:Dictionary=Content.ITEMS.get(id,{})
+	_player.inventory[id] = 1 if item.get("unique",false) else int(_player.inventory.get(id, 0)) + amount
+	if item.has("spoils"): _player.lootDiscoveries[id]=true
+
+
+func _artifact_pending(id:String)->bool:
+	if _player.inventory.has(id): return true
+	for map in _worlds.values():
+		for loot in map.loot:
+			if loot.items.has(id): return true
+	return false
+
+
+func _recover_earned_artifacts()->void:
+	# Players who already beat an elite before 1.15 deserve the new unique
+	# reward without repeating a 400x-HP encounter. Pending loot stays put.
+	for family in Biomes.FAMILIES:
+		var host:String=Biomes.FAMILIES[family].host
+		var id:String=LootRules.id_for(family,"elite")
+		if _player.exploration.flags.get("defeat:biome-"+host+"-elite",false) and not _artifact_pending(id):
+			_add_item(id,1)
+			_record("Artefato de uma vitória anterior recuperado: "+Content.ITEMS[id].name+".","reward")
+
+
+func _artifact(perk:String)->float:
+	return LootRules.artifact_value(_player,Content.ITEMS,perk)
 
 
 func _remove_item(id: String) -> void:
@@ -998,7 +1025,7 @@ func _pickup(loot: Dictionary) -> void:
 			_player.huntReport.items[id]=int(_player.huntReport.items.get(id,0))+int(loot.items[id])
 	if loot.gold>0: _practice_passive("fortune")
 	for item_id in loot.get("rolls",{}):
-		if Content.ITEMS.has(item_id) and loot.items.has(item_id):
+		if Content.ITEMS.has(item_id) and loot.items.has(item_id) and not Content.ITEMS[item_id].get("unique",false):
 			_player.quality[item_id] = maxi(int(_player.quality.get(item_id,0)),clampi(int(loot.rolls[item_id]),0,3))
 	var loot_affixes: Dictionary=loot.get("affixes",{}) if loot.get("affixes") is Dictionary else {}
 	for id in loot_affixes:
@@ -1012,9 +1039,14 @@ func _pickup(loot: Dictionary) -> void:
 		names.append("%d moedas" % loot.gold)
 	for id in loot.items:
 		var amount: int = loot.items[id]
-		var item_name: String = Content.ITEMS[id].name.to_lower()
+		var item:Dictionary=Content.ITEMS[id]
+		if item.get("unique",false) and _player.inventory.has(id): continue
+		var item_name: String = item.name.to_lower()
 		_add_item(id, amount)
 		names.append("%d× %s" % [amount, item_name] if amount > 1 else item_name)
+		if item.has("spoils"):
+			_record("%s · %s!" % [item.rarity,item.name],"reward")
+			_effect("reward",loot,item.rarity.to_upper())
 	_effect("loot", loot, "+%d moedas" % loot.gold)
 	_record("Você recolheu %s." % ", ".join(names), "loot")
 	_update_quest()
@@ -1166,10 +1198,15 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		_player.rareDefeats[enemy.id]=int(_player.rareDefeats.get(enemy.id,0))+1
 	if first and enemy.has("trophy"):
 		items[enemy.trophy]=1
+	var family:String=_terrain.get("biome","")
+	var artifact_id:String=LootRules.id_for(family,"elite")
+	var extra_id:String=LootRules.roll_id(family,rank,first,randf(),rank=="elite" and _artifact_pending(artifact_id))
+	if Content.ITEMS.has(extra_id):
+		items[extra_id]=1
 	var rolls: Dictionary = {}
 	var affixes: Dictionary={}
 	for id in items:
-		if Content.ITEMS[id].kind == "equipment":
+		if Content.ITEMS[id].kind == "equipment" and not Content.ITEMS[id].get("unique",false):
 			var roll := randf()
 			rolls[id] = 3 if (challenge and rank=="elite") or roll < 0.07 else (2 if (challenge and rank in ["commander","boss"]) or roll < 0.25 else (1 if roll < 0.65 or boss else 0))
 			var extras: Array=Lore.roll_affixes(Content.ITEMS[id],boss,rare or (challenge and rank in ["boss","elite"]))
@@ -1790,10 +1827,10 @@ func _prepare_player(player: Dictionary) -> void:
 		player.techniquePractice[branch]=clampi(int(player.techniquePractice.get(branch,0)),0,technique_required(rank)-1) if rank>0 and rank<TECHNIQUE_CAP else 0
 		player.advancedPractice[branch]=clampi(int(player.advancedPractice.get(branch,0)),0,advanced_required(adv)-1) if adv>0 and adv<ADVANCED_CAP else 0
 	for item_id in player.quality.keys():
-		if not player.get("inventory",{}).has(item_id): player.quality.erase(item_id)
+		if not player.get("inventory",{}).has(item_id) or Content.ITEMS.get(item_id,{}).get("unique",false): player.quality.erase(item_id)
 		else: player.quality[item_id] = clampi(int(player.quality[item_id]),0,3)
 	for item_id in player.refinements.keys():
-		if not player.get("inventory",{}).has(item_id): player.refinements.erase(item_id)
+		if not player.get("inventory",{}).has(item_id) or Content.ITEMS.get(item_id,{}).get("unique",false): player.refinements.erase(item_id)
 		else: player.refinements[item_id] = clampi(int(player.refinements[item_id]),0,10)
 
 
@@ -1918,7 +1955,8 @@ func _apply_dot(enemy: Dictionary, duration: float, damage: int) -> void:
 
 
 func dodge() -> bool:
-	if state.notice != null or state.cooldowns.dodge > 0 or _player.stamina < 25:
+	var cost:float=25.0-_artifact("dodge_cost")
+	if state.notice != null or state.cooldowns.dodge > 0 or _player.stamina < cost:
 		return false
 	var delta: Vector2i = {"up":Vector2i.UP,"down":Vector2i.DOWN,"left":Vector2i.LEFT,"right":Vector2i.RIGHT}.get(_player.facing,Vector2i.DOWN)
 	if state.targetId != null:
@@ -1935,8 +1973,8 @@ func dodge() -> bool:
 	for i in 3:
 		if not _take_step(_point(_player)+delta) or state.mapId != origin:
 			break
-	_player.stamina -= 25
-	state.cooldowns.dodge = 3.0
+	_player.stamina -= cost
+	state.cooldowns.dodge = 3.0-_artifact("dodge_delay")
 	state.cooldowns.evade = 0.65
 	_effect("heal",_player,"Esquiva")
 	return true
@@ -2064,7 +2102,7 @@ func _town() -> bool:
 
 
 func refine(id: String) -> bool:
-	if not _town() or not _player.inventory.has(id) or Content.ITEMS[id].kind != "equipment":
+	if not _town() or not _player.inventory.has(id) or Content.ITEMS[id].kind != "equipment" or Content.ITEMS[id].get("unique",false):
 		return false
 	if not Content.CITY.can_refine(_specialist(),id,Content.ITEMS[id]): return false
 	var rank: int = int(_player.refinements.get(id,0))
@@ -2529,7 +2567,7 @@ func _tick_player_afflictions(dt: float) -> void:
 			if entry.wait<=0.0001:
 				entry.wait += 1.0
 				var element: String = Rules.STATUS_ELEMENT[code]
-				var damage: int = maxi(1,roundi(int(entry.damage)*(1.0-Rules.resistance(_player,element,Content.ITEMS))))
+				var damage: int = maxi(1,roundi(int(entry.damage)*(1.0-Rules.resistance(_player,element,Content.ITEMS))*(1.0-_artifact(code))))
 				var map_before: String = state.mapId
 				_hurt(damage,true,element)
 				if state.mapId!=map_before or state.notice!=null: return
@@ -2552,7 +2590,7 @@ func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false) -> void:
 	match element:
 		"fire": _set_status(_player,"burn",4.0,maxi(1,mini(ceili(_player.maxHp*0.045),ceili(raw*0.14))))
 		"poison": _set_status(_player,"venom",5.0,maxi(1,mini(ceili(_player.maxHp*0.04),ceili(raw*0.12))))
-		"ice": _set_status(_player,"chill",3.0)
+		"ice": _set_status(_player,"chill",3.0*(1.0-_artifact("chill")))
 		"lightning": _set_status(_player,"shock",1.8)
 		_: return
 	_record("%s aplicou %s." % [Content.ENEMY_TYPES[enemy.type].name,{"fire":"queimadura","poison":"veneno","ice":"congelamento","lightning":"choque"}[element]],"combat")
@@ -2604,7 +2642,8 @@ func cast_rune(id: String = "") -> bool:
 	if _player.level<int(item.level):
 		_record("Runa exige nível %d." % item.level)
 		return false
-	if float(state.cooldowns.rune)>0 or _player.mana<int(item.mana_cost):
+	var mana_cost:int=maxi(1,int(item.mana_cost)-int(_artifact("rune_cost")))
+	if float(state.cooldowns.rune)>0 or _player.mana<mana_cost:
 		_record("Runa recarregando ou mana insuficiente.")
 		return false
 	if _has_status(_player,"shock"):
@@ -2620,7 +2659,7 @@ func cast_rune(id: String = "") -> bool:
 	# Consume only after all checks; shared rune cooldown independent of techniques.
 	_remove_item(id)
 	_hunt_supply(id)
-	_player.mana -= int(item.mana_cost)
+	_player.mana -= mana_cost
 	state.cooldowns.rune = 5.5
 	state.cooldowns.attack = maxf(float(state.cooldowns.attack),0.25)
 	if element=="ward":
@@ -2666,6 +2705,15 @@ func _use_antidote(id: String) -> bool:
 # Ancestry, branching stories and local reputation are independent of the
 # original campaign and stable across saves. Only completed choices confer trust.
 func _prepare_living_player(player: Dictionary) -> void:
+	if not player.get("lootDiscoveries") is Dictionary: player.lootDiscoveries={}
+	for id in player.lootDiscoveries.keys():
+		if not Content.ITEMS.get(id,{}).has("spoils") or player.lootDiscoveries[id]!=true: player.lootDiscoveries.erase(id)
+	if player.get("inventory") is Dictionary:
+		for id in player.inventory:
+			var item:Dictionary=Content.ITEMS.get(id,{})
+			if item.has("spoils"):
+				player.lootDiscoveries[id]=true
+				if item.get("unique",false) and _nonnegative_integer(player.inventory[id]) and player.inventory[id]>1: player.inventory[id]=1
 	player.raceChosen=bool(player.get("raceChosen",false))
 	for key in ["sideQuests","localReputation","affixes","rareDefeats"]:
 		if not player.get(key) is Dictionary: player[key]={}

@@ -1,6 +1,7 @@
 extends RefCounted
 const Data=preload("res://game/living_world.gd")
 const City=preload("res://game/city.gd")
+const LootRules=preload("res://game/loot_rules.gd")
 const CHECKS={"presence":"Presença","lore":"Saber","survival":"Sobrevivência"}
 
 static func race_id(avatar: Dictionary) -> String:
@@ -42,7 +43,7 @@ static func sell_price(merchant: String,id: String,item: Dictionary) -> int:
 static func normalize_affixes(value: Variant,item: Dictionary) -> Array:
 	var result: Array=[]
 	var seen: Dictionary={}
-	if not value is Array or item.get("kind")!="equipment": return result
+	if not value is Array or item.get("kind")!="equipment" or item.get("unique",false): return result
 	for entry in value:
 		if not entry is Dictionary: continue
 		var key: String=str(entry.get("key",""))
@@ -56,7 +57,7 @@ static func normalize_affixes(value: Variant,item: Dictionary) -> Array:
 	return result
 
 static func roll_affixes(item: Dictionary,boss: bool,rare: bool) -> Array:
-	if item.get("kind")!="equipment" or (not rare and randf()>(0.45 if boss else 0.18)): return []
+	if item.get("kind")!="equipment" or item.get("unique",false) or (not rare and randf()>(0.45 if boss else 0.18)): return []
 	var eligible: Array=[]
 	for key in Data.AFFIXES:
 		if item.slot in Data.AFFIXES[key].slots: eligible.append(key)
@@ -112,7 +113,7 @@ static func gear_stats(player: Dictionary,items: Dictionary,sets: Dictionary,bra
 		result.defense+=int(bonus.get("defense",0))
 		for element in bonus.get("resists",{}):
 			result.resists[element]=float(result.resists.get(element,0.0))+float(bonus.resists[element])
-	result.crit=minf(0.15,float(result.crit)+float(race(player.get("avatar",{})).get("crit",0.0)))
+	result.crit=minf(0.15,float(result.crit)+float(race(player.get("avatar",{})).get("crit",0.0))+LootRules.artifact_value(player,items,"crit"))
 	result.leech=minf(0.10,float(result.leech))
 	return result
 

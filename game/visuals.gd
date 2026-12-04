@@ -7,6 +7,8 @@ const SCENERY = preload("res://assets/world/visual/scenery.png")
 const HEROES = preload("res://assets/world/visual/heroes.png")
 const MONSTERS = preload("res://assets/world/visual/monsters.png")
 const ITEMS = preload("res://assets/world/visual/items.png")
+const RELICS = preload("res://assets/world/visual/relics.png")
+const RELIC_REGIONS=["caverns","forest","marsh","ruins","desert","ice","coast","volcano","void"]
 const MONSTER_ROWS = [
 	"mushling","rat","sentinel","warden","wolf","thorn","treant","revenant","runeguard","colossus","shade","eclipse_guard","eclipse_lord",
 	"bog","spider","marsh_hydra","scorpion","raider","sand_wyrm","crystal_crawler","deep_knight","magma_colossus","sea_serpent","pirate",
@@ -201,8 +203,13 @@ static func icon_region(key: String) -> Rect2:
 
 static func item_texture(id: String,item: Dictionary) -> AtlasTexture:
 	var t := AtlasTexture.new()
-	t.atlas=ITEMS
-	t.region=icon_region(icon_key(id,item))
+	var index:int=RELIC_REGIONS.find(str(item.get("spoils",""))) if item.get("unique",false) else -1
+	if index>=0:
+		t.atlas=RELICS
+		t.region=Rect2(index*48,0,48,48)
+	else:
+		t.atlas=ITEMS
+		t.region=icon_region(icon_key(id,item))
 	return t
 
 

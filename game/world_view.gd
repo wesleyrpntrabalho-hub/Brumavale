@@ -384,6 +384,10 @@ func _rebuild_actors(player: Dictionary, hero_position: Vector2) -> void:
 	for guest in _state.get("party",[]):
 		var key: String = "party:"+str(guest.get("peer",0))
 		_actors.append({"kind":"guest","foot":_foot(_position(key,guest)),"data":guest,"frame":_walk_phase(key)})
+	var ally:Dictionary=_state.get("ally",{})
+	if not ally.is_empty() and view_rect.has_point(_foot(_at(ally))):
+		var key:String="ally:"+str(ally.id)
+		_actors.append({"kind":"ally","foot":_foot(_position(key,ally)),"data":ally,"frame":_walk_phase(key)})
 	for loot in _state.get("loot", []):
 		if not view_rect.has_point(_foot(_at(loot))): continue
 		_actors.append({"kind": "loot", "foot": _foot(_at(loot)) - Vector2(0, 1), "data": loot})
@@ -584,6 +588,12 @@ func _draw_foreground() -> void:
 				_draw_afflictions(foot,actor.data)
 				if actor.kind == "guest":
 					_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-12,-28),str(appearance.get("name","Aliado")).left(12),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#87e2e2"))
+			"ally":
+				_draw_hero(foot,actor.data.avatar,str(actor.data.facing),int(actor.frame))
+				_draw_equipment(foot,actor.data)
+				_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-11,-30),str(actor.data.avatar.name),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#9bdbc3"))
+				_overlay.draw_rect(Rect2(foot+Vector2(-10,-27),Vector2(20,2)),Color("#242f33"))
+				_overlay.draw_rect(Rect2(foot+Vector2(-10,-27),Vector2(20*float(actor.data.hp)/maxf(1,float(actor.data.maxHp)),2)),Color("#8bc9a6"))
 			"npc": _draw_npc(foot, actor.data)
 			"resource": _draw_resource(foot,actor.data)
 			"feature": _draw_feature(foot,actor.data)

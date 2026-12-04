@@ -21,6 +21,12 @@ func _start() -> void:
 			return
 		model.state.player.x = 14
 		model.state.player.y = 14
+		while model.state.player.level<6: model._award_xp(model.state.player.nextXp-model.state.player.xp)
+		model.state.player.gold=150
+		if not model.ally_command("brann","recruit"):
+			push_error("Host ally recruitment failed")
+			quit(1)
+			return
 	else:
 		if not network.join("127.0.0.1",model.state.player.avatar):
 			quit(1)
@@ -42,7 +48,7 @@ func _step() -> void:
 				initial = pos
 				network.send("move",Vector2i.RIGHT)
 				sent = true
-			elif pos != initial and network.snapshot.party.size() == 1:
+			elif pos != initial and network.snapshot.party.size() == 1 and network.snapshot.get("ally",{}).get("id","")=="brann":
 				print("COOP OK: ",initial," → ",pos)
 				network.stop()
 				quit()

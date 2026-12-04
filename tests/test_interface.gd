@@ -99,6 +99,12 @@ func _run() -> void:
 	while p.mastery.sword<5:
 		model._practice_mastery("sword",model.mastery_required(p.mastery.sword))
 	check(p.skills.sword>=1,"unlock sword technique")
+	ui.toggle_panel("companions")
+	var recruits:int=0
+	for button in ui._panel_body.find_children("*","Button",true,false):
+		if button.text=="Recrutar": recruits+=1
+	check(recruits==3,"all three ally recruitment cards")
+	ui._close_panel()
 	ui.toggle_panel("skills")
 	var choices:int=0
 	for button in ui._panel_body.find_children("*","Button",true,false):

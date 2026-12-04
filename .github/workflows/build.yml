@@ -63,6 +63,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_mysteries.gd
           timeout 90 godot --headless --script tests/test_depths.gd
           timeout 90 godot --headless --script tests/test_masteries.gd
+          timeout 90 godot --headless --script tests/test_allies.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -141,4 +142,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.21.0 • Maestrias • conteúdo $REVISION" --notes "18 especializações em nove famílias de armas, dois graus, evolução por combate, posturas com vantagens e desvantagens e painel de progresso. Preserva arte, dificuldade e saves v14. Atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.22.0 • Companheiros • conteúdo $REVISION" --notes "Três aliados recrutáveis, ordens táticas, vida e vigor próprios, evolução por participação em vitórias, equipamento e recuperação em cidades. Preserva arte, dificuldade e saves v14. Atualização automática." --latest

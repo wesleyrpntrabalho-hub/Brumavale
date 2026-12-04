@@ -295,6 +295,9 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"contract":
 			model.contract(payload)
 			_save_game()
+		"ally":
+			if model.ally_command(str(payload.get("id","")),str(payload.get("command","")),str(payload.get("value",""))): _save_game()
+			else: ui.show_toast("Ação indisponível para este aliado.")
 		"companion":
 			model.companion(payload.id,payload.kind)
 			_save_game()

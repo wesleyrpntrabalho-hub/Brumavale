@@ -1263,7 +1263,7 @@ func _refresh_panel() -> void:
 		"commerce":
 			signature += str([player.get("gold"),player.get("bank"),player.get("inventory"),player.get("contracts"),_state.mapId,floori(Time.get_unix_time_from_system()/86400.0)])
 		"companions":
-			signature += str([player.get("gold"),player.get("pet"),player.get("mount"),player.get("pets"),player.get("mounts"),player.get("avatar"),_state.mapId])
+			signature += str([player.get("gold"),player.get("pet"),player.get("mount"),player.get("pets"),player.get("mounts"),player.get("avatar"),player.get("allies"),player.get("activeAlly"),player.get("level"),player.get("inventory"),_state.mapId])
 		"property":
 			signature += str([player.get("gold"),player.get("house"),player.get("farm"),player.get("inventory"),_state.mapId,floori(Time.get_unix_time_from_system()) if not player.get("farm",{}).is_empty() else 0])
 		"chronicles":
@@ -2163,6 +2163,44 @@ func _render_appearance(p: Dictionary) -> void:
 
 
 func _render_companions(p: Dictionary) -> void:
+	_panel_body.add_child(_label("Aliados de expedição",18,GOLD,true))
+	_panel_body.add_child(_wrap("Recrute aliados e leve apenas um por expedição. Ele segue você, mas só auxilia se estiver próximo e no modo Apoiar combate. Vigor e ferimentos persistem; descanse nas cidades. Mascotes e montarias continuam separados.",13,QUIET))
+	var owned_allies:Dictionary=p.get("allies",{})
+	var current:String=p.get("activeAlly","")
+	for id in Model.Allies.ALLIES:
+		var spec:Dictionary=Model.Allies.ALLIES[id]
+		var entry:=_entry_body(_panel_body,GOLD if current==id else Color("899678"))
+		entry.add_child(_wrap(spec.name+" · "+spec.role+(" · Em expedição" if current==id else ""),16,GOLD))
+		entry.add_child(_wrap(spec.text,13,QUIET))
+		if not owned_allies.has(id):
+			entry.add_child(_wrap("Recrutamento: "+Content.MAPS[spec.town].name+" · Nv. %d · %d moedas."%[spec.level,spec.cost],13))
+			var recruit:=_button("Recrutar",_command.bind("ally",{"id":id,"command":"recruit"}),35)
+			recruit.disabled=_state.mapId!=spec.town or p.gold<spec.cost or p.level<spec.level
+			entry.add_child(recruit)
+			continue
+		var r:Dictionary=owned_allies[id]
+		entry.add_child(_wrap("Nível %d · PV %d/%d · Vigor %d/%d%s"%[r.level,r.hp,Model.Allies.max_hp(id,r),r.vigor,Model.Allies.VIGOR," · Ferido" if r.hp==0 else ""],13,GOLD))
+		_practice_bar(entry,r.xp,Model.Allies.threshold(r.level),"Experiência do aliado",r.level>=Model.Allies.CAP)
+		if current==id:
+			for mode in Model.Allies.MODES:
+				var pick:=_button(("✓ " if r.mode==mode else "")+Model.Allies.MODES[mode],_command.bind("ally",{"id":id,"command":"mode","value":mode}),32)
+				pick.disabled=r.mode==mode
+				entry.add_child(pick)
+		var choose:=_button("Dispensar" if current==id else "Selecionar para expedição",_command.bind("ally",{"id":id,"command":"dismiss" if current==id else "select"}),34)
+		choose.disabled=not _town_here()
+		entry.add_child(choose)
+		var rest:=_button("Recuperar aliado · %d moedas"%Model.Allies.rest_cost(r),_command.bind("ally",{"id":id,"command":"rest"}),34)
+		rest.disabled=not _town_here() or p.gold<Model.Allies.rest_cost(r) or (r.hp==Model.Allies.max_hp(id,r) and r.vigor==Model.Allies.VIGOR)
+		entry.add_child(rest)
+		for slot in ["weapon","armor"]:
+			var rank:int=r[slot]
+			var price:Dictionary=Model.Allies.gear_cost(rank)
+			var title:String=("Arma de serviço" if slot=="weapon" else "Armadura")+" · Grau %d/2"%rank
+			var upgrade:=_button(title+(" · Máximo" if rank==2 else " · %d moedas + %d ferro"%[price.gold,price.ore]),_command.bind("ally",{"id":id,"command":"upgrade","value":slot}),34)
+			upgrade.disabled=not _town_here() or rank>=2 or r.level<3+rank*3 or p.gold<price.gold or int(p.inventory.get("iron_ore",0))<price.ore
+			entry.add_child(upgrade)
+			if rank<2: entry.add_child(_wrap("Melhoria disponível no nível %d do aliado."%(3+rank*3),12,QUIET))
+	_panel_body.add_child(_label("Mascotes e montarias",18,GOLD,true))
 	_panel_body.add_child(_wrap("Adquira companheiros nas cidades. Cada mascote fornece uma vantagem; a montaria acelera viagens fora de combate.",13,QUIET))
 	for kind in ["pet","mount"]:
 		var catalog: Dictionary = Content.PETS if kind=="pet" else Content.MOUNTS

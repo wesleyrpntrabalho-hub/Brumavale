@@ -2,6 +2,7 @@ extends RefCounted
 ## Simulação do RPG em quadrículas. A interface cuida dos controles e dos arquivos de save.
 
 const Content = preload("res://game/content.gd")
+const Allies = preload("res://game/ally_rules.gd")
 const Discipline = preload("res://game/mastery_rules.gd")
 const Rules = preload("res://game/combat_rules.gd")
 const Mysteries = preload("res://game/mystery_rules.gd")
@@ -37,6 +38,9 @@ var _route_wait: float
 var _ambient_time: float
 var _next_loot_id: int
 var _trap_times: Dictionary = {}
+var _ally_move:float=0.0
+var _ally_action:float=0.0
+var _ally_participation:Dictionary={}
 
 
 func start(avatar: Dictionary) -> void:
@@ -123,6 +127,7 @@ func tick(seconds: float) -> void:
 		_update_enemy(enemy, dt)
 		if state.mapId != active_map or state.notice != null:
 			break
+	if state.mapId==active_map and state.notice==null: _tick_ally(dt)
 
 
 func move(dx: int, dy: int) -> bool:
@@ -624,6 +629,7 @@ func _load_state(saved: Dictionary) -> void:
 	_player = saved.player
 	_prepare_player(_player)
 	Discipline.normalize(_player)
+	Allies.normalize(_player)
 	for map_id in _worlds:
 		for enemy in _worlds[map_id].enemies:
 			_prepare_enemy_combat(enemy)
@@ -636,6 +642,7 @@ func _load_state(saved: Dictionary) -> void:
 		"enemies": _worlds[saved.mapId].enemies, "loot": _worlds[saved.mapId].loot,
 	}
 	_sync_adventure()
+	_place_ally()
 	_recover_earned_artifacts()
 	_movement_wait = 0
 	_ambient_time = 0
@@ -963,6 +970,7 @@ func _destination(id: String, spawn: Dictionary) -> void:
 	_sync_adventure()
 	_player.x = spawn.x
 	_player.y = spawn.y
+	_place_ally()
 	_discover()
 	state.effects = []
 	_clear_action()
@@ -1191,6 +1199,7 @@ func _face(actor: Dictionary, to: Vector2i) -> void:
 
 func _defeat_enemy(enemy: Dictionary) -> void:
 	AI.clear_warning(enemy)
+	_ally_victory(enemy)
 	if enemy.get("eventEnemy",false):
 		_adventure_defeat(enemy)
 		return
@@ -2269,6 +2278,221 @@ func contract(id: String) -> bool:
 	return true
 
 
+# Recruits are separate from legacy pets and mounts. All transactions happen
+# in a town, and a downed ally keeps its wounds through travel and the save.
+func ally_command(id:String,command:String,value:String="")->bool:
+	if not Allies.ALLIES.has(id) or state.is_empty(): return false
+	var spec:Dictionary=Allies.ALLIES[id]
+	var owned:Dictionary=_player.allies
+	if command=="recruit":
+		if owned.has(id) or state.mapId!=spec.town or _player.level<spec.level or _player.gold<spec.cost: return false
+		_player.gold-=spec.cost
+		owned[id]=Allies.fresh(id)
+		_player.activeAlly=id
+		_place_ally()
+		_record(spec.name+" juntou-se à sua expedição.","reward")
+		return true
+	if not owned.has(id): return false
+	var r:Dictionary=owned[id]
+	if command=="mode":
+		if _player.activeAlly!=id or not Allies.MODES.has(value): return false
+		r.mode=value
+		_sync_ally()
+		return true
+	if not _town(): return false
+	match command:
+		"select":
+			if _player.activeAlly==id: return false
+			_player.activeAlly=id
+			_place_ally()
+		"dismiss":
+			if _player.activeAlly!=id: return false
+			_player.activeAlly=""
+			_place_ally()
+		"rest":
+			if r.hp==Allies.max_hp(id,r) and r.vigor==Allies.VIGOR: return false
+			var price:int=Allies.rest_cost(r)
+			if _player.gold<price: return false
+			_player.gold-=price
+			r.hp=Allies.max_hp(id,r)
+			r.vigor=Allies.VIGOR
+			if _player.activeAlly==id and state.ally.is_empty(): _place_ally()
+		"upgrade":
+			if value not in ["weapon","armor"] or r[value]>=2 or r.level<3+int(r[value])*3: return false
+			var price:Dictionary=Allies.gear_cost(r[value])
+			if _player.gold<price.gold or int(_player.inventory.get("iron_ore",0))<price.ore: return false
+			_player.gold-=price.gold
+			for n in int(price.ore): _remove_item("iron_ore")
+			r[value]+=1
+		_: return false
+	_sync_ally()
+	return true
+
+func _ally_record()->Dictionary:
+	return _player.allies.get(_player.activeAlly,{}) if not _player.is_empty() else {}
+
+func _place_ally()->void:
+	state.ally={}
+	_ally_move=0.0
+	_ally_action=0.0
+	_ally_participation.clear()
+	var r:Dictionary=_ally_record()
+	if r.is_empty() or r.hp<=0: return
+	var id:String=_player.activeAlly
+	var spec:Dictionary=Allies.ALLIES[id]
+	var pos:Vector2i=_point(_player)
+	for d in DIRECTIONS:
+		var q:Vector2i=pos+d
+		if _walkable(q) and not _occupied(q):
+			pos=q
+			break
+	var avatar:Dictionary={"name":spec.name,"classId":spec.classId,"skin":spec.skin,"hair":spec.hair,"tunic":spec.tunic}
+	state.ally={"id":id,"x":pos.x,"y":pos.y,"facing":"down","avatar":avatar,"combatClass":spec.classId,"equipment":{"weapon":spec.weapon,"armor":"vest"}}
+	_sync_ally()
+
+func _sync_ally()->void:
+	var r:Dictionary=_ally_record()
+	if r.is_empty() or r.hp<=0:
+		state.ally={}
+		return
+	if state.ally.is_empty(): return
+	state.ally.hp=r.hp
+	state.ally.maxHp=Allies.max_hp(_player.activeAlly,r)
+	state.ally.vigor=r.vigor
+	state.ally.mode=r.mode
+	state.ally.level=r.level
+	var base:String=Allies.ALLIES[_player.activeAlly].weapon
+	var weapon:String=base+"_"+str(r.weapon) if r.weapon>0 else base
+	state.ally.equipment.weapon=weapon if Content.ITEMS.has(weapon) else base
+	if _player.activeAlly=="brann": state.ally.equipment.shield="woodshield"
+
+func _tick_ally(dt:float)->void:
+	var r:Dictionary=_ally_record()
+	if r.is_empty() or r.hp<=0 or state.ally.is_empty(): return
+	_ally_move=maxf(0,_ally_move-dt)
+	_ally_action=maxf(0,_ally_action-dt)
+	if _ally_move>0: return
+	var origin:Vector2i=_point(state.ally)
+	var hero:Vector2i=_point(_player)
+	var separation:int=_distance(origin,hero)
+	_ally_move=0.09 if separation>5 else 0.15
+	# A mounted player can outrun a follower. Regroup only after leaving
+	# danger, never to bypass a combat or restore supplies.
+	if separation>12 and state.cooldowns.combat<=0 and _nearest_enemy(6).is_empty():
+		_place_ally()
+		return
+	var desired:int=4 if r.mode=="retreat" else 1
+	if r.mode=="retreat" and _distance(origin,hero)<3:
+		for d in DIRECTIONS:
+			var q:Vector2i=origin+d
+			if _walkable(q) and not _occupied(q) and _distance(q,hero)>_distance(origin,hero):
+				var danger:bool=false
+				for enemy in state.enemies:
+					if enemy.alive and _distance(q,_point(enemy))<=1:
+						danger=true
+						break
+				if danger: continue
+				_face(state.ally,q)
+				state.ally.x=q.x
+				state.ally.y=q.y
+				return
+	if _distance(origin,hero)<=desired and origin!=hero: return
+	# Bounded breadth-first pursuit through genuine map cells. Does not reserve
+	# tiles or block the player's corridors; no movement through walls.
+	var queue:Array[Vector2i]=[origin]
+	var first:Dictionary={origin:origin}
+	var cursor:int=0
+	var best:Vector2i=origin
+	var score:int=_distance(origin,hero) if origin!=hero else 999
+	while cursor<queue.size() and cursor<96:
+		var here:Vector2i=queue[cursor]
+		cursor+=1
+		for d in DIRECTIONS:
+			var q:Vector2i=here+d
+			if first.has(q) or not _walkable(q) or _occupied(q) or q==hero: continue
+			first[q]=q if here==origin else first[here]
+			queue.append(q)
+			var dist:int=_distance(q,hero)
+			if dist<score:
+				best=q
+				score=dist
+			if score<=desired: break
+		if score<=desired: break
+	if best==origin: return
+	var step:Vector2i=first[best]
+	_face(state.ally,step)
+	state.ally.x=step.x
+	state.ally.y=step.y
+
+func _ally_ready(enemy:Dictionary,reach:int)->bool:
+	var r:Dictionary=_ally_record()
+	return not r.is_empty() and r.mode=="support" and r.hp>0 and r.vigor>0 and not state.ally.is_empty() and _ally_action<=0 and _distance(_point(state.ally),_point(_player))<=4 and _distance(_point(state.ally),_point(enemy))<=reach and _line_of_sight(_point(state.ally),_point(enemy))
+
+func _ally_support(enemy:Dictionary)->void:
+	var id:String=_player.activeAlly
+	var r:Dictionary=_ally_record()
+	if not _ally_ready(enemy,5): return
+	_face(state.ally,_point(enemy))
+	if id=="lyra" and enemy.hp>1:
+		var damage:int=mini(enemy.hp-1,mini(2+r.level+2*r.weapon,maxi(1,roundi(_player.attack*0.12))))
+		r.vigor-=1
+		_ally_action=3.0
+		_ally_participation[enemy.id]=id
+		state.effects.append({"kind":"strike","x":enemy.x,"y":enemy.y,"text":"","ttl":0.25,"originX":state.ally.x,"originY":state.ally.y,"classId":"scout"})
+		_damage_enemy(enemy,damage,"damage")
+	elif id=="mira" and r.vigor>=2 and _player.hp*10<_player.maxHp*7:
+		var heal:int=mini(_player.maxHp-_player.hp,mini(3+r.level/2+2*r.weapon,maxi(1,roundi(_player.maxHp*0.08))))
+		_player.hp+=heal
+		r.vigor-=2
+		_ally_action=8.0
+		_ally_participation[enemy.id]=id
+		_effect("heal",_player,"+"+str(heal))
+	_sync_ally()
+
+func _ally_guard(enemy:Dictionary,damage:int)->int:
+	var id:String=_player.activeAlly
+	var r:Dictionary=_ally_record()
+	if not _ally_ready(enemy,2): return damage
+	if id!="brann" or damage<=1: return damage
+	var absorbed:int=mini(damage-1,mini(3+r.level/2+r.weapon,maxi(1,roundi(damage*0.12))))
+	var loss:int=maxi(1,absorbed-int(r.armor))
+	r.hp=maxi(0,int(r.hp)-loss)
+	r.vigor-=1
+	_ally_action=2.0
+	_ally_participation[enemy.id]=id
+	_effect("hurt",state.ally,-loss)
+	if r.hp==0: _record(Allies.ALLIES[id].name+" caiu. Recupere-o em uma cidade.","combat")
+	_sync_ally()
+	return damage-absorbed
+
+# Nearby ranged/support recruits can be caught in the enemy's blows.
+func _ally_exposure(enemy:Dictionary,damage:int)->void:
+	var r:Dictionary=_ally_record()
+	if r.is_empty() or r.mode!="support" or state.ally.is_empty() or _player.activeAlly=="brann" or _distance(_point(state.ally),_point(enemy))>2: return
+	var loss:int=maxi(1,roundi(damage*0.15)-int(r.armor))
+	r.hp=maxi(0,int(r.hp)-loss)
+	_effect("hurt",state.ally,-loss)
+	if r.hp==0: _record(Allies.ALLIES[_player.activeAlly].name+" caiu. Recupere em uma cidade.","combat")
+	_sync_ally()
+
+func _ally_victory(enemy:Dictionary)->void:
+	var id:String=str(_ally_participation.get(enemy.id,""))
+	_ally_participation.erase(enemy.id)
+	if id.is_empty() or not _player.allies.has(id): return
+	var r:Dictionary=_player.allies[id]
+	if r.level>=Allies.CAP: return
+	var rank:String=str(enemy.get("rank","pawn"))
+	# Repeated hunting of much weaker regions grants only one point.
+	var reward:int=1 if _player.level>int(_terrain.max_level)+3 else (4 if rank in ["general","commander","boss","elite","story","watch"] else 2)
+	r.xp+=reward
+	if r.xp>=Allies.threshold(r.level):
+		r.xp-=Allies.threshold(r.level)
+		r.level+=1
+		if r.level>=Allies.CAP: r.xp=0
+		_record("%s · nível %d." % [Allies.ALLIES[id].name,r.level],"reward")
+	_sync_ally()
+
+
 func companion(id: String, kind: String) -> bool:
 	var catalog: Dictionary = Content.PETS if kind == "pet" else Content.MOUNTS
 	var owned: Dictionary = _player.pets if kind == "pet" else _player.mounts
@@ -2699,6 +2923,9 @@ func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false) -> void:
 	var damage: int = maxi(1,roundi(_mitigated_damage(roundi(scaled*Biomes.rank_damage(enemy)),boss,Biomes.damage_floor(enemy))*(1.0-resist)))
 	var avoided: bool = state.cooldowns.evade>0
 	var map_before: String = state.mapId
+	if not avoided:
+		damage=_ally_guard(enemy,damage)
+		_ally_exposure(enemy,damage)
 	_hurt(damage,false,element)
 	if not avoided and state.mapId==map_before and state.notice==null and _skill_compatible("shield"): _practice_discipline("shield","strike")
 	if avoided or state.mapId!=map_before or state.notice!=null or element=="physical": return
@@ -2719,6 +2946,7 @@ func _element_hit(enemy: Dictionary, raw: int, kind: String, element: String, st
 	var damage: int = Rules.adjusted_damage(enemy.type,raw,element)
 	var actual: int = mini(damage,int(enemy.hp))
 	_damage_enemy(enemy,damage,kind,element,Rules.multiplier(enemy.type,element))
+	if status and kind in ["damage","skill"] and actual>0 and enemy.alive: _ally_support(enemy)
 	if not status or not enemy.alive: return actual
 	match element:
 		"fire": _apply_enemy_affliction(enemy,"burn",3.0,maxi(2,roundi(raw*0.14)))

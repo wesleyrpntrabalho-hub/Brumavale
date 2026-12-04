@@ -1,6 +1,13 @@
-# BRUMAVALE — 1.21.0: Maestrias
+# BRUMAVALE — 1.22.0: Companheiros
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.22.0 — Companheiros
+
+- Três aliados de expedição recrutáveis: Brann, defensor da Vila do Vale (nível 6, 140 moedas); Lyra, arqueira do Porto das Marés (nível 10, 220 moedas); Mira, mística da Vigília de Aurora (nível 14, 320 moedas). Um aliado ativo por vez, independente dos mascotes e montarias existentes.
+- Companheiros têm aparência e barra de vida próprias, seguem por terreno caminhável e respondem às ordens Seguir, Apoiar combate e Retaguarda. Não bloqueiam passagens. Brann absorve parte de um golpe; Lyra auxilia após ataques do jogador, sem finalizar criaturas; Mira cura pequenas feridas após golpes confirmados. Apoio de alcance limitado, com recarga e vigor próprio.
+- Cada aliado evolui até nível 10 apenas por vitórias em que participou. Arma e armadura têm duas melhorias pagas com ferro e ouro, nos níveis 3 e 6. Vigor, ferimentos e quedas persistem até a recuperação paga em uma cidade; viagens e recarga de save não restauram esses recursos.
+- Menu → Companheiros e montarias: recrutamento, progresso, equipamentos, ordens e descanso. Saves v14 anteriores, mascotes, montarias, XP, combate neutro, mapas e arte original preservados.
 
 ## Novidades 1.21.0 — Maestrias
 

@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Brumavale"
-config/version="1.13.0"
+config/version="1.14.0"
 run/main_scene="res://boot/launcher.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://assets/ui/crest.png"

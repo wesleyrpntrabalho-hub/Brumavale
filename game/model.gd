@@ -3,6 +3,7 @@ extends RefCounted
 
 const Content = preload("res://game/content.gd")
 const Rules = preload("res://game/combat_rules.gd")
+const AI = preload("res://game/enemy_ai.gd")
 const Lore = preload("res://game/living_rules.gd")
 const Living = preload("res://game/living_world.gd")
 const Adventure = preload("res://game/adventure_director.gd")
@@ -463,10 +464,15 @@ func dismiss_notice() -> void:
 func save() -> Dictionary:
 	if state.is_empty():
 		return {}
-	return {
+	var snapshot:Dictionary={
 		"version": SAVE_VERSION, "mapId": state.mapId, "player": _player, "quest": _quest,
 		"worlds": _worlds, "log": state.log, "nextLootId": _next_loot_id,
 	}.duplicate(true)
+	for map in snapshot.worlds.values():
+		for enemy in map.enemies: AI.reset(enemy)
+	var active:Dictionary=snapshot.player.get("adventure",{}).get("active",{})
+	if active.has("enemy"): AI.reset(active.enemy)
+	return snapshot
 
 
 func restore(value: Variant) -> bool:
@@ -875,6 +881,8 @@ func _clear_action() -> void:
 
 
 func _destination(id: String, spawn: Dictionary) -> void:
+	# Never carry an attack aimed at a coordinate into a different encounter.
+	for enemy in state.get("enemies",[]): AI.reset(enemy)
 	state.mapId = id
 	if _player.get("trackedQuest","")=="travel:"+id: _player.trackedQuest=""
 	_terrain = Content.MAPS[id]
@@ -1105,6 +1113,7 @@ func _face(actor: Dictionary, to: Vector2i) -> void:
 
 
 func _defeat_enemy(enemy: Dictionary) -> void:
+	AI.clear_warning(enemy)
 	if enemy.get("eventEnemy",false):
 		_adventure_defeat(enemy)
 		return
@@ -1221,6 +1230,8 @@ func _damage_enemy(enemy: Dictionary, amount: int, kind: String, element: String
 	if not enemy.alive:
 		return
 	enemy.hp = maxi(0, enemy.hp - amount)
+	if _within_range(_point(enemy),_point(_player),int(Content.ENEMY_TYPES[enemy.type].radius)+2):
+		AI.remember(enemy,_point(_player),AI.memory(enemy.type))
 	if element.is_empty() or element=="physical" and is_equal_approx(multiplier,1.0):
 		_effect(kind, enemy, amount)
 	else:
@@ -1367,39 +1378,137 @@ func _lose_fight() -> void:
 	_open_notice("dialog", "De volta à vila", message)
 
 
+func _enemy_cell_free(point:Vector2i,enemy:Dictionary,home:Vector2i,leash:int)->bool:
+	return _distance(point,home)<=maxi(leash,_distance(_point(enemy),home)-1) and point!=_point(_player) and _walkable(point) and not _occupied(point,enemy.id) and not _terrain.exits.any(func(g):return _point(g)==point)
+
+
+func _enemy_step(enemy:Dictionary,goal:Vector2i,home:Vector2i,leash:int,retreat:bool=false)->bool:
+	var origin:Vector2i=_point(enemy)
+	var best:Vector2i=origin
+	var score:int=_distance(origin,goal)
+	# Prefer a cheap direct step. Change axis preference per enemy for less
+	# conga-line movement; occupancy prevents stacking on the hero or NPCs.
+	var offset:int=absi(str(enemy.id).hash())%DIRECTIONS.size()
+	for i in DIRECTIONS.size():
+		var next:Vector2i=origin+DIRECTIONS[(i+offset)%DIRECTIONS.size()]
+		if not _enemy_cell_free(next,enemy,home,leash): continue
+		var d:int=_distance(next,goal)
+		if (retreat and d>score and _line_of_sight(next,goal)) or (not retreat and d<score):
+			best=next
+			score=d
+	# Local detour only when blocked. Bounded searches never flood-fill the
+	# huge map, and only a strictly closer destination can win.
+	if best==origin and not retreat and score>1:
+		var queue:Array[Vector2i]=[origin]
+		var depth:Dictionary={origin:0}
+		var first:Dictionary={origin:origin}
+		var cursor:=0
+		while cursor<queue.size() and queue.size()<80:
+			var at:Vector2i=queue[cursor]
+			cursor+=1
+			if int(depth[at])>=5: continue
+			for delta in DIRECTIONS:
+				var next:Vector2i=at+delta
+				if depth.has(next) or not _enemy_cell_free(next,enemy,home,leash): continue
+				depth[next]=int(depth[at])+1
+				first[next]=next if at==origin else first[at]
+				queue.append(next)
+				var d:int=_distance(next,goal)
+				if d<score:
+					best=first[next]
+					score=d
+			if score<=1: break
+	if best==origin: return false
+	_face(enemy,best)
+	enemy.x=best.x
+	enemy.y=best.y
+	return true
+
+
+func _alert_pack(enemy:Dictionary,player_pos:Vector2i)->void:
+	var family:String=AI.PACKS.get(enemy.type,"")
+	if family.is_empty() or Biomes.opt_in(enemy) or enemy.get("eventEnemy",false) or enemy.get("aiAlert",false): return
+	enemy.aiAlert=true
+	var origin:Vector2i=_point(enemy)
+	for ally in state.enemies:
+		if ally.id==enemy.id or not ally.alive or Biomes.opt_in(ally) or ally.get("eventEnemy",false) or AI.PACKS.get(ally.type,"")!=family or float(ally.get("aiMemory",0))>0: continue
+		if _distance(origin,_point(ally))>3 or not _line_of_sight(origin,_point(ally)): continue
+		var home:=Vector2i(int(ally.homeX),int(ally.homeY))
+		if _distance(home,player_pos)>int(Content.ENEMY_TYPES[ally.type].radius)+3: continue
+		AI.remember(ally,player_pos,1.8)
+		# A received alert cannot relay through a chain of unseen allies.
+		ally.aiAlert=true
+		_effect("skill",ally,"!")
+		break
+
+
+func _begin_enemy_warning(enemy:Dictionary,kind:String,target:Vector2i,radius:int,duration:float)->bool:
+	var origin:Vector2i=_point(enemy)
+	if not _line_of_sight(origin,target): return false
+	var tiles:Array=[]
+	for point in AI.shape(kind,origin,target,radius):
+		if point!=origin and _walkable(point) and _line_of_sight(origin,point):
+			tiles.append({"x":point.x,"y":point.y})
+	if not tiles.any(func(tile):return _point(tile)==target): return false
+	AI.clear_warning(enemy)
+	enemy.warning=duration
+	enemy.warningTotal=duration
+	enemy.warningKind=kind
+	enemy.warningX=target.x
+	enemy.warningY=target.y
+	enemy.warningRadius=radius
+	enemy.warningTiles=tiles
+	_face(enemy,target)
+	if kind!="heavy":
+		_record("%s: %s! %s." % [Biomes.rank_name(enemy),AI.MOVES[kind].name,AI.MOVES[kind].hint],"combat")
+	return true
+
+
+func _resolve_enemy_warning(enemy:Dictionary,spec:Dictionary,player_pos:Vector2i)->void:
+	var kind:String=enemy.get("warningKind","burst")
+	var tiles:Array=enemy.get("warningTiles",[])
+	var heavy:bool=kind=="heavy"
+	var power:float=float(AI.MOVES[kind].mult)*(1.20 if enemy.get("enraged",false) and not heavy else 1.0)
+	var hit:bool=tiles.any(func(tile):return _point(tile)==player_pos)
+	state.effects.append({"kind":"enemy_impact","tiles":tiles,"x":enemy.warningX,"y":enemy.warningY,"ttl":0.34,"text":""})
+	AI.clear_warning(enemy)
+	if heavy: enemy.attackWait=1.5
+	if not heavy:
+		var cadence:float=float({"general":7.0,"commander":6.0,"watch":6.0,"boss":5.2,"elite":4.6}.get(enemy.get("rank",""),6.0))
+		enemy.specialWait=cadence*0.6 if enemy.get("enraged",false) else cadence
+	if hit: _enemy_hit(enemy,roundi(float(spec.damage)*power),not heavy)
+
+
 func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	var spec: Dictionary = Content.ENEMY_TYPES[enemy.type]
-	var home: Vector2i = Vector2i(int(enemy.homeX), int(enemy.homeY))
-	var origin: Vector2i = _point(enemy)
-	var player_pos: Vector2i = _point(_player)
-	if enemy.alive and _distance(origin,player_pos)>maxi(12,int(spec.radius)+4) and _distance(origin,home)<2 and enemy.hp==enemy.maxHp and enemy.get("afflictions",{}).is_empty() and float(enemy.get("warning",0))<=0 and float(enemy.get("shotTimer",0))<=0 and float(enemy.get("dot",0))<=0:
+	var home:=Vector2i(int(enemy.homeX),int(enemy.homeY))
+	var origin:Vector2i=_point(enemy)
+	var player_pos:Vector2i=_point(_player)
+	var distance:int=_distance(origin,player_pos)
+	var home_distance:int=_distance(origin,home)
+	if enemy.alive and distance>maxi(12,int(spec.radius)+4) and home_distance<2 and enemy.hp==enemy.maxHp and enemy.get("afflictions",{}).is_empty() and float(enemy.get("warning",0))<=0 and float(enemy.get("shotTimer",0))<=0 and float(enemy.get("dot",0))<=0 and float(enemy.get("aiMemory",0))<=0:
 		return
 	if not enemy.alive:
-		if enemy.get("eventEnemy",false) or (spec.respawn <= 0 and not Biomes.challenge(enemy)):
-			return
-		enemy.respawn -= dt
-		if enemy.respawn <= 0 and _distance(player_pos, home) > 2 and not _occupied(home, enemy.id):
-			enemy.x = home.x
-			enemy.y = home.y
-			enemy.hp = enemy.maxHp
-			enemy.alive = true
+		if enemy.get("eventEnemy",false) or (spec.respawn<=0 and not Biomes.challenge(enemy)): return
+		enemy.respawn-=dt
+		if enemy.respawn<=0 and _distance(player_pos,home)>2 and home!=player_pos and not _occupied(home,enemy.id):
+			enemy.x=home.x
+			enemy.y=home.y
+			enemy.hp=enemy.maxHp
+			enemy.alive=true
 			if Living.RARE.has(enemy.id):
 				enemy["rare"]=randf()<float(Living.RARE[enemy.id].chance)
 				if enemy.rare: _record("Uma presença rara surgiu em "+_terrain.name+".","quest")
-			enemy.stun = 0.0
-			enemy.slow = 0.0
-			enemy.dot = 0.0
-			enemy.afflictions = {}
-			enemy.shotTimer = 0.0
-			enemy.elementHits = 0
-			enemy.enraged = false
-			enemy.warning = 0.0
-			enemy.specialWait = 5.0
+			enemy.stun=0.0
+			enemy.slow=0.0
+			enemy.dot=0.0
+			enemy.afflictions={}
+			enemy.elementHits=0
+			AI.reset(enemy)
 		return
 	if Biomes.opt_in(enemy):
-		if Biomes.neutral(enemy):
-			return
-		if _distance(origin,player_pos)>maxi(12,int(spec.radius)+5):
+		if Biomes.neutral(enemy): return
+		if distance>maxi(12,int(spec.radius)+5) and home!=player_pos and not _occupied(home,enemy.id):
 			enemy.x=home.x
 			enemy.y=home.y
 			enemy.hp=enemy.maxHp
@@ -1407,97 +1516,101 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			enemy.dot=0.0
 			enemy.stun=0.0
 			enemy.slow=0.0
-			enemy.warning=0.0
-			enemy.shotTimer=0.0
-			enemy.enraged=false
-			enemy.specialWait=5.0
+			AI.reset(enemy)
 			return
 	_tick_enemy_afflictions(enemy,dt)
 	if not enemy.alive: return
-	if float(enemy.get("dot",0)) > 0:
-		enemy.dot = maxf(0,float(enemy.dot)-dt)
-		enemy.dotWait = float(enemy.get("dotWait",1))-dt
-		if enemy.dotWait <= 0:
-			enemy.dotWait = 1.0
+	if float(enemy.get("dot",0))>0:
+		enemy.dot=maxf(0,float(enemy.dot)-dt)
+		enemy.dotWait=float(enemy.get("dotWait",1))-dt
+		if enemy.dotWait<=0:
+			enemy.dotWait=1.0
 			_damage_enemy(enemy,int(enemy.dotDamage),"skill")
-			if not enemy.alive:
-				return
-	enemy.stun = maxf(0, enemy.stun - dt)
-	enemy.slow = maxf(0, enemy.slow - dt)
-	enemy.moveWait -= dt
-	enemy.attackWait -= dt
-	if enemy.stun > 0:
+			if not enemy.alive: return
+	enemy.stun=maxf(0,enemy.stun-dt)
+	enemy.slow=maxf(0,enemy.slow-dt)
+	enemy.moveWait-=dt
+	enemy.attackWait-=dt
+	enemy.aiMemory=maxf(0,float(enemy.get("aiMemory",0))-dt)
+	enemy.aiRetreat=maxf(0,float(enemy.get("aiRetreat",0))-dt)
+	# Stun interrupts ordinary charges/shots; ranked attacks keep their
+	# visible warning and resume after their existing control reduction.
+	if enemy.stun>0:
+		if (float(enemy.get("warning",0))>0 and enemy.get("warningKind","")=="heavy") or (float(enemy.get("shotTimer",0))>0 and not Biomes.opt_in(enemy) and not Biomes.legacy_boss(enemy.type,spec)):
+			AI.clear_warning(enemy)
+			enemy.attackWait=maxf(enemy.attackWait,0.9)
 		return
-	var distance: int = _distance(player_pos, origin)
-	if enemy.get("elite",false) or enemy.get("rare",false) or Biomes.legacy_boss(enemy.type,spec) or Biomes.challenge(enemy):
-		if enemy.hp <= enemy.maxHp*0.5 and not enemy.get("enraged",false):
-			enemy.enraged = true
-			enemy.specialWait = 0.0
+	var reach:int=Rules.reach(enemy.type)
+	var style:String=AI.style(enemy.type)
+	var leash:int=int(spec.radius)+3
+	var visible:bool=distance<=maxi(int(spec.radius),reach) and _line_of_sight(origin,player_pos)
+	var special:bool=enemy.get("elite",false) or enemy.get("rare",false) or Biomes.legacy_boss(enemy.type,spec) or Biomes.challenge(enemy)
+	if special:
+		if enemy.hp<=enemy.maxHp*0.5 and not enemy.get("enraged",false):
+			enemy.enraged=true
+			enemy.specialWait=0.0
 			_record(Biomes.rank_name(enemy)+" entrou em fúria! Ataques mais frequentes.","combat")
-		enemy.specialWait = float(enemy.get("specialWait", 5.0)) - dt
-		if enemy.get("warning", 0.0) > 0:
-			enemy.warning -= dt
-			if enemy.warning <= 0:
-				var impact := Vector2i(int(enemy.warningX), int(enemy.warningY))
-				_effect("blast", {"x":impact.x,"y":impact.y})
-				if _distance(player_pos, impact) <= int(enemy.get("warningRadius",2)):
-					_enemy_hit(enemy,int(spec.damage*(2.15 if enemy.get("enraged",false) else 1.8)),true)
-				var cadence: float = float({"general":7.0,"commander":6.0,"boss":5.2,"elite":4.6}.get(enemy.get("rank",""),6.0))
-				enemy.specialWait = cadence*0.6 if enemy.get("enraged",false) else cadence
-			return
-		if distance <= 5 and enemy.specialWait <= 0 and float(enemy.get("shotTimer",0))<=0:
-			enemy.warning = 1.4
-			enemy.warningRadius = 3 if enemy.get("enraged",false) or enemy.get("rank","")=="elite" else 2
-			enemy.warningX = _player.x
-			enemy.warningY = _player.y
-			_record("Ataque de "+Biomes.rank_name(enemy)+"! Saia do círculo vermelho.", "combat")
-			return
-	var reach: int = Rules.reach(enemy.type)
+		enemy.specialWait=float(enemy.get("specialWait",5.0))-dt
+	if float(enemy.get("warning",0))>0:
+		enemy.warning=maxf(0,float(enemy.warning)-dt)
+		if enemy.warning<=0: _resolve_enemy_warning(enemy,spec,player_pos)
+		return
 	if float(enemy.get("shotTimer",0))>0:
-		enemy.shotTimer = maxf(0,float(enemy.shotTimer)-dt)
+		enemy.shotTimer=maxf(0,float(enemy.shotTimer)-dt)
 		if enemy.shotTimer<=0:
-			var hit_tile := Vector2i(int(enemy.shotX),int(enemy.shotY))
+			var hit_tile:=Vector2i(int(enemy.shotX),int(enemy.shotY))
 			state.effects.append({"kind":"enemy_bolt","element":Rules.attack_element(enemy.type),"x":hit_tile.x,"y":hit_tile.y,"originX":enemy.x,"originY":enemy.y,"ttl":0.30,"text":""})
 			if player_pos==hit_tile and _distance(origin,player_pos)<=reach+1 and _line_of_sight(origin,player_pos):
 				_enemy_hit(enemy,int(spec.damage),false)
-			enemy.attackWait = 2.2
+			enemy.attackWait=2.2
 		return
-	if reach>1 and distance>1 and distance<=reach and _line_of_sight(origin,player_pos) and enemy.attackWait<=0:
-		enemy.shotTimer = 0.85
-		enemy.shotX = player_pos.x
-		enemy.shotY = player_pos.y
-		_face(enemy,player_pos)
-		return
-	if distance == 1:
-		if enemy.attackWait <= 0:
-			enemy.attackWait = 1.50 if int(_terrain.min_level)<=4 and enemy.get("rank","pawn")=="pawn" else 1.12
-			_face(enemy, player_pos)
+	# A creature that reached its leash must return before acquiring another
+	# target. It never chases across an entire zone or through a passage.
+	if home_distance>=leash: enemy.aiReturning=true
+	if enemy.get("aiReturning",false) and home_distance<=1: enemy.aiReturning=false
+	var returning:bool=enemy.get("aiReturning",false)
+	if visible and not returning:
+		AI.remember(enemy,player_pos,AI.memory(enemy.type))
+		if distance<=3: _alert_pack(enemy,player_pos)
+	elif float(enemy.aiMemory)<=0:
+		enemy.aiAlert=false
+	if not returning:
+		if special and distance<=5 and visible and enemy.specialWait<=0:
+			var sequence:Array=AI.sequence(str(enemy.get("rank","story")))
+			var phase:int=int(enemy.get("aiPhase",0))
+			var kind:String=sequence[phase%sequence.size()]
+			var radius:int=3 if enemy.get("enraged",false) or enemy.get("rank","")=="elite" else 2
+			if _begin_enemy_warning(enemy,kind,player_pos,radius,1.4):
+				enemy.aiPhase=phase+1
+				return
+		if reach>1 and distance>1 and distance<=reach and visible and enemy.attackWait<=0:
+			enemy.shotTimer=0.85
+			enemy.shotX=player_pos.x
+			enemy.shotY=player_pos.y
+			_face(enemy,player_pos)
+			return
+		if distance==1 and enemy.attackWait<=0:
+			if not special and style=="brute" and _begin_enemy_warning(enemy,"heavy",player_pos,0,0.82): return
+			enemy.attackWait=1.50 if int(_terrain.min_level)<=4 and enemy.get("rank","pawn")=="pawn" else 1.12
+			_face(enemy,player_pos)
 			_enemy_hit(enemy,spec.damage+randi_range(0,2),false)
+			return
+		# Ranged foes reposition at most once per 3.8 seconds; melee heroes
+		# can still close the gap. Strong enemies keep their rank script.
+		if not special and style=="ranged" and distance==1 and enemy.moveWait<=0 and enemy.aiRetreat<=0:
+			enemy.aiRetreat=3.8
+			enemy.moveWait=spec.speed
+			if _enemy_step(enemy,player_pos,home,leash,true): return
+		if distance==1 or (reach>1 and distance<=reach and visible): return
+	if enemy.moveWait>0: return
+	enemy.moveWait=spec.speed*(1.8 if enemy.slow>0 else 1.0)
+	var remembered:bool=float(enemy.aiMemory)>0 and not returning
+	var goal:Vector2i=Vector2i(int(enemy.get("aiX",home.x)),int(enemy.get("aiY",home.y))) if remembered else home
+	if not remembered and home_distance<2: return
+	if origin==goal:
+		enemy.aiMemory=0.0
 		return
-	if reach>1 and distance<=reach and _line_of_sight(origin,player_pos): return
-	if enemy.moveWait > 0:
-		return
-	enemy.moveWait = spec.speed * (1.8 if enemy.slow > 0 else 1.0)
-	var home_distance: int = _distance(origin, home)
-	var chase: bool = distance <= spec.radius and home_distance < spec.radius + 3 and _line_of_sight(origin, player_pos)
-	if not chase and home_distance < 2:
-		return
-	var goal: Vector2i = player_pos if chase else home
-	var best: Vector2i = origin
-	var minimum: int = _distance(origin, goal)
-	for delta in DIRECTIONS:
-		var next: Vector2i = origin + delta
-		var next_distance: int = _distance(next, goal)
-		if next_distance >= minimum or next == player_pos or not _walkable(next) or _occupied(next, enemy.id):
-			continue
-		if _terrain.exits.any(func(exit): return _point(exit) == next):
-			continue
-		best = next
-		minimum = next_distance
-	if best != origin:
-		_face(enemy, best)
-		enemy.x = best.x
-		enemy.y = best.y
+	_enemy_step(enemy,goal,home,leash)
 
 
 func _nonnegative_integer(value: Variant) -> bool:
@@ -2367,8 +2480,8 @@ func _prepare_enemy_combat(enemy: Dictionary) -> void:
 		enemy.erase("rare")
 	enemy.afflictions = _normalized_status(enemy.get("afflictions",{}))
 	enemy.elementHits = int(_finite_bounded(enemy.get("elementHits",0),0,1000000))
-	# Telegraphs are transient; restarting does not leave a dead warning behind.
-	enemy.shotTimer = 0.0
+	# Telegraphs and pursuit are transient; old saves cannot retain a stale target.
+	AI.reset(enemy)
 
 
 func _has_status(actor: Dictionary, code: String) -> bool:

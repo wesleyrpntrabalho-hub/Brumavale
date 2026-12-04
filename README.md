@@ -1,6 +1,13 @@
-# BRUMAVALE — 1.13.0: Caminhos e Jornadas
+# BRUMAVALE — 1.14.0: Instinto da Bruma
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.14.0 — Instinto da Bruma
+
+- As 73 espécies têm quatro estilos táticos: matilhas alertam um aliado próximo da mesma família, caçadores lembram a última posição vista, pesados anunciam golpes e atiradores procuram espaço. A perseguição usa linha de visão, memória curta, desvio local limitado e retorno ao território. Sem convocar inimigos novos nem atravessar paredes, personagens ou portais.
+- Generais, comandantes, chefes e elites têm sequências distintas de explosão, investida, varredura e ruptura. A fúria abaixo de 50% dos PV acelera os ataques e aumenta o alcance. As patentes opcionais continuam neutras até serem atacadas. Os multiplicadores de vida, dano, experiência e a curva de evolução foram preservados.
+- Quadrículas vermelhas mostram exatamente onde o ataque causará dano, com aviso no alvo, marcador de preparação e efeito de impacto. Paredes bloqueiam as zonas de ataque. Golpes comuns podem ser interrompidos; técnicas de alta patente preservam sua resistência a controle. Esquiva, escudo, poções e posicionamento fazem diferença.
+- Bestiário indica o comportamento das criaturas já registradas. Os avisos e a memória de perseguição são transitórios, cancelados ao trocar de mapa ou reiniciar o jogo. Saves v14, Diário, Atlas, pixel art, iluminação, mapas, áudio e personalização preservados. Novos testes de IA, zonas ameaçadas, paredes, perseguição, patentes e compatibilidade de save.
 
 ## Novidades 1.13.0 — Caminhos e Jornadas
 

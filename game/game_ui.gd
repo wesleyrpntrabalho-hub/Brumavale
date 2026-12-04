@@ -9,6 +9,7 @@ const Lore = preload("res://game/living_rules.gd")
 const Living = preload("res://game/living_world.gd")
 const Adventure = preload("res://game/adventure_director.gd")
 const Rules = preload("res://game/combat_rules.gd")
+const AI = preload("res://game/enemy_ai.gd")
 const Biomes = preload("res://game/biomes.gd")
 const Tracker = preload("res://game/quest_tracker.gd")
 
@@ -362,8 +363,12 @@ func update_state(state: Dictionary) -> void:
 		for enemy in state.get("enemies", []):
 			if enemy.get("id") == target_id and enemy.get("alive", false):
 				var enemy_spec: Dictionary = Content.ENEMY_TYPES.get(enemy.get("type"), {})
-				_target_label.text = "%s · %d/%d PV\n%s" % [("Ameaça: "+enemy_spec.get("name","Alvo") if enemy.get("eventEnemy",false) else Lore.enemy_name(enemy,enemy_spec.get("name", "Alvo"))), enemy.get("hp", 0), enemy.get("maxHp", 0), Rules.weakness_brief(str(enemy.type))]
-				_target_label.tooltip_text = Biomes.rank_name(enemy)+" · "+str(enemy.get("encounter_lore",""))+"\nFraquezas: "+Rules.affinity_text(enemy.type,true)+"\nResistências: "+Rules.affinity_text(enemy.type,false)+"\nAtaque: "+Rules.element_name(Rules.attack_element(enemy.type))
+				var advice:String=Rules.weakness_brief(str(enemy.type))
+				if float(enemy.get("warning",0))>0:
+					advice="! "+AI.MOVES.get(enemy.get("warningKind","burst"),AI.MOVES.burst).name+" · "+AI.MOVES.get(enemy.get("warningKind","burst"),AI.MOVES.burst).hint
+				elif float(enemy.get("shotTimer",0))>0: advice="! Disparo · saia da marca"
+				_target_label.text = "%s · %d/%d PV\n%s" % [("Ameaça: "+enemy_spec.get("name","Alvo") if enemy.get("eventEnemy",false) else Lore.enemy_name(enemy,enemy_spec.get("name", "Alvo"))), enemy.get("hp", 0), enemy.get("maxHp", 0), advice]
+				_target_label.tooltip_text = Biomes.rank_name(enemy)+" · "+str(enemy.get("encounter_lore",""))+"\nFraquezas: "+Rules.affinity_text(enemy.type,true)+"\nResistências: "+Rules.affinity_text(enemy.type,false)+"\nAtaque: "+Rules.element_name(Rules.attack_element(enemy.type))+"\n"+AI.description(enemy.type)
 				found_target = true
 				break
 	_target.visible = found_target
@@ -2174,7 +2179,7 @@ func _render_bestiary(p: Dictionary) -> void:
 		button.disabled = claimed or amount<goal.count
 		entry.add_child(button)
 	_panel_body.add_child(_label("%d/%d criaturas registradas" % [bestiary.size(),Content.ENEMY_TYPES.size()],18,GOLD,true))
-	_panel_body.add_child(_wrap("Derrote criaturas para registrar seus nomes, fraquezas, resistências e tipo de ataque. Evite círculos e disparos telegrafados.",13,QUIET))
+	_panel_body.add_child(_wrap("Derrote criaturas para registrar seus nomes, fraquezas, resistências e tipo de ataque. Leia o comportamento e saia das quadrículas vermelhas ou de disparos anunciados.",13,QUIET))
 	for id in Content.ENEMY_TYPES:
 		var spec: Dictionary = Content.ENEMY_TYPES[id]
 		if bestiary.has(id):
@@ -2183,6 +2188,7 @@ func _render_bestiary(p: Dictionary) -> void:
 			entry.add_child(_wrap("Fraquezas: "+Rules.affinity_text(id,true),13,Color("#afe0a3")))
 			entry.add_child(_wrap("Resistências: "+Rules.affinity_text(id,false),13,Color("#b7c4d9")))
 			entry.add_child(_wrap("Ataque: "+Rules.element_name(Rules.attack_element(id))+(" · À distância (%d passos)" % Rules.reach(id) if Rules.reach(id)>1 else " · Corpo a corpo"),12,QUIET))
+			entry.add_child(_wrap("Comportamento: "+AI.description(id),13,Color("#e6c397")))
 			if Rules.RESIST_LOOT.has(id): entry.add_child(_wrap("Joia rara: "+Content.ITEMS[Rules.RESIST_LOOT[id]].name,12,QUIET))
 			if Content.HUNT_DROPS.has(id): entry.add_child(_wrap("Espólio raro: "+Content.ITEMS[Content.HUNT_DROPS[id].item].name,12,QUIET))
 		else:

@@ -123,6 +123,29 @@ func _render_profile(mobile:bool) -> void:
 	main.model.tick(0.1)
 	var expired:Image=await _capture()
 	check(not p.torchLit and absf(float(_terrain_stats(expired,24.0,72.0).lum)-float(before.lum))<0.025,"darkness returns when fuel expires")
+	if mobile:
+		# Real combat preview, after the unmodified lighting checks. Use a
+		# canonical creature and a clear approach, not a mocked drawing.
+		p.torchTime=300.0
+		p.torchLit=true
+		var foe:Dictionary=main.model.state.enemies.filter(func(e):return e.rank=="general")[0]
+		var hero:=Vector2i(int(p.x),int(p.y))
+		var found:=false
+		for delta in [Vector2i(2,0),Vector2i(-2,0),Vector2i(0,2),Vector2i(0,-2),Vector2i(1,1),Vector2i(-1,-1)]:
+			var pos:Vector2i=hero+delta
+			if main.model._walkable(pos) and not main.model._occupied(pos) and main.model._line_of_sight(pos,hero):
+				foe.x=pos.x
+				foe.y=pos.y
+				found=true
+				break
+		check(found,"visible general approach")
+		if found:
+			main.model.state.enemies=[foe]
+			main.model.state.targetId=foe.id
+			foe.hp=foe.maxHp-1
+			check(main.model._begin_enemy_warning(foe,"sweep",hero,2,1.4),"real tactical preview warning")
+			var danger:Image=await _capture()
+			check(danger.save_png("res://dist/Brumavale-Instinto.png")==OK,"save tactical combat preview")
 	DirAccess.remove_absolute(main.save_path)
 	main.queue_free()
 	await process_frame

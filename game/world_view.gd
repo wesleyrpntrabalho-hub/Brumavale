@@ -11,6 +11,7 @@ const Visuals := preload("res://game/visuals.gd")
 const Lore := preload("res://game/living_rules.gd")
 const Living := preload("res://game/living_world.gd")
 const Rules := preload("res://game/combat_rules.gd")
+const AI := preload("res://game/enemy_ai.gd")
 const Biomes := preload("res://game/biomes.gd")
 const SCENERY := Visuals.SCENERY
 const ENEMIES := Visuals.MONSTERS
@@ -559,6 +560,7 @@ func _draw_foreground() -> void:
 	_draw_scenery_shadows()
 	_draw_lamp_halos()
 	_draw_path()
+	_draw_danger_tiles()
 	for actor in _actors:
 		var foot: Vector2 = actor.foot
 		match actor.kind:
@@ -792,6 +794,20 @@ func _draw_loot(foot: Vector2, loot: Dictionary) -> void:
 		_overlay.draw_rect(Rect2(foot + Vector2(4, -8), Vector2(2, 1)), Color("#ffe3a1"))
 
 
+func _draw_danger_tiles()->void:
+	var view:=Rect2(_camera,_viewport_size/_zoom).grow(24.0)
+	for enemy in _state.get("enemies",[]):
+		if not enemy.get("alive",false) or float(enemy.get("warning",0))<=0: continue
+		var progress:float=clampf(float(enemy.warning)/maxf(0.01,float(enemy.get("warningTotal",1.4))),0,1)
+		for tile in enemy.get("warningTiles",[]):
+			var base:=_at(tile)*TILE
+			if not view.has_point(base): continue
+			var rect:=Rect2(base+Vector2.ONE,Vector2(TILE-2,TILE-2))
+			_overlay.draw_rect(rect,Color(0.83,0.20,0.16,0.19+0.22*(1.0-progress)))
+			_overlay.draw_rect(rect,Color("#f08c70"),false,1)
+			_overlay.draw_rect(Rect2(rect.position+Vector2(5,5),Vector2(4,4)),Color("#ffc38388"))
+
+
 func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var enemy_kind := str(enemy.get("type", "mushling"))
 	var targeted: bool = enemy.get("id") == _state.get("targetId")
@@ -843,14 +859,14 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 		_overlay.draw_line(foot-Vector2(0,10),aim,Color(hue,0.60),1)
 	if enemy.get("dot",0.0)>0:
 		_overlay.draw_rect(Rect2(foot+Vector2(-3,-28),Vector2(6,3)),Color("#f5ae65"))
-	if enemy.get("warning",0.0) > 0:
-		var center := _foot(Vector2(enemy.warningX,enemy.warningY))
-		var radius: float = 16.0*float(enemy.get("warningRadius",2))+8
-		var shape:=PackedVector2Array([center+Vector2(0,-radius),center+Vector2(radius,0),center+Vector2(0,radius),center+Vector2(-radius,0)])
-		_overlay.draw_colored_polygon(shape,Color(0.8,0.12,0.13,0.26))
-		shape.append(shape[0])
-		_overlay.draw_polyline(shape,Color("#ff7268"),2)
-		_overlay.draw_arc(center,radius*float(enemy.warning)/1.4,0,TAU,32,Color("#ffca75"),1)
+	if float(enemy.get("warning",0))>0 and enemy.has("warningKind"):
+		var label:String=AI.MOVES.get(enemy.warningKind,AI.MOVES.burst).name
+		var progress:float=clampf(float(enemy.warning)/maxf(0.01,float(enemy.get("warningTotal",1.4))),0,1)
+		var meter:=Rect2(foot+Vector2(-13,-49 if boss else -32),Vector2(26,3))
+		_overlay.draw_rect(meter,Color("#391e24"))
+		_overlay.draw_rect(Rect2(meter.position,Vector2(meter.size.x*progress,3)),Color("#ffb66c"))
+		_overlay.draw_string_outline(ThemeDB.fallback_font,meter.position+Vector2(-22,-3),label,HORIZONTAL_ALIGNMENT_CENTER,70,8,2,Color("#21191b"))
+		_overlay.draw_string(ThemeDB.fallback_font,meter.position+Vector2(-22,-3),label,HORIZONTAL_ALIGNMENT_CENTER,70,8,Color("#ffd6a4"))
 	if targeted or enemy.hp < enemy.maxHp:
 		var width := 22.0 if boss else 15.0
 		var bar := Rect2(foot - Vector2(width / 2, 40.0 if boss else 24.0), Vector2(width, 3))
@@ -963,6 +979,13 @@ func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 	var kind := str(effect.get("kind", ""))
 	if kind in ["rune_burst", "enemy_bolt"]:
 		_draw_spell(foot, effect, kind == "rune_burst")
+		return
+	if kind=="enemy_impact":
+		var alpha:float=clampf(float(effect.ttl)/0.34,0,1)
+		for tile in effect.get("tiles",[]):
+			var rect:=Rect2(_at(tile)*TILE+Vector2.ONE,Vector2(TILE-2,TILE-2))
+			_overlay.draw_rect(rect,Color(1,0.48,0.25,alpha*0.38))
+			_overlay.draw_rect(rect,Color(1,0.78,0.48,alpha),false,1.5)
 		return
 	if kind == "blast":
 		var age := 1.0 - clampf(float(effect.get("ttl", 0.84)) / 0.84, 0.0, 1.0)

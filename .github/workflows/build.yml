@@ -55,6 +55,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_world_stories.gd
           timeout 90 godot --headless --script tests/test_journey.gd
           timeout 90 godot --headless --script tests/test_tracker.gd
+          timeout 90 godot --headless --script tests/test_enemy_ai.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -130,7 +131,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           files=(dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk)
-          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png; do
+          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.13.0 • Caminhos e Jornadas • conteúdo $REVISION" --notes "Diário unificado das 60 missões fixas e aventuras emergentes, filtros, rastreamento no HUD e Atlas, rotas entre regiões e destinos livres com caminhada até a próxima passagem. Rotas respeitam ferramentas, segredos e mecanismos. Diário e Atlas pausam o mundo offline. Arte, iluminação, personalização, mapas, dificuldade e saves 1.12.0 preservados. Atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.14.0 • Instinto da Bruma • conteúdo $REVISION" --notes "73 espécies com quatro comportamentos táticos; memória de perseguição, matilhas, desvio local, recuo à distância e ataques de patente distintos. Quadrículas de perigo exatas, golpes pesados, avisos e bestiário tático. Desafios continuam opcionais. Arte, iluminação, equilíbrio regional, Diário, Atlas e saves v14 preservados. Atualização automática." --latest

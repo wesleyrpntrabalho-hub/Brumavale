@@ -1,6 +1,15 @@
-# BRUMAVALE — 1.16.0: Mestres do Vale
+# BRUMAVALE — 1.17.0: Mundo Vivo
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.17.0 — Mundo Vivo
+
+- Calendário persistente acompanha os dias e os quatro períodos do mundo. Exploração, descanso e escolhas narrativas avançam o tempo; sair do jogo não avança o calendário.
+- Frentes regionais de seis horas alternam céu aberto, névoa, chuva e brisa marítima em localidades de clima temperado. A previsão usa o calendário do próprio personagem. Cavernas, neve, areia, tempestades permanentes e cinzas mantêm seu clima e suas identidades visuais.
+- Menu → Mundo Vivo e clima: situação presente, previsão para três períodos seguintes e condições nas regiões descobertas. O diário de atividade anuncia mudanças de tempo. Coletores com profissão no nível 7 recebem +1 unidade em condições favoráveis, se houver o recurso na região, sem XP extra.
+- Corrigida a largura do painel de mercados em telas estreitas, que bloqueava a compilação anterior.
+- Saves v14, mapas, arte, tocha, combate e dificuldade preservados. O contador começa no dia 1 ao abrir um save anterior; mantém a hora existente. Não requer reinstalação do APK com atualizador.
+
 
 ## Novidades 1.16.0 — Mestres do Vale
 

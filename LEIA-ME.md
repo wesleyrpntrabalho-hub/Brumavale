@@ -1,6 +1,22 @@
-# BRUMAVALE — 1.15.0: Relicário dos Nove Selos
+# BRUMAVALE — 1.17.0: Mundo Vivo
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.17.0 — Mundo Vivo
+
+- Calendário persistente acompanha os dias e os quatro períodos do mundo. Exploração, descanso e escolhas narrativas avançam o tempo; sair do jogo não avança o calendário.
+- Frentes regionais de seis horas alternam céu aberto, névoa, chuva e brisa marítima em localidades de clima temperado. A previsão usa o calendário do próprio personagem. Cavernas, neve, areia, tempestades permanentes e cinzas mantêm seu clima e suas identidades visuais.
+- Menu → Mundo Vivo e clima: situação presente, previsão para três períodos seguintes e condições nas regiões descobertas. O diário de atividade anuncia mudanças de tempo. Coletores com profissão no nível 7 recebem +1 unidade em condições favoráveis, se houver o recurso na região, sem XP extra.
+- Corrigida a largura do painel de mercados em telas estreitas, que bloqueava a compilação anterior.
+- Saves v14, mapas, arte, tocha, combate e dificuldade preservados. O contador começa no dia 1 ao abrir um save anterior; mantém a hora existente. Não requer reinstalação do APK com atualizador.
+
+
+## Novidades 1.16.0 — Mestres do Vale
+
+- 11 receitas novas para tochas, antídotos, comida, chá e as sete runas, com ingredientes e perícia. Oficinas especializadas mantêm suas categorias; a estalagem fabrica alimentos.
+- Graduação de profissão: aprendiz, oficial (7), veterano (15) e mestre (30). Coletores experientes ganham +1/+2 recursos por coleta; XP de personagem e de combate permanece igual.
+- Mercados da Cidade do Vale, Porto das Marés e Vigília de Aurora têm demanda diária rotativa: bônus de venda de 20% no recurso local e encomenda pessoal de seis unidades, uma por dia em cada mercado. Painel Banco e contratos mostra preço e destino; registro persiste no save. Filtros de receitas por forja, alquimia ou disponíveis.
+- Arte, mapa, dificuldade, loot e saves v14 preservados.
 
 ## Novidades 1.15.0 — Relicário dos Nove Selos
 

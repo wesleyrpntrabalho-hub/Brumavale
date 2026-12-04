@@ -3,6 +3,7 @@ extends RefCounted
 
 const Content = preload("res://game/content.gd")
 const Rules = preload("res://game/combat_rules.gd")
+const Calendar = preload("res://game/world_calendar.gd")
 const Trade = preload("res://game/trade_rules.gd")
 const AI = preload("res://game/enemy_ai.gd")
 const LootRules = preload("res://game/loot_rules.gd")
@@ -71,7 +72,12 @@ func tick(seconds: float) -> void:
 			_record("Sua tocha apagou. Acenda outra para iluminar o caminho.")
 	for key in ["healthPotion","manaPotion","combat","rune","antidote"]:
 		state.cooldowns[key] = maxf(0,float(state.cooldowns.get(key,0))-dt)
-	_player.worldMinutes = fposmod(float(_player.worldMinutes) + dt*2.4,1440.0)
+	var previous_slot:int=Calendar.slot(_player)
+	Calendar.advance(_player,dt*2.4)
+	if Calendar.slot(_player)!=previous_slot:
+		var current_weather:String=Calendar.weather(_terrain,_player)
+		if current_weather!=Calendar.weather(_terrain,_player,-1):
+			_record("O tempo mudou: "+Calendar.NAMES[current_weather]+". Consulte Mundo Vivo no menu.")
 	_player.stamina = minf(100.0,float(_player.stamina)+dt*(8.0 if _nearest_enemy(4).is_empty() else 4.0))
 	state.cooldowns.advanced = maxf(0,float(state.cooldowns.advanced)-dt)
 	state.cooldowns.dodge = maxf(0,float(state.cooldowns.dodge)-dt)
@@ -1810,7 +1816,7 @@ func _prepare_player(player: Dictionary) -> void:
 		player.faction = ""
 	player.reputation = maxi(0,int(player.get("reputation",0)))
 	player.factionReward = bool(player.get("factionReward",false))
-	player.worldMinutes = fposmod(float(player.get("worldMinutes",480.0)),1440.0)
+	Calendar.prepare(player)
 	player.stamina = clampf(float(player.get("stamina",100.0)),0,100)
 	player.torchTime = clampf(float(player.get("torchTime",0.0)),0,TORCH_SECONDS)
 	player.torchLit = bool(player.get("torchLit",false)) and player.torchTime>0
@@ -1866,7 +1872,8 @@ func gather(id: String) -> bool:
 		_record("Treine %s até o nível %d." % [Content.PROFESSIONS[node.kind].name,1+(tier-1)*3])
 		return false
 	var material: String = Content.PROFESSIONS[node.kind].materials[tier-1]
-	var amount: int = node.amount + Trade.yield_bonus(_player.professions[node.kind].level) + (1 if _player.pet == "fox" else 0) + (int(Lore.race(_player.avatar).get("fish",0)) if node.kind=="fishing" else 0)
+	var climate_bonus:int=Calendar.yield_bonus(_terrain,_player,node.kind)
+	var amount: int = node.amount + climate_bonus + Trade.yield_bonus(_player.professions[node.kind].level) + (1 if _player.pet == "fox" else 0) + (int(Lore.race(_player.avatar).get("fish",0)) if node.kind=="fishing" else 0)
 	_add_item(material,amount)
 	_player.resourceCooldowns[id] = Time.get_unix_time_from_system() + node.cooldown
 	_profession_xp(node.kind, 9*tier)
@@ -1875,7 +1882,7 @@ func gather(id: String) -> bool:
 	if node.kind == "fishing":
 		_reputation("traders",tier)
 	_effect("loot",node,"+"+str(amount))
-	_record("Coletado: %d× %s" % [amount,Content.ITEMS[material].name],"loot")
+	_record("Coletado: %d× %s%s" % [amount,Content.ITEMS[material].name," (+1 clima favorável)" if climate_bonus else ""],"loot")
 	return true
 
 
@@ -2067,7 +2074,7 @@ func rest_at_inn() -> bool:
 	_player.hp=_player.maxHp
 	_player.mana=_player.maxMana
 	_player.stamina=100.0
-	_player.worldMinutes=fposmod(float(_player.worldMinutes)+120.0,1440.0)
+	Calendar.advance(_player,120.0)
 	_record("Você descansou na Estalagem da Lanterna. Vida, mana e vigor restaurados.","reward")
 	return true
 
@@ -3178,7 +3185,7 @@ func _adventure_choice(option: String) -> bool:
 					if not _player.inventory.has(scene.supply): return false
 					_remove_item(scene.supply)
 					a.prepared=true
-				elif option=="volunteer": _player.worldMinutes=fposmod(float(_player.worldMinutes)+45.0,1440.0)
+				elif option=="volunteer": Calendar.advance(_player,45.0)
 				else: return false
 				a.method=option
 				return _finish_adventure("good")
@@ -3239,7 +3246,7 @@ func _adventure_choice(option: String) -> bool:
 		"detour":
 			if option not in ["detour","force"]: return false
 			var cost:=0
-			_player.worldMinutes=fposmod(float(_player.worldMinutes)+(5.0 if option=="force" else 35.0),1440.0)
+			Calendar.advance(_player,5.0 if option=="force" else 35.0)
 			if option=="force":
 				cost=mini(maxi(0,int(_player.hp)-1),maxi(1,roundi(float(_player.maxHp)*0.12)))
 				_player.hp-=cost

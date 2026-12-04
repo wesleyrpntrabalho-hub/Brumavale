@@ -7,6 +7,7 @@ const CHUNK := 24
 const MAX_CACHED_CHUNKS := 16
 const VILLAGE := preload("res://assets/world/vila_do_vale.tscn")
 const CAVE := preload("res://assets/world/mina_do_breu.tscn")
+const Calendar := preload("res://game/world_calendar.gd")
 const Visuals := preload("res://game/visuals.gd")
 const Lore := preload("res://game/living_rules.gd")
 const Living := preload("res://game/living_world.gd")
@@ -319,7 +320,7 @@ func _update_view(new_state: Dictionary, delta: float) -> void:
 	_update_camera(hero_position)
 	_update_ground_chunks()
 	_rebuild_actors(player, hero_position)
-	var weather: String = CONTENT.MAPS[_map_id].get("weather", "clear")
+	var weather: String = Calendar.weather(CONTENT.MAPS[_map_id],player)
 	_update_lighting(player, hero_position, weather)
 	_update_light_occluders(_foot(hero_position))
 	_update_fog(_foot(hero_position), weather)
@@ -937,7 +938,7 @@ func _update_fog(foot: Vector2, weather: String) -> void:
 
 func _draw_weather() -> void:
 	var dimensions := _viewport_size / _zoom
-	var weather: String = CONTENT.MAPS[_map_id].get("weather", "clear")
+	var weather: String = Calendar.weather(CONTENT.MAPS[_map_id],_state.get("player",{}))
 	if weather in ["snow", "rain", "storm", "sand", "ash"]:
 		var tint := Color("#d8e9eea0") if weather == "snow" else (Color("#e0ad6b88") if weather in ["sand", "ash"] else Color("#93c9e588"))
 		for i in (40 if _mobile_rendering else 78):

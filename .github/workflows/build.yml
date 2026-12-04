@@ -58,6 +58,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_enemy_ai.gd
           timeout 90 godot --headless --script tests/test_spoils.gd
           timeout 90 godot --headless --script tests/test_trade.gd
+          timeout 90 godot --headless --script tests/test_calendar.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -136,4 +137,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.16.0 • Mestres do Vale • conteúdo $REVISION" --notes "11 receitas, graus de profissão, bônus de coleta, mercados e encomendas regionais diárias, filtros de fabricação. Preserva arte, dificuldade e saves v14. Atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.17.0 • Mundo Vivo • conteúdo $REVISION" --notes "Calendário persistente, frentes climáticas regionais, previsão de quatro períodos e oportunidades de coleta. Preserva arte, dificuldade e saves v14. Atualização automática." --latest

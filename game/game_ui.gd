@@ -5,6 +5,7 @@ signal action(name: String, payload: Variant)
 
 const Content = preload("res://game/content.gd")
 const Model = preload("res://game/model.gd")
+const Calendar = preload("res://game/world_calendar.gd")
 const Lore = preload("res://game/living_rules.gd")
 const Living = preload("res://game/living_world.gd")
 const Adventure = preload("res://game/adventure_director.gd")
@@ -25,7 +26,7 @@ const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
 const Trade=preload("res://game/trade_rules.gd")
 var _recipe_filter: String="all"
-const TITLES := {"relics":"Relicário do Vale","appearance":"Aparência do aventureiro","chronicles":"Crônicas dos Nove Selos","adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
+const TITLES := {"world":"Mundo Vivo","relics":"Relicário do Vale","appearance":"Aparência do aventureiro","chronicles":"Crônicas dos Nove Selos","adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
 const MapView = preload("res://game/map_view.gd")
 const FeedScroll = preload("res://game/feed_scroll.gd")
 const Visuals = preload("res://game/visuals.gd")
@@ -241,7 +242,7 @@ func is_inventory_open() -> bool:
 
 
 func is_planner_open() -> bool:
-	return _active_panel in ["journal","map","relics"] and is_instance_valid(_panel) and _panel.visible
+	return _active_panel in ["journal","map","relics","world"] and is_instance_valid(_panel) and _panel.visible
 
 
 func cancel_top() -> bool:
@@ -276,10 +277,10 @@ func toggle_panel(panel_name: String) -> void:
 	_panel_title.tooltip_text = TITLES[panel_name]
 	if panel_name=="inventory":
 		_inventory_filter = "all"
-	_inventory_shade.visible = panel_name in ["inventory","journal","map","relics"]
+	_inventory_shade.visible = panel_name in ["inventory","journal","map","relics","world"]
 	_inventory_tabs.visible = panel_name=="inventory"
-	_inventory_status.visible = panel_name in ["inventory","journal","map","relics"]
-	_inventory_status.text = ("JOGO PAUSADO  ·  Organize seus equipamentos" if panel_name=="inventory" else ("JOGO PAUSADO  ·  Consulte seu relicário" if panel_name=="relics" else "JOGO PAUSADO  ·  Planeje sua próxima jornada")) if _state.get("network",{}).get("mode","offline")=="offline" else "COOPERATIVO  ·  Mundo em andamento"
+	_inventory_status.visible = panel_name in ["inventory","journal","map","relics","world"]
+	_inventory_status.text = ("JOGO PAUSADO  ·  Organize seus equipamentos" if panel_name=="inventory" else ("JOGO PAUSADO  ·  Consulte seu relicário" if panel_name=="relics" else "JOGO PAUSADO  ·  Consulte o clima" if panel_name=="world" else "JOGO PAUSADO  ·  Planeje sua próxima jornada")) if _state.get("network",{}).get("mode","offline")=="offline" else "COOPERATIVO  ·  Mundo em andamento"
 	_layout()
 	_pane_signature = ""
 	_panel_scroll.scroll_vertical = 0
@@ -336,7 +337,7 @@ func update_state(state: Dictionary) -> void:
 			zone_name=zone.name
 			break
 	_location_label.text = "%s · %02d:%02d" % [zone_name,mins/60,mins%60]
-	_location_label.tooltip_text=_floor_name(data)+" · "+zone_name
+	_location_label.tooltip_text=_floor_name(data)+" · "+zone_name+" · "+Calendar.period_name(player)+" · "+Calendar.summary(data,player)
 	var quest: Dictionary = state.get("quest", {})
 	var objective := str(quest.get("objective", ""))
 	var heading_to_mine: bool = (quest.get("stage") == "hunt" and int(quest.get("kills", 0)) < 3) or (quest.get("stage") == "warden" and not bool(quest.get("bossDefeated", false)))
@@ -1265,6 +1266,8 @@ func _refresh_panel() -> void:
 			signature += str([player.get("gold"),player.get("house"),player.get("farm"),player.get("inventory"),_state.mapId,floori(Time.get_unix_time_from_system()) if not player.get("farm",{}).is_empty() else 0])
 		"chronicles":
 			signature += str([_state.mapId,player.get("discovered"),player.get("exploration",{}).get("flags",{})])
+		"world":
+			signature += str([Calendar.slot(player),_state.mapId,player.get("discovered")])
 		"relics":
 			signature += str([player.get("lootDiscoveries"),player.get("inventory"),player.get("equipment"),player.get("exploration"),player.get("level")])
 		"bestiary":
@@ -1311,6 +1314,8 @@ func _refresh_panel() -> void:
 			_render_chronicles(player)
 		"bestiary":
 			_render_bestiary(player)
+		"world":
+			_render_world_calendar(player)
 		"relics":
 			_render_relics(player)
 		"combat":
@@ -1323,6 +1328,7 @@ func _refresh_panel() -> void:
 			_render_appearance(player)
 		"settings":
 			_panel_body.add_child(_label("Versão de conteúdo "+Content.CONTENT_VERSION,15,GOLD,true))
+			_panel_body.add_child(_button("☀ Mundo Vivo e clima",toggle_panel.bind("world")))
 			_panel_body.add_child(_button("◇ Crônicas de aventura",toggle_panel.bind("adventures")))
 			_panel_body.add_child(_button("✦ Crônicas dos Nove Selos",toggle_panel.bind("chronicles")))
 			_panel_body.add_child(_button("✧ Ficha do personagem",toggle_panel.bind("identity")))
@@ -1344,9 +1350,10 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
 			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
 			_panel_body.add_child(_button("Salvar e voltar ao início", _command.bind("return_menu")))
-	if _active_panel in ["journal","map","relics"]:
+	if _active_panel in ["journal","map","relics","world","commerce"]:
 		_fit_planner_width(_panel_body)
-		_layout.call_deferred()
+	# Recalculate after the previous panel minimum size is released.
+	_layout.call_deferred()
 	_panel_scroll.set_deferred("scroll_vertical", scroll)
 
 
@@ -1874,7 +1881,7 @@ func _render_city_shop(player: Dictionary,merchant: String) -> void:
 
 
 func _relayout_inventory() -> void:
-	if _active_panel in ["inventory","journal","map","relics"]:
+	if _active_panel in ["inventory","journal","map","relics","world"]:
 		_layout.call_deferred()
 
 
@@ -1949,7 +1956,7 @@ func _layout() -> void:
 	if playfield != _playfield_rect:
 		_playfield_rect = playfield
 		playfield_changed.emit(playfield)
-	if _active_panel in ["inventory","journal","map","relics"]:
+	if _active_panel in ["inventory","journal","map","relics","world"]:
 		var panel_width := minf(screen.x-margin*2,640.0)
 		var panel_height := minf(screen.y-margin*2,710.0)
 		_place(_panel,Vector2((screen.x-panel_width)*0.5,(screen.y-panel_height)*0.5),Vector2(panel_width,panel_height))
@@ -2012,7 +2019,7 @@ func _render_commerce(p: Dictionary) -> void:
 		var ret := _button("Sacar %d" % amount,_command.bind("bank_move",-amount))
 		ret.disabled = not town or p.bank<amount
 		row.add_child(ret)
-	_panel_body.add_child(_label("Mercados regionais · encomendas",18,GOLD,true))
+	_panel_body.add_child(_wrap("Mercados regionais · encomendas",18,GOLD))
 	for region in Trade.MARKETS:
 		var order:Dictionary=Trade.order(region,Trade.day(),Content.ITEMS)
 		var entry:=_entry_body(_panel_body)
@@ -2469,3 +2476,20 @@ func playfield_rect() -> Rect2:
 
 func accepts_map_input(point: Vector2) -> bool:
 	return _play.visible and _playfield_rect.has_area() and _playfield_rect.has_point(point)
+
+func _render_world_calendar(player:Dictionary)->void:
+	var map:Dictionary=Content.MAPS[_state.mapId]
+	_panel_body.add_child(_wrap(Calendar.period_name(player)+" · "+map.name,19,GOLD))
+	_panel_body.add_child(_wrap("As frentes climáticas mudam a cada seis horas do jogo. Tempo de exploração, descanso e escolhas da aventura avançam o calendário; ficar offline não muda o clima.",13,QUIET))
+	for offset in range(4):
+		var body:=_entry_body(_panel_body,GOLD if offset==0 else Color("899678"))
+		body.add_child(_wrap(("AGORA · " if offset==0 else "")+Calendar.period_name(player,offset),14,GOLD))
+		body.add_child(_wrap(Calendar.summary(map,player,offset),14))
+	_panel_body.add_child(_wrap("CLIMA EM REGIÕES DESCOBERTAS",16,GOLD))
+	for id in Content.MAPS:
+		if id==_state.mapId or not id in player.get("discovered",{}): continue
+		var other:Dictionary=Content.MAPS[id]
+		var body:=_entry_body(_panel_body,Color("899678"))
+		body.add_child(_wrap(other.name,15,GOLD))
+		body.add_child(_wrap(Calendar.summary(other,player),13))
+	_panel_body.add_child(_wrap("O clima não altera vida, dano, XP, passagens ou inimigos. As oportunidades de coleta são opcionais e não substituem as graduações profissionais.",12,QUIET))

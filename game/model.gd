@@ -2,6 +2,7 @@ extends RefCounted
 ## Simulação do RPG em quadrículas. A interface cuida dos controles e dos arquivos de save.
 
 const Content = preload("res://game/content.gd")
+const Trials = preload("res://game/trial_rules.gd")
 const Legends = preload("res://game/legendary_rules.gd")
 const Allies = preload("res://game/ally_rules.gd")
 const Discipline = preload("res://game/mastery_rules.gd")
@@ -45,6 +46,8 @@ var _ally_participation:Dictionary={}
 var legendary_clock:Callable
 var _legendary_enemy:Dictionary={}
 var _legendary_window:String=""
+var _trial:Dictionary={}
+var _trial_enemy:Dictionary={}
 
 
 func start(avatar: Dictionary) -> void:
@@ -101,6 +104,7 @@ func tick(seconds: float) -> void:
 		state.effects = state.effects.filter(func(visual): return visual.ttl > 0)
 	if state.notice != null:
 		return
+	_tick_trial(dt)
 	var map_before: String = state.mapId
 	_tick_player_afflictions(dt)
 	if map_before!=state.mapId or state.notice!=null: return
@@ -121,7 +125,7 @@ func tick(seconds: float) -> void:
 	_ambient_time += dt
 	if _ambient_time >= 1:
 		_ambient_time -= 1
-		var danger: bool = not _nearest_enemy(5).is_empty() or state.cooldowns.combat>0
+		var danger: bool = not _nearest_enemy(5).is_empty() or state.cooldowns.combat>0 or not _trial.is_empty()
 		var safe: bool = _town()
 		var regen: int = 1 if danger else (4 if safe else 2)
 		_player.mana = mini(_player.maxMana,_player.mana+regen+(int(Lore.race(_player.avatar).get("regen",0)) if not danger else 0)+(int(_player.passives.get("arcane",0))/2 if not danger else 0)+(2 if _player.faction=="ancients" and _player.reputation>=100 and not danger else 0))
@@ -213,7 +217,7 @@ func interact(point: Vector2i = NO_TILE) -> bool:
 			_action = {"kind": "loot", "id": loot.id}
 			_follow_action()
 			return true
-	for feature in _terrain.get("features", []) + state.get("adventureSites",[]) + state.get("legendarySites",[]):
+	for feature in _terrain.get("features", []) + state.get("adventureSites",[]) + state.get("legendarySites",[]) + state.get("trialSites",[]):
 		if _distance(candidate, _point(feature)) <= reach:
 			_clear_action()
 			_action = {"kind":"feature","id":feature.id}
@@ -636,6 +640,9 @@ func _load_state(saved: Dictionary) -> void:
 	Discipline.normalize(_player)
 	Allies.normalize(_player)
 	Legends.normalize(_player)
+	Trials.normalize(_player)
+	_trial={}
+	_trial_enemy={}
 	_legendary_enemy={}
 	_legendary_window=""
 	for map_id in _worlds:
@@ -970,6 +977,10 @@ func _clear_action() -> void:
 func _destination(id: String, spawn: Dictionary) -> void:
 	# Never carry an attack aimed at a coordinate into a different encounter.
 	for enemy in state.get("enemies",[]): AI.reset(enemy)
+	if not _trial.is_empty():
+		_record("Provação abandonada: você deixou a região.","quest")
+		_trial={}
+		_trial_enemy={}
 	state.mapId = id
 	_legendary_enemy={}
 	if _player.get("trackedQuest","")=="travel:"+id: _player.trackedQuest=""
@@ -1208,6 +1219,9 @@ func _face(actor: Dictionary, to: Vector2i) -> void:
 
 func _defeat_enemy(enemy: Dictionary) -> void:
 	AI.clear_warning(enemy)
+	if enemy.has("trialEvent"):
+		_trial_defeat(enemy)
+		return
 	if enemy.has("legendaryEvent"):
 		_legendary_defeat(enemy)
 		return
@@ -1419,7 +1433,7 @@ func _follow_action() -> void:
 				return
 			goal = func(next: Vector2i): return _within_range(next, point, _player.range)
 		"talk", "loot", "gather", "feature":
-			var entity: Dictionary = _find_id(_terrain.npcs if kind == "talk" else (_terrain.get("resources", []) if kind == "gather" else (_terrain.get("features", [])+state.get("adventureSites",[])+state.get("legendarySites",[]) if kind == "feature" else state.loot)), _action.id)
+			var entity: Dictionary = _find_id(_terrain.npcs if kind == "talk" else (_terrain.get("resources", []) if kind == "gather" else (_terrain.get("features", [])+state.get("adventureSites",[])+state.get("legendarySites",[])+state.get("trialSites",[]) if kind == "feature" else state.loot)), _action.id)
 			if entity.is_empty():
 				_clear_action()
 				return
@@ -2746,6 +2760,7 @@ func _trigger_trap(feature: Dictionary) -> void:
 
 
 func _activate_feature(feature: Dictionary) -> bool:
+	if feature.kind=="trial": return _open_trial(feature)
 	if feature.kind=="legendary": return _open_legendary(feature)
 	if feature.kind=="adventure": return _open_adventure(feature)
 	if feature.kind in ["mystery_clue","mystery_seal"]: return _open_mystery(feature)
@@ -3409,6 +3424,106 @@ func _legendary_defeat(enemy:Dictionary)->void:
 	_sync_legendary()
 
 
+# Three-wave permanent trials, independent of campaign and seasonal hunts.
+func _sync_trial()->void:
+	state.trialSites=[]
+	state.enemies=state.enemies.filter(func(e):return not e.has("trialEvent"))
+	state.trial=_trial
+	if not _trial.is_empty() and not _trial_enemy.is_empty() and _trial_enemy.alive:
+		state.enemies.append(_trial_enemy)
+	for id in Trials.TRIALS:
+		var spec:Dictionary=Trials.TRIALS[id]
+		if spec.map==state.mapId and not _player.trials[id].complete and _trial.is_empty():
+			state.trialSites.append(Trials.marker(id))
+
+func _trial_spawn()->bool:
+	var id:String=_trial.id
+	var spec:Dictionary=Trials.TRIALS[id]
+	var wave:Array=spec.waves[int(_trial.wave)]
+	var start:Vector2i=_point(spec.spawn)
+	var chosen:Vector2i=NO_TILE
+	var blocked:Dictionary=_adventure_forbidden()
+	# Prefer the authored spawn, but allow a nearby legal cell if a roaming
+	# enemy or an adventure site currently occupies it.
+	for q in [start,start+Vector2i.UP,start+Vector2i.LEFT,start+Vector2i.DOWN,start+Vector2i.RIGHT]:
+		if _walkable(q) and not _occupied(q) and not blocked.has(q) and q!=_point(_player):
+			chosen=q
+			break
+	if chosen==NO_TILE: return false
+	_trial_enemy={"id":"trial-foe-"+id+"-"+str(_trial.wave),"trialEvent":id,"eventEnemy":true,"type":wave[0],"rank":wave[2],"optional_encounter":true,"encounter_name":wave[3],"encounter_lore":spec.intro,"x":chosen.x,"y":chosen.y,"homeX":chosen.x,"homeY":chosen.y,"hp":wave[1],"maxHp":wave[1],"alive":true,"facing":"down","moveWait":0.4,"attackWait":1.2,"stun":0.0,"slow":0.0,"respawn":0.0,"afflictions":{},"shotTimer":0.0,"elementHits":0,"warning":0.0}
+	_sync_trial()
+	_record("Provação · onda %d/3: %s."%[int(_trial.wave)+1,wave[3]],"combat")
+	return true
+
+func _open_trial(marker:Dictionary)->bool:
+	var id:String=str(marker.get("trial",""))
+	if not Trials.TRIALS.has(id) or not _trial.is_empty():return false
+	var spec:Dictionary=Trials.TRIALS[id]
+	var canonical:Dictionary=Trials.marker(id)
+	if state.mapId!=spec.map or _point(marker)!=_point(canonical) or _distance(_point(marker),_point(_player))>1 or _player.trials[id].complete:return false
+	if _player.level<spec.level:
+		_record("Provação: nível %d necessário."%spec.level,"quest")
+		return false
+	_trial={"id":id,"wave":0,"left":float(spec.seconds)}
+	if not _trial_spawn():
+		_trial={}
+		_sync_trial()
+		_record("O círculo está ocupado. Afaste as criaturas e tente novamente.","quest")
+		return false
+	_player.trials[id].attempts=mini(1000000,int(_player.trials[id].attempts)+1)
+	_record("Permaneça a até %d passos do selo. Três ondas; %s restantes."%[spec.radius,Trials.clock(_trial.left)],"quest")
+	return true
+
+func _tick_trial(dt:float)->void:
+	if _trial.is_empty(): return
+	var spec:Dictionary=Trials.TRIALS[_trial.id]
+	_trial.left=maxf(0,float(_trial.left)-dt)
+	if _trial.left<=0:
+		_fail_trial("o tempo se esgotou")
+	elif state.mapId!=spec.map or _distance(_point(_player),_point(spec))>spec.radius:
+		_fail_trial("você saiu do círculo")
+
+func _fail_trial(reason:String)->void:
+	if _trial.is_empty():return
+	if not _trial_enemy.is_empty():
+		_ally_participation.erase(_trial_enemy.id)
+		if state.targetId==_trial_enemy.id: _clear_action()
+		_trial_enemy.alive=false
+	_trial={}
+	_trial_enemy={}
+	_sync_trial()
+	_record("Provação interrompida: "+reason+". Tente novamente no selo.","quest")
+
+func _trial_defeat(enemy:Dictionary)->void:
+	enemy.alive=false
+	if _trial.is_empty() or _trial_enemy.is_empty() or enemy.id!=_trial_enemy.id:return
+	var id:String=_trial.id
+	var spec:Dictionary=Trials.TRIALS[id]
+	if _trial.left<=0 or _distance(_point(_player),_point(spec))>spec.radius:
+		_fail_trial("limite da prova excedido")
+		return
+	if state.targetId==enemy.id:_clear_action()
+	if int(_trial.wave)+1<spec.waves.size():
+		_ally_participation.erase(enemy.id)
+		_trial.wave+=1
+		_trial_enemy={}
+		_sync_trial()
+		if not _trial_spawn(): _fail_trial("o próximo adversário não pôde surgir")
+		return
+	var r:Dictionary=_player.trials[id]
+	if not r.complete:
+		_ally_victory(enemy)
+		r.complete=true
+		r.remaining=ceili(_trial.left)
+		_add_item(spec.trophy,1)
+		_player.gold+=spec.gold
+		_award_xp(spec.xp)
+		_record("Provação concluída: "+spec.name,"reward")
+		_open_notice("dialog",spec.name,"Troféu recebido: "+Content.ITEMS[spec.trophy].name+"\n%d moedas · %d XP."%[spec.gold,spec.xp])
+	_trial={}
+	_trial_enemy={}
+	_sync_trial()
+
 func _sync_adventure() -> void:
 	var a: Dictionary=_player.adventure.active
 	state.adventureSites=[]
@@ -3418,11 +3533,12 @@ func _sync_adventure() -> void:
 		if a.stage=="combat" and a.has("enemy"):
 			state.enemies.append(a.enemy)
 	_sync_legendary()
+	_sync_trial()
 
 
 func _adventure_forbidden() -> Dictionary:
 	var occupied: Dictionary={}
-	for e in _terrain.npcs+_terrain.exits+_terrain.get("features",[])+_terrain.get("resources",[])+state.get("legendarySites",[]):
+	for e in _terrain.npcs+_terrain.exits+_terrain.get("features",[])+_terrain.get("resources",[])+state.get("legendarySites",[])+state.get("trialSites",[]):
 		occupied[_point(e)]=true
 	for e in state.enemies:
 		occupied[Vector2i(int(e.homeX),int(e.homeY))]=true

@@ -1,6 +1,13 @@
-# BRUMAVALE — 1.23.0: Caçadas Lendárias
+# BRUMAVALE — 1.24.0: Provações do Vale
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.24.0 — Provações do Vale
+
+- Três desafios permanentes opcionais: Espinhos (nível 8, 3 min), Urnas (nível 20, 4 min 20 s) e Inverno (nível 35, 6 min). Enfrente três adversários sucessivos, permanecendo a até 12 passos do selo azul.
+- Cada vitória concede um troféu único, moedas e XP apenas após a terceira onda. Sair do círculo, morrer, viajar ou recarregar reinicia a tentativa; o histórico e as vitórias continuam no save.
+- Menu → Provações do Vale: localização, níveis, ondas, progresso e troféus. O HUD indica onda e contagem regressiva durante a tentativa.
+- A Sombra do Breu continua com o mesmo calendário de dez dias reais. Arte-base, campanha, inimigos normais, dificuldade e saves v14 preservados.
 
 ## Novidades 1.23.0 — Caçadas Lendárias
 

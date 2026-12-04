@@ -65,6 +65,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_masteries.gd
           timeout 90 godot --headless --script tests/test_allies.gd
           timeout 90 godot --headless --script tests/test_legendary.gd
+          timeout 90 godot --headless --script tests/test_trials.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -143,4 +144,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.23.0 • Caçadas Lendárias • conteúdo $REVISION" --notes "Eventos únicos de dez dias reais. A Sombra do Breu: três pistas, Varkul, troféu exclusivo e histórico de edições. Preserva arte, dificuldade e saves v14. Atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.24.0 • Provações do Vale • conteúdo $REVISION" --notes "Três provações permanentes de três ondas com cronômetro e troféus únicos. Caçada de Varkul mantém seu calendário. Preserva arte, dificuldade e saves v14. Atualização automática." --latest

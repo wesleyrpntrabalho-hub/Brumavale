@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## BRUMAVALE — conteúdo do universo original.
-const CONTENT_VERSION = "1.23.0"
+const CONTENT_VERSION = "1.24.0"
 
 const BASE_MAPS = {
 	"village": {
@@ -7392,6 +7392,9 @@ const CLASSES = {
 }
 
 const ITEMS = {
+	"trial_thorns_trophy":{"name":"Medalhão dos Espinhos","kind":"material","icon":"material","rarity":"Raro","unique":true,"description":"Marca de vitória na Provação dos Espinhos. Troféu sem bônus de combate."},
+	"trial_urns_trophy":{"name":"Insígnia das Urnas","kind":"material","icon":"material","rarity":"Épico","unique":true,"description":"Marca de vitória na Provação das Urnas. Troféu sem bônus de combate."},
+	"trial_winter_trophy":{"name":"Brasão do Inverno","kind":"material","icon":"material","rarity":"Lendário","unique":true,"description":"Marca de vitória na Provação do Inverno. Troféu sem bônus de combate."},
 	"legend_breu_202612":{"name":"Escama de Varkul · Dezembro 2026","kind":"material","icon":"material","rarity":"Lendário","unique":true,"description":"Troféu exclusivo da primeira Caçada Lendária. A Sombra do Breu foi vencida durante o evento de 04 a 14 de dezembro de 2026. Não concede poder de combate."},
 	# Relicário dos Nove Selos — equipamentos encontrados, não vendidos em lojas.
 	"spoils_caverns_rare": {"name":"Lâmina do Veio","kind":"equipment","slot":"weapon","level":5,"rarity":"Raro","icon":"sword","description":"Aço esverdeado recuperado da primeira galeria.","sell":24,"spoils":"caverns","spoils_rank":"general","tint":"#78d3c7","branch":"sword","mastery":1,"attack":11},

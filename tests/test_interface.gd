@@ -105,6 +105,12 @@ func _run() -> void:
 		if label.text.contains("A Sombra do Breu"): found_event=true
 	check(found_event,"seasonal event calendar rendered")
 	ui._close_panel()
+	ui.toggle_panel("trials")
+	var trial_cards:int=0
+	for label in ui._panel_body.find_children("*","Label",true,false):
+		if label.text.contains(" · Provação "): trial_cards+=1
+	check(trial_cards==3,"three trial cards")
+	ui._close_panel()
 	ui.toggle_panel("companions")
 	var recruits:int=0
 	for button in ui._panel_body.find_children("*","Button",true,false):

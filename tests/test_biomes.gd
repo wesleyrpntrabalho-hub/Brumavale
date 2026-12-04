@@ -92,7 +92,7 @@ func _run() -> void:
 	former.player.exploration.flags["test-old-flag"]=true
 	check(model.restore(JSON.stringify(former)),"migrate actual old shape")
 	var migrated: Dictionary=model.save()
-	check(migrated.version==13 and migrated.player.gold==883 and migrated.player.mastery.sword==7 and migrated.player.exploration.flags.has("test-old-flag"),"preserve character and flags")
+	check(migrated.version==14 and migrated.player.gold==883 and migrated.player.mastery.sword==7 and migrated.player.exploration.flags.has("test-old-flag"),"preserve character and flags")
 	var wounded: Dictionary=migrated.worlds.cave.enemies[0]
 	check(wounded.hp==roundi(5.0/float(former.worlds.cave.enemies[0].maxHp)*wounded.maxHp),"old fractional health")
 	check(not migrated.worlds.cave.enemies[C.MAPS.cave.base_enemy_count-1].alive and migrated.quest.bossDefeated,"old story defeat preserved")

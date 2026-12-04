@@ -20,7 +20,7 @@ const BORDER := Color("637167")
 const PANEL := Color("1a232a")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
-const TITLES := {"chronicles":"Crônicas dos Nove Selos","adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
+const TITLES := {"appearance":"Aparência do aventureiro","chronicles":"Crônicas dos Nove Selos","adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
 const MapView = preload("res://game/map_view.gd")
 const FeedScroll = preload("res://game/feed_scroll.gd")
 const Visuals = preload("res://game/visuals.gd")
@@ -50,14 +50,29 @@ const INVENTORY_CATEGORIES = [
 	["potion","Poções"],["rune","Runas"],["tool","Ferramentas"],["material","Materiais"],["quest","Missões"]
 ]
 const PALETTES := [
-	["skin", "PELE", [["#f0bd97", "Clara"], ["#c78662", "Dourada"], ["#955938", "Morena"], ["#633e32", "Escura"]]],
-	["hair", "CABELO", [["#382a29", "Castanho"], ["#95533a", "Ruivo"], ["#c8a462", "Loiro"], ["#ded4bf", "Grisalho"]]],
-	["tunic", "ROUPA", [["#4c8a77", "Verde"], ["#9e574d", "Vermelha"], ["#6c83ac", "Azul"], ["#a98249", "Ocre"]]],
+	["skin", "PELE", [["#f0bd97", "Clara"], ["#c78662", "Dourada"], ["#955938", "Morena"], ["#633e32", "Escura"], ["#a9aaba", "Pálida"], ["#688e80", "Feérica"]]],
+	["hair", "CABELO", [["#382a29", "Castanho"], ["#95533a", "Ruivo"], ["#c8a462", "Loiro"], ["#ded4bf", "Grisalho"], ["#1c222c", "Negro"], ["#7b547e", "Violeta"]]],
+	["tunic", "ROUPA", [["#4c8a77", "Verde"], ["#9e574d", "Vermelha"], ["#6c83ac", "Azul"], ["#a98249", "Ocre"], ["#353d49", "Carvão"], ["#8165a2", "Ametista"]]],
+	["accent", "ORNAMENTO", [["#c69a62","Bronze"],["#d3d8d2","Prata"],["#768d9b","Aço"],["#864b57","Vinho"],["#a4b96d","Oliva"],["#e0b75d","Ouro"]]],
+	["eyes", "OLHOS", [["#b5c9b5","Verdes"],["#96b6dd","Azuis"],["#c9a063","Âmbar"],["#725045","Castanhos"],["#dcb0e5","Lilás"],["#d4dadc","Cinza"]]],
 ]
+
+const APPEARANCE_CHOICES := {"hairStyle":[["classic","Clássico"],["cropped","Curto"],["long","Longo"],["braid","Trançado"],["bald","Raspado"]],"detail":[["none","Sem adorno"],["beard","Barba"],["scar","Cicatriz"],["circlet","Diadema"],["cloak","Manto"]]}
+var _style_options: Dictionary = {}
+var _title_backdrop: TextureRect
+var _front: VBoxContainer
+var _front_actions: VBoxContainer
+var _front_title: Label
+var _front_status: Label
+var _front_continue: Button
+var _splash: Button
+var _prompt: Label
+var _menu_stage := "front"
+var _title_time := 0.0
 
 var avatar_texture_provider: Callable
 
-var _avatar := {"name": "Ari", "race":"human", "classId": "guardian", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77"}
+var _avatar := {"name": "Ari", "race":"human", "classId": "guardian", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77", "accent":"#c69a62", "eyes":"#b5c9b5", "hairStyle":"classic", "detail":"none"}
 var _state: Dictionary = {}
 var _class_buttons: Dictionary = {}
 var _race_buttons: Dictionary = {}
@@ -85,7 +100,6 @@ var _class_description: Label
 var _hero_preview: TextureRect
 var _message: Label
 var _start_button: Button
-var _continue_button: Button
 var _play: Control
 var _action_dock: ColorRect
 var _dock_divider: ColorRect
@@ -145,6 +159,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _menu_stage=="title" and _menu.visible:
+		_title_time+=delta
+		_prompt.modulate.a=0.72+sin(_title_time*2.4)*0.24
 	if _toast_time > 0.0:
 		_toast_time -= delta
 		if _toast_time <= 0.0:
@@ -152,7 +169,8 @@ func _process(delta: float) -> void:
 
 
 func show_menu(has_save: bool, message: String = "") -> void:
-	_continue_button.visible = has_save
+	_front_continue.visible = has_save
+	_front_status.text = message if not message.is_empty() else "Sua jornada começa aqui."
 	_message.text = message
 	_message.visible = not message.is_empty()
 	_close_panel()
@@ -162,6 +180,38 @@ func show_menu(has_save: bool, message: String = "") -> void:
 	_play.hide()
 	_menu.show()
 	_editor_scroll.scroll_vertical = 0
+	_show_front()
+
+
+func show_title() -> void:
+	_menu_stage="title"
+	_editor_scroll.hide()
+	_menu_caption.hide()
+	_front.show()
+	_front_actions.hide()
+	_prompt.show()
+	_splash.show()
+	_splash.grab_focus()
+
+
+func _show_front() -> void:
+	_menu_stage="front"
+	_splash.hide()
+	_prompt.hide()
+	_editor_scroll.hide()
+	_menu_caption.hide()
+	_front.show()
+	_front_actions.show()
+
+
+func _show_creator() -> void:
+	_menu_stage="creator"
+	_splash.hide()
+	_front.hide()
+	_editor_scroll.show()
+	_editor_scroll.scroll_vertical=0
+	_update_creator()
+	_layout()
 
 
 func show_play() -> void:
@@ -474,6 +524,14 @@ func _build_menu() -> void:
 	add_child(_menu)
 	_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_menu.mouse_filter = Control.MOUSE_FILTER_STOP
+	var backdrop := TextureRect.new()
+	_title_backdrop=backdrop
+	backdrop.texture=preload("res://assets/ui/title_vale.png")
+	backdrop.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	backdrop.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_menu.add_child(backdrop)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_menu_shade = TextureRect.new()
 	_menu_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_menu_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -492,17 +550,11 @@ func _build_menu() -> void:
 	_editor_body.add_child(_label("✧   BRUMAVALE     ·     RPG OFFLINE", 12, GOLD))
 	var title_block := _box_column(2)
 	_editor_body.add_child(title_block)
-	title_block.add_child(_label("UMA AVENTURA EM", 12, GOLD))
-	_menu_title = _label("Brumavale", 68, PAPER, true)
+	title_block.add_child(_button("‹  Voltar ao menu", _show_front, 33))
+	_menu_title = _label("Forje seu destino", 36, PAPER, true)
 	title_block.add_child(_menu_title)
 	title_block.add_child(_label("CONTEÚDO "+Content.CONTENT_VERSION+" · CRÔNICAS DO VALE",12,GOLD))
-	title_block.add_child(_wrap("A mina voltou a brilhar. A vila precisa de alguém que descubra por quê.", 15, QUIET))
-	var saved := _box_row(6)
-	saved.alignment = BoxContainer.ALIGNMENT_CENTER
-	_editor_body.add_child(saved)
-	_continue_button = _button("Continuar", _command.bind("continue"))
-	saved.add_child(_continue_button)
-	saved.add_child(_button("Importar save", _command.bind("import_save")))
+	title_block.add_child(_wrap("Escolha sua origem, equipamento inicial e aparência. Sua história será sua.", 15, QUIET))
 	var page := PanelContainer.new()
 	page.add_theme_stylebox_override("panel", _box(Color("1a232aed"), BORDER, 1, 5, 14))
 	_editor_body.add_child(page)
@@ -523,7 +575,7 @@ func _build_menu() -> void:
 	_name_field.text_submitted.connect(func(_text: String): _submit_character())
 	name_box.add_child(_name_field)
 	var portrait_frame := PanelContainer.new()
-	portrait_frame.custom_minimum_size = Vector2(68, 68)
+	portrait_frame.custom_minimum_size = Vector2(100, 112)
 	portrait_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	portrait_frame.add_theme_stylebox_override("panel", _box(Color("333e48"), Color("7e8177"), 1, 3, 5))
 	heading.add_child(portrait_frame)
@@ -559,6 +611,21 @@ func _build_menu() -> void:
 	_class_description = _wrap("", 13, QUIET)
 	_class_description.custom_minimum_size.y = 22
 	form.add_child(_class_description)
+	form.add_child(_label("APARÊNCIA · NÃO ALTERA ATRIBUTOS",11,GOLD))
+	var styles := _box_row(8)
+	form.add_child(styles)
+	for key in APPEARANCE_CHOICES:
+		var column := _box_column(5)
+		column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		styles.add_child(column)
+		column.add_child(_label("PENTEADO" if key=="hairStyle" else "DETALHE",11,GOLD))
+		var option:=OptionButton.new()
+		option.custom_minimum_size.y=38
+		column.add_child(option)
+		for entry in APPEARANCE_CHOICES[key]: option.add_item(entry[1])
+		option.item_selected.connect(_select_style.bind(key))
+		_style_options[key]=option
+	form.add_child(_button("✧  Sortear aparência",_randomize_appearance,34))
 	var palettes := HFlowContainer.new()
 	palettes.add_theme_constant_override("h_separation", 12)
 	palettes.add_theme_constant_override("v_separation", 7)
@@ -584,6 +651,61 @@ func _build_menu() -> void:
 	form.add_child(_start_button)
 	_message = _wrap("", 13, GOLD)
 	form.add_child(_message)
+	_build_front()
+	_update_creator()
+
+
+func _build_front() -> void:
+	_front = _box_column(7)
+	_front.alignment=BoxContainer.ALIGNMENT_CENTER
+	_menu.add_child(_front)
+	var crest:=_label("◇    OS NOVE SELOS    ◇",13,GOLD)
+	crest.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_front.add_child(crest)
+	_front_title=_label("BRUMAVALE",54,PAPER,true)
+	_front_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_front_title.add_theme_color_override("font_shadow_color",Color("#101620"))
+	_front_title.add_theme_constant_override("shadow_offset_x",2)
+	_front_title.add_theme_constant_override("shadow_offset_y",3)
+	_front.add_child(_front_title)
+	var subtitle:=_label("A JORNADA DO VALE",17,GOLD,true)
+	subtitle.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_front.add_child(subtitle)
+	var divider:=HSeparator.new()
+	_front.add_child(divider)
+	_prompt=_label("Toque na tela para começar",20,PAPER,true)
+	_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_front.add_child(_prompt)
+	_front_actions=_box_column(6)
+	_front.add_child(_front_actions)
+	_front_continue=_button("Continuar aventura   ›",_command.bind("continue"),42,"GoldButton")
+	_front_actions.add_child(_front_continue)
+	_front_actions.add_child(_button("Nova aventura   ✦",_show_creator,42,"GoldButton"))
+	_front_actions.add_child(_button("Importar progresso",_command.bind("import_save"),35))
+	_front_status=_label("",13,QUIET)
+	_front_status.clip_text=true
+	_front_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_front_actions.add_child(_front_status)
+	var version_label:=_label("RPG OFFLINE  ·  "+Content.CONTENT_VERSION,11,QUIET)
+	version_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_front.add_child(version_label)
+	_splash=_button("",_show_front)
+	for key in ["normal","hover","pressed","focus"]: _splash.add_theme_stylebox_override(key,StyleBoxEmpty.new())
+	_menu.add_child(_splash)
+	_splash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_splash.hide()
+
+
+func _select_style(index: int, key: String) -> void:
+	_avatar[key]=APPEARANCE_CHOICES[key][index][0]
+	_update_creator()
+
+
+func _randomize_appearance() -> void:
+	for palette in PALETTES:
+		_avatar[palette[0]]=palette[2].pick_random()[0]
+	for key in APPEARANCE_CHOICES:
+		_avatar[key]=APPEARANCE_CHOICES[key].pick_random()[0]
 	_update_creator()
 
 
@@ -603,6 +725,9 @@ func _select_color(key: String, hex: String) -> void:
 
 
 func _update_creator() -> void:
+	for key in _style_options:
+		for i in APPEARANCE_CHOICES[key].size():
+			if APPEARANCE_CHOICES[key][i][0]==_avatar[key]: _style_options[key].select(i)
 	for id in _race_buttons: _race_buttons[id].set_pressed_no_signal(id==_avatar.race)
 	_race_description.text=Living.RACES[_avatar.race].description
 	for id in _class_buttons:
@@ -1120,6 +1245,8 @@ func _refresh_panel() -> void:
 			var report: Dictionary=player.get("huntReport",{}).duplicate(true)
 			report.seconds=floori(float(report.get("seconds",0)))
 			signature += str(report)
+		"appearance":
+			signature += str([player.get("avatar"),_state.mapId])
 		"settings":
 			signature += str(_state.get("muted",false))
 	if signature == _pane_signature:
@@ -1185,11 +1312,14 @@ func _refresh_panel() -> void:
 			_render_hunt(player)
 		"identity":
 			_render_identity(player)
+		"appearance":
+			_render_appearance(player)
 		"settings":
 			_panel_body.add_child(_label("Versão de conteúdo "+Content.CONTENT_VERSION,15,GOLD,true))
 			_panel_body.add_child(_button("◇ Crônicas de aventura",toggle_panel.bind("adventures")))
 			_panel_body.add_child(_button("✦ Crônicas dos Nove Selos",toggle_panel.bind("chronicles")))
 			_panel_body.add_child(_button("✧ Ficha do personagem",toggle_panel.bind("identity")))
+			_panel_body.add_child(_button("✧ Aparência",toggle_panel.bind("appearance")))
 			_panel_body.add_child(_button("◇ Guia da Cidade e Atlas" if _state.mapId=="village" else "◇ Atlas e mapa local",toggle_panel.bind("map")))
 			_panel_body.add_child(_button("◆ Profissões e fabricação",toggle_panel.bind("professions")))
 			_panel_body.add_child(_button("⚑ Facções e reputação",toggle_panel.bind("factions")))
@@ -1580,9 +1710,16 @@ func _layout() -> void:
 	var menu_width := minf(screen.x - menu_left * 2.0, 455.0)
 	if portrait:
 		menu_left = (screen.x - menu_width) * 0.5
-	_menu_title.add_theme_font_size_override("font_size", 49 if screen.x < 380 else (59 if portrait else 73))
+	_menu_title.add_theme_font_size_override("font_size", 30 if screen.x < 380 else 38)
+	var vertical:=screen.y>screen.x
+	_title_backdrop.texture=preload("res://assets/ui/title_vale_vertical.png") if vertical else preload("res://assets/ui/title_vale.png")
+	_front_title.add_theme_font_size_override("font_size", 40 if screen.x<390 else (48 if portrait else 60))
+	var front_width:=minf(screen.x-28,440.0)
+	var front_x:float=(screen.x-front_width)*0.5 if portrait else clampf(screen.x*0.075,22.0,100.0)
+	var front_top:=screen.y*0.30 if vertical else 6.0
+	_place(_front,Vector2(front_x,front_top),Vector2(front_width,screen.y-front_top-6.0))
 	_place(_editor_scroll, Vector2(menu_left, menu_top), Vector2(menu_width, maxf(120.0, screen.y - menu_top - 12.0)))
-	_menu_caption.visible = not portrait
+	_menu_caption.visible = not portrait and _menu_stage=="creator"
 	_menu_caption.position = Vector2(screen.x - 220, screen.y - 57)
 	_set_menu_shade(portrait)
 	_player_portrait.visible = not narrow
@@ -1712,6 +1849,33 @@ func _render_commerce(p: Dictionary) -> void:
 		var take := _button("Entregue hoje" if redeemed else "Entregar contrato",_command.bind("contract",id),34)
 		take.disabled = redeemed or not can
 		entry.add_child(take)
+
+
+func _render_appearance(p: Dictionary) -> void:
+	_panel_body.add_child(_wrap("Personalize a aparência em uma cidade segura. Não altera classe, raça, atributos, experiência ou equipamentos.",14,QUIET))
+	var preview:=_texture()
+	preview.custom_minimum_size=Vector2(100,112)
+	_panel_body.add_child(preview)
+	_set_portrait(preview,p.avatar)
+	for key in APPEARANCE_CHOICES:
+		var card:=_entry_body(_panel_body)
+		card.add_child(_label("Penteado" if key=="hairStyle" else "Detalhe",15,GOLD,true))
+		for entry in APPEARANCE_CHOICES[key]:
+			var button:=_button(("✓ " if p.avatar.get(key)==entry[0] else "")+entry[1],_command.bind("customize",{"key":key,"value":entry[0]}),32)
+			button.disabled=not _town_here() or p.avatar.get(key)==entry[0]
+			card.add_child(button)
+	for palette in PALETTES:
+		if palette[0]=="tunic": continue
+		var card:=_entry_body(_panel_body)
+		card.add_child(_label(palette[1],14,GOLD))
+		var row:=HFlowContainer.new()
+		card.add_child(row)
+		for swatch in palette[2]:
+			var button:=_button(swatch[1],_command.bind("customize",{"key":palette[0],"value":swatch[0]}),34)
+			button.add_theme_color_override("font_color",Color(swatch[0]).lightened(0.25))
+			button.disabled=not _town_here() or p.avatar.get(palette[0])==swatch[0]
+			row.add_child(button)
+	_panel_body.add_child(_button("Tingir túnica · Vestuário",toggle_panel.bind("companions")))
 
 
 func _render_companions(p: Dictionary) -> void:

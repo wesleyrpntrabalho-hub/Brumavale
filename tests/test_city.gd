@@ -128,7 +128,7 @@ func _run() -> void:
 	saved.player.adventure.active.detour={"x":queue[1].x,"y":queue[1].y}
 	saved.player.adventure.active.kind=preload("res://game/adventure_director.gd").SCENES.keys()[0]
 	check(model.restore(JSON.stringify(saved)),"v12 saved inside new building loads")
-	check(model.save().version==13 and City.walkable(map,point(model.state.player)) and model.state.player.gold==saved.player.gold,"migration preserves money and moves to accessible street")
+	check(model.save().version==14 and City.walkable(map,point(model.state.player)) and model.state.player.gold==saved.player.gold,"migration preserves money and moves to accessible street")
 	check(model.state.player.inventory.size()==saved.player.inventory.size() and saved.player.inventory.keys().all(func(id):return int(model.state.player.inventory.get(id,0))==int(saved.player.inventory[id])),"migration preserves inventory")
 	check(not model.state.player.adventure.active.is_empty() and City.walkable(map,point(model.state.player.adventure.active.origin)),"active adventure preserved and moved")
 	print("CITY TESTS: ","OK" if failures==0 else "%d failures"%failures)

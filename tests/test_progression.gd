@@ -59,7 +59,7 @@ func _run()->void:
 	var initial_attack:int=p.attack
 	for i in Model.mastery_required(0):
 		fresh_hit(model,enemy)
-	check(p.mastery.sword==1 and p.masteryPractice.sword==0 and p.attack==initial_attack+2,"actual strikes advance sword and damage")
+	check(p.mastery.sword==1 and p.masteryPractice.sword==0 and p.attack==initial_attack+1+ceili(p.passives.ferocity*0.6),"actual strikes advance sword and damage")
 	var previous:int=p.masteryPractice.sword
 	model._basic_attack(enemy)
 	check(p.masteryPractice.sword==previous,"attack cooldown prevents training")

@@ -62,6 +62,8 @@ func _run() -> void:
 	var model = main.model
 	check(ui._editor_scroll is FeedScroll and ui._panel_scroll is FeedScroll and ui._dialog_scroll is FeedScroll,"all three list surfaces have gesture support")
 	check(ProjectSettings.get_setting("input_devices/pointing/emulate_mouse_from_touch"),"touch emulation active in existing APK")
+	ui._show_creator()
+	await settle()
 	var menu: FeedScroll=ui._editor_scroll
 	var menu_rect := menu.get_global_rect()
 	print("menu rect ",menu_rect," visible ",root.get_visible_rect()," transform ",root.get_final_transform())

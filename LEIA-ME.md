@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.11.1: Crônicas do Vale
+# BRUMAVALE — 1.12.0: A Jornada do Vale
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.12.0 — A Jornada do Vale
+
+- Curva de XP inspirada na progressão clássica: 15L² − 45L + 130 para o próximo nível; treino por uso custa ceil(20 × 1,10^maestria). Sem compra de habilidades ou pontos de atributo. Técnicas continuam desbloqueando no nível 10/20 com requisitos de prática. Armas, maestrias, refinamentos e habilidades passam a ter crescimento de poder mais moderado.
+- Patentes opcionais conservam os PV regionais (1× / 4× / 16× / 40× / 400×); multiplicadores de dano 1× / 2× / 3× / 4,5× / 6×, redução de controle e armadura não anula o dano. Sem escalonamento pelo nível do jogador. A campanha básica continua acessível.
+- Pixel art original com chão, árvores e arquitetura mais distinguíveis, neblina mais leve, sombras de contato, contornos de criaturas e câmera ligeiramente aproximada. A tocha mantém seu círculo quente e bordas escuras, sem exposição global. O mapa e as colisões não mudam.
+- Abertura ilustrada original (horizontal e vertical) com "Toque na tela para começar"; menu de continuar/importar/criar e criador separado. Seis cores por categoria, cinco penteados, cinco detalhes, olhos e ornamentos, sorteio e prévia. Personagens antigos podem mudar os detalhes, penteados e cores em Menu → Aparência nas cidades; a tintura de túnicas mantém seu comércio.
+- Migração v14 mantém o nível, maestrias, técnicas, itens, ouro e aventuras; converte a fração da XP e prática em andamento para seus novos custos. Testes para progressão, confrontos de General, apresentação responsiva e persistência. Nenhuma necessidade de recomeçar.
 
 ## Correção 1.11.1 — Crônicas do Vale
 

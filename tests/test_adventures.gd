@@ -58,7 +58,7 @@ func _run()->void:
 	old.player.erase("adventure")
 	check(model.restore(JSON.stringify(old)),"v9 migration")
 	p=model.state.player
-	check(model.save().version==13 and p.adventure.active.is_empty() and p.level==1 and p.avatar.race=="sylvan","migration preserves character")
+	check(model.save().version==14 and p.adventure.active.is_empty() and p.level==1 and p.avatar.race=="sylvan","migration preserves character")
 	var steps:int=p.adventure.remaining
 	for i in 10: model.tick(0.12)
 	check(p.adventure.remaining==steps,"idling cannot generate events")

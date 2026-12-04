@@ -25,8 +25,8 @@ const FOG_COLOR := {
 	"sand": Color("#ba9872"), "storm": Color("#828fa8"), "ash": Color("#a07b81"),
 }
 const FOG_DENSITY := {
-	"clear": 0.13, "mist": 0.43, "rain": 0.3, "coast": 0.31, "cave": 0.26,
-	"snow": 0.3, "sand": 0.34, "storm": 0.35, "ash": 0.38,
+	"clear": 0.09, "mist": 0.31, "rain": 0.22, "coast": 0.22, "cave": 0.19,
+	"snow": 0.22, "sand": 0.24, "storm": 0.25, "ash": 0.27,
 }
 const PROP_IDS := {"T": 0, "^": 1, "b": 2, "o": 3, "c": 4, "x": 5, "!": 6}
 const CLASS_IDS := {"guardian": 0, "scout": 1, "mystic": 2}
@@ -334,7 +334,7 @@ func _update_camera(hero_position: Vector2) -> void:
 	var bounds: Rect2i = _map_rects[_map_id]
 	var map_size := Vector2(bounds.size * TILE)
 	var map_origin := Vector2(bounds.position * TILE)
-	_zoom = clampf(maxf(viewport_size.x / 510.0, viewport_size.y / map_size.y), 1.8, 2.75)
+	_zoom = clampf(maxf(viewport_size.x / 475.0, viewport_size.y / map_size.y), 1.95, 2.85)
 	var world_size := viewport_size / _zoom
 	var focus := _foot(hero_position)
 	if _menu:
@@ -436,7 +436,11 @@ func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Textur
 	var skin := _color(appearance.get("skin", "#c78662"), Color("#c78662"))
 	var tunic := _color(appearance.get("tunic", "#4c8a77"), Color("#4c8a77"))
 	var ancestry: String=Lore.race_id(appearance)
-	var cache_key := "%d/%d/%d/%s/%s/%s/%s" % [class_index, direction, phase, hair.to_html(), skin.to_html(), tunic.to_html(),ancestry]
+	var style: String = str(appearance.get("hairStyle","classic"))
+	var detail: String = str(appearance.get("detail","none"))
+	var accent := _color(appearance.get("accent","#c69a62"),Color("#c69a62"))
+	var eyes := _color(appearance.get("eyes","#b5c9b5"),Color("#b5c9b5"))
+	var cache_key := "%d/%d/%d/%s/%s/%s/%s/%s/%s/%s/%s" % [class_index, direction, phase, hair.to_html(), skin.to_html(), tunic.to_html(),ancestry,style,detail,accent.to_html(),eyes.to_html()]
 	if _hero_textures.has(cache_key):
 		return _hero_textures[cache_key]
 	if _art_source == null:
@@ -449,11 +453,50 @@ func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Textur
 				continue
 			var index := Vector2i(x, y)
 			if pixel.r > 0.2 and pixel.g == 0.0 and pixel.b == 0.0:
-				image.set_pixelv(index, _tint(hair, pixel.r))
+				if style=="bald" or (style=="cropped" and y>=11):
+					image.set_pixelv(index,_tint(skin,pixel.r*0.85+0.15))
+				else:
+					image.set_pixelv(index, _tint(hair, pixel.r))
 			elif pixel.g > 0.2 and pixel.r == 0.0 and pixel.b == 0.0:
 				image.set_pixelv(index, _tint(skin, pixel.g))
 			elif pixel.b > 0.2 and pixel.r == 0.0 and pixel.g == 0.0:
 				image.set_pixelv(index, _tint(tunic, pixel.b))
+			elif y>=23 and pixel.r>0.46 and pixel.g>0.28 and pixel.r>pixel.g and pixel.g>pixel.b*1.2 and pixel.b<0.45:
+				image.set_pixelv(index,_tint(accent,maxf(0.45,pixel.r)))
+	# Full directional cosmetics. Face details face the camera only when visible.
+	var dark_hair:=hair.darkened(0.53)
+	var mid_hair:=hair.darkened(0.15)
+	if style=="long" or style=="braid":
+		var side: int = -1 if direction!=3 else 1
+		for y in range(13,26 if style=="long" else 30):
+			var width: int = 5-maxi(0,(y-21)/3)
+			var x: int = 24+side*(8+(y-13)/5)-width/2
+			image.fill_rect(Rect2i(x,y,width,1),dark_hair)
+			image.fill_rect(Rect2i(x+1,y,maxi(1,width-2),1),mid_hair if y%4!=0 else hair.lightened(0.18))
+		if style=="braid":
+			image.fill_rect(Rect2i(24+side*11-1,27,3,2),accent)
+	if direction==0:
+		for x in [21,29]:
+			image.set_pixel(x,13,eyes)
+			image.set_pixel(x,14,eyes.darkened(0.36))
+		if detail=="beard":
+			for y in range(16,21):
+				var inset:=maxi(0,y-17)
+				image.fill_rect(Rect2i(17+inset,y,15-inset*2,1),mid_hair)
+			image.fill_rect(Rect2i(22,16,5,1),dark_hair)
+		elif detail=="scar":
+			for i in 5: image.set_pixel(29+i/2,12+i,skin.darkened(0.52))
+		elif detail=="circlet":
+			image.fill_rect(Rect2i(16,9,17,2),accent.darkened(0.25))
+			image.fill_rect(Rect2i(17,9,15,1),accent.lightened(0.3))
+			image.fill_rect(Rect2i(23,10,3,3),accent)
+	if detail=="cloak":
+		for y in range(23,45):
+			var spread: int=mini(5,(y-23)/4)
+			for side in [-1,1]:
+				var x: int=24+side*(12+spread)-2
+				image.fill_rect(Rect2i(x,y,4,1),accent.darkened(0.55))
+				image.set_pixel(x+1,y,accent.darkened(0.24))
 	# Original racial motifs follow the existing pixel silhouette and palette.
 	var pigment: Color=Color(Living.RACES[ancestry].color)
 	match ancestry:
@@ -642,12 +685,19 @@ func _draw_prop(foot: Vector2, token: String, seed: int) -> void:
 func _draw_atlas(atlas: Texture2D, foot: Vector2, column: int, row: int, tint := Color.WHITE) -> void:
 	var frame := Rect2(Vector2(column * 96, row * 96), Vector2(96, 96))
 	var destination := Rect2(foot - Vector2(24, 35), Vector2(48,48))
+	if atlas==ENEMIES:
+		for offset in [Vector2(-0.75,0),Vector2(0.75,0),Vector2(0,0.75)]:
+			_overlay.draw_texture_rect_region(atlas,Rect2(destination.position+offset,destination.size),frame,Color("#172128"))
 	_overlay.draw_texture_rect_region(atlas, destination, frame, tint)
 
 
 func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: int) -> void:
 	_shadow(foot + Vector2(1, 0), 7.0)
-	_overlay.draw_texture_rect(_avatar_frame(appearance, facing, frame), Rect2(foot - Vector2(12, 26),Vector2(24,28)), false)
+	var texture:=_avatar_frame(appearance,facing,frame)
+	var destination:=Rect2(foot-Vector2(12,26),Vector2(24,28))
+	for offset in [Vector2(-0.75,0),Vector2(0.75,0),Vector2(0,0.75)]:
+		_overlay.draw_texture_rect(texture,Rect2(destination.position+offset,destination.size),false,Color("#152129"))
+	_overlay.draw_texture_rect(texture,destination,false)
 
 
 func _draw_npc(foot: Vector2, npc: Dictionary) -> void:
@@ -847,7 +897,7 @@ func _update_fog(foot: Vector2, weather: String) -> void:
 	_fog_material.set_shader_parameter("camera_extent", _viewport_size / _zoom)
 	_fog_material.set_shader_parameter("traveler", foot - _camera)
 	_fog_material.set_shader_parameter("fog_color", FOG_COLOR.get(weather, FOG_COLOR.clear))
-	_fog_material.set_shader_parameter("haze", maxf(density, 0.32) if _menu else density)
+	_fog_material.set_shader_parameter("haze", maxf(density, 0.28) if _menu else density)
 	_fog_material.set_shader_parameter("tunnel", 1.0 if weather == "cave" else 0.0)
 	var lit := not _menu and _torch_active(_state.get("player", {}))
 	_fog_material.set_shader_parameter("torchlit", lit)
@@ -1267,7 +1317,7 @@ func _update_lighting(player: Dictionary, hero: Vector2, weather: String) -> voi
 	var sunlight := clampf((sin((minutes - 360.0) / 1440.0 * TAU) + 0.18) / 0.55, 0, 1)
 	_daylight = 0.3 if _menu else sunlight
 	var day := Color("#e4e8df")
-	var night := Color("#657699")
+	var night := Color("#7482a0")
 	var color := night.lerp(day, sunlight)
 	match weather:
 		"cave": color = Color("#7184a5")

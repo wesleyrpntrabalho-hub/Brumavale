@@ -54,15 +54,15 @@ func _run() -> void:
 			check(visited.has(Vector2i(resource.x,resource.y)),"resource reachable "+resource.id)
 		for npc in map.npcs:
 			check(world.is_walkable(id,npc.x,npc.y),"npc walkable "+npc.id)
-	model._award_xp(44)
+	model._award_xp(model.state.player.nextXp)
 	check(model.state.player.level == 2 and not model.state.player.has("points"),"level no longer grants points")
 	var attack: int = model.state.player.attack
 	model._practice_mastery("sword",model.mastery_required(0))
-	check(model.state.player.attack==attack+2,"mastery increases attack")
+	check(model.state.player.attack==attack+1,"mastery increases attack")
 	while model.state.player.mastery.sword<5:
 		model._practice_mastery("sword",model.mastery_required(model.state.player.mastery.sword))
 	check(int(model.state.player.skills.get("sword",0))==0,"level gate")
-	model._award_xp(2000)
+	while model.state.player.level<10: model._award_xp(model.state.player.nextXp-model.state.player.xp)
 	check(model.state.player.level >= 10,"reach level 10")
 	check(model.state.player.skills.sword==1,"automatic unlock at level 10")
 	check(model.select_skill("sword"),"select unlocked sword technique")
@@ -145,7 +145,7 @@ func _run() -> void:
 	check(model.state.player.professions.alchemy.xp > 0,"craft profession xp")
 	var before_defense: int = model.state.player.defense
 	model._practice_passive("vigor",model.passive_required(model.state.player.passives.vigor))
-	check(model.state.player.defense == before_defense+2,"passive talent by practice")
+	check(model.state.player.defense == before_defense+1,"passive talent by practice")
 	model._award_xp(100000)
 	for branch in ["dagger","axe","spear","crossbow","greatsword"]:
 		var id: String = branch+"_1"
@@ -187,11 +187,11 @@ func _run() -> void:
 	# A prior random drop may already have improved the equipped weapon.
 	var previous_quality: int = int(model.state.player.quality.get(weapon,0))
 	check(model.refine(weapon),"refinement")
-	check(model.state.player.attack == old_attack+3,"refined attack")
+	check(model.state.player.attack == old_attack+2,"refined attack")
 	var drop: Dictionary = {"id":"test-quality","x":model.state.player.x,"y":model.state.player.y,"items":{weapon:1},"gold":0,"rolls":{weapon:3}}
 	model.state.loot.append(drop)
 	model._pickup(drop)
-	check(model.state.player.quality[weapon]==3 and model.state.player.attack==old_attack+3+(3-previous_quality)*4,"loot quality")
+	check(model.state.player.quality[weapon]==3 and model.state.player.attack==old_attack+2+(3-previous_quality)*2,"loot quality")
 	model._add_item("herb",8)
 	check(model.contract("herbs"),"daily contract")
 	check(not model.contract("herbs"),"daily contract only once")

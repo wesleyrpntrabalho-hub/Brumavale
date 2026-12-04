@@ -128,13 +128,13 @@ static func _prepare_ground_shadows() -> void:
 	_west_shadow = Image.create(8, 32, false, Image.FORMAT_RGBA8)
 	_corner_shadow = Image.create(12, 14, false, Image.FORMAT_RGBA8)
 	for y in range(15):
-		umbra.a = 0.66 * pow(1.0 - y / 15.0, 1.65)
+		umbra.a = 0.55 * pow(1.0 - y / 15.0, 1.65)
 		_north_shadow.fill_rect(Rect2i(0, y, 32, 1), umbra)
 		if y < 14:
 			var width := maxi(1, 12 - int(y * 0.75))
 			_corner_shadow.fill_rect(Rect2i(0, y, width, 1), Color(umbra, umbra.a * 0.43))
 	for x in range(8):
-		umbra.a = 0.48 * pow(1.0 - x / 8.0, 1.6)
+		umbra.a = 0.40 * pow(1.0 - x / 8.0, 1.6)
 		_west_shadow.fill_rect(Rect2i(x, 0, 1, 32), umbra)
 
 static func _edge_strip(edge: int, start: int, length: int, depth: int, width: int) -> Rect2i:
@@ -160,7 +160,7 @@ static func _paint_verge(built: Image, p: Vector2i, edge: int, seed: int) -> voi
 		var depth := 1 + (seed * 3 + segment) % 3
 		var strip := _edge_strip(edge, segment * 4, 4, 0, depth)
 		strip.position += p
-		built.fill_rect(strip, Color("444d38") if (segment + seed) % 3 != 0 else Color("596247"))
+		built.fill_rect(strip, Color("4a6044") if (segment + seed) % 3 != 0 else Color("738061"))
 
 static func _paint_roof(built: Image, p: Vector2i, ridge: bool, eave: bool, left: bool, right: bool) -> void:
 	if ridge:

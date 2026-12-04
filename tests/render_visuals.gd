@@ -58,6 +58,17 @@ func _render_profile(mobile:bool) -> void:
 	main.set_process(false)
 	main.audio.muted = true
 	for frame in 3: await process_frame
+	# Capture the original title art and new creator in the real framebuffer.
+	if not mobile:
+		for frame in 4:
+			await process_frame
+			await RenderingServer.frame_post_draw
+		check(root.get_texture().get_image().save_png("res://dist/Brumavale-Abertura.png")==OK,"save title preview")
+		main.ui._show_creator()
+		for frame in 4:
+			await process_frame
+			await RenderingServer.frame_post_draw
+		check(root.get_texture().get_image().save_png("res://dist/Brumavale-Personagem.png")==OK,"save creator preview")
 	main._start_game({"name":"Ari","classId":"guardian"})
 	main.model._destination("cave", {"x":18,"y":12})
 	var p: Dictionary = main.model.state.player

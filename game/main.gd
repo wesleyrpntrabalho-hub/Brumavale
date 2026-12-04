@@ -54,6 +54,7 @@ func _ready() -> void:
 	_build_dialogs()
 	_has_save = _has_valid_save()
 	ui.show_menu(_has_save)
+	ui.show_title()
 
 
 func _process(delta: float) -> void:
@@ -288,6 +289,9 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"companion":
 			model.companion(payload.id,payload.kind)
 			_save_game()
+		"customize":
+			if _playing and payload is Dictionary and model.customize_appearance(str(payload.get("key","")),str(payload.get("value",""))):
+				_save_game()
 		"dye_tunic":
 			model.dye_tunic(payload)
 			_save_game()

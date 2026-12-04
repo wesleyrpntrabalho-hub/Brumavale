@@ -53,6 +53,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_difficulty.gd
           timeout 90 godot --headless --script tests/test_city.gd
           timeout 90 godot --headless --script tests/test_world_stories.gd
+          timeout 90 godot --headless --script tests/test_journey.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -128,7 +129,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           files=(dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk)
-          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png; do
+          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.11.1 • Crônicas do Vale • conteúdo $REVISION" --notes "História de Valdren em seis eras, 34 novos acontecimentos locais (44 situações no total), cinco novas formas de resolução: ajuda, investigação, enigmas, perigos ambientais e caçada. Diretoria contextual nos 28 mapas públicos, eventos mais espaçados, memória global contra repetições e consequências adiadas no lugar de origem. Recuse encontros sem punição; aventuras antigas, campanha, saves e dificuldade preservados." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.12.0 • A Jornada do Vale • conteúdo $REVISION" --notes "Progressão inspirada em RPGs clássicos: XP acumulada cúbica, treino exponencial por uso, combate de patentes mais exigente, sem escala dinâmica. Pixel art mais nítida, iluminação localizada, nova abertura ilustrada e criador com penteados, detalhes e cores. Personalize o personagem existente nas cidades. Saves v14 preservam níveis, maestrias, progresso percentual e aventuras. APK e conteúdo com atualização automática." --latest

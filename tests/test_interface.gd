@@ -95,7 +95,7 @@ func _run() -> void:
 	p.hp=1
 	model._award_xp(p.nextXp)
 	check(p.level==2 and p.hp<p.maxHp,"level-up restores partially")
-	model._award_xp(2000)
+	while p.level<10: model._award_xp(p.nextXp-p.xp)
 	while p.mastery.sword<5:
 		model._practice_mastery("sword",model.mastery_required(p.mastery.sword))
 	check(p.skills.sword>=1,"unlock sword technique")

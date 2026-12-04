@@ -28,28 +28,28 @@ def pack(name,frames,columns,w,h):
     return a
 # rows are an explicit contract with game/visuals.gd.
 FLOORS=[
- ('meadow','#465b42','#576e4b','#303f34'),('wildflowers','#465a43','#667b4d','#2e4032'),
- ('road','#68706a','#8f9280','#454c46'),('cave','#414851','#59616a','#272e38'),
- ('flagstone','#535963','#717781','#343945'),('sand','#8e7958','#b9a079','#62523e'),
+ ('meadow','#50694e','#81946b','#384c3c'),('wildflowers','#50664e','#8b9b6a','#344b3d'),
+ ('road','#847c67','#b1a48b','#554d42'),('cave','#515b63','#7d8891','#333d49'),
+ ('flagstone','#666a70','#93989a','#424853'),('sand','#8e7958','#b9a079','#62523e'),
  ('snow','#7d939d','#a7b5b8','#506877'),('ash','#55484b','#80625b','#382f37'),
  ('marsh','#3f5b50','#58776a','#293d39'),('water','#244b5b','#3e7380','#142e40'),
- ('cliff','#1e2834','#3b4853','#111a24'),('rockface','#424d57','#657480','#222d37'),
+ ('cliff','#273342','#526170','#131c28'),('rockface','#47596a','#8396a0','#283544'),
  ('walltop','#292e38','#444d53','#1a202a'),('wallface','#4c5158','#818079','#252a31'),
- ('roof','#57424a','#986b5d','#302a36'),('facade','#797061','#b5ab8a','#443d39'),
+ ('roof','#64464a','#b98065','#372c37'),('facade','#97876d','#dac6a1','#594638'),
  ('door','#514139','#95714c','#28272a'),('bridge','#6c5743','#a58b63','#42352f'),
- ('fence','#5c5545','#a18a5e','#2b3030'),('grass_dark','#364741','#4a6050','#243632'),
+ ('fence','#5c5545','#a18a5e','#2b3030'),('grass_dark','#3d5348','#657b58','#283b35'),
  ('coastal','#646d64','#8c9180','#404d49'),('snowroad','#677a85','#96a6ac','#3a515b'),
  ('mossstone','#4b6257','#78917a','#2d4039'),('lava','#6a383d','#a96143','#34232d')]
 def tile(row,n):
     name,base,hi,lo=FLOORS[row];r=random.Random(800+row*71+n*5)
     im=Image.new('RGBA',(32,32),rgb(base)+(255,));d=ImageDraw.Draw(im)
     # gently clustered noise, rather than blurry interpolation
-    for _ in range(85):
+    for _ in range(39):
         x,y=r.randrange(32),r.randrange(32)
         color=mix(base,hi if r.randrange(2) else lo,r.choice([.12,.22,.36,.52]))
         box(d,(x,y,min(31,x+r.choice([0,0,1,2])),min(31,y+r.choice([0,0,1]))),color)
     if name in ('meadow','wildflowers','marsh','grass_dark'):
-        for _ in range(14):
+        for _ in range(7):
             x,y=r.randrange(1,30),r.randrange(4,31)
             line(d,[(x,y),(x-1,y-3),(x-2,y-4)],mix(base,hi,.67));line(d,[(x,y),(x+1,y-2)],mix(base,lo,.4))
             if name=='wildflowers' and r.randrange(3)==0:dot(d,(x-1,y-4),r.choice(['#d3b575','#c98ca2','#e1d9bc']))
@@ -71,7 +71,7 @@ def tile(row,n):
             x,y=r.randrange(5,23),r.randrange(5,25)
             pts=[(x,y),(x+3,y+1),(x+2,y+4),(x+7,y+6),(x+9,y+9)]
             line(d,pts,lo,1);line(d,[(a,b+1) for a,b in pts],mix(base,hi,.35),1)
-            for _ in range(9):
+            for _ in range(5):
                 xx=x+r.randrange(-3,7);yy=y+r.randrange(-4,5)
                 if 0<=xx<32 and 0<=yy<32:dot(d,(xx,yy),mix(base,'#879878',.5))
         if name=='wallface':
@@ -116,6 +116,10 @@ def tile(row,n):
                 line(d,[(x+1,y+2),(x+1,y+5)],mix(c,hi,.3))
     elif name in ('facade','door'):
         box(d,(0,0,31,4),'#403d3b');box(d,(0,5,31,7),hi);box(d,(0,28,31,31),lo)
+        if name=='facade':
+            for xx in [2,27]:line(d,[(xx,7),(xx,27)],'#513c35',3)
+            line(d,[(3,8),(12,13)],'#5e493c',2);line(d,[(28,8),(20,13)],'#5e493c',2)
+            line(d,[(3,26),(11,21)],'#5e493c',2);line(d,[(28,26),(21,21)],'#5e493c',2)
         for x in [0,30]:box(d,(x,6,x+1,28),'#45433e')
         if name=='door':
             pol(d,[(6,31),(6,12),(12,7),(20,7),(25,12),(25,31)],'#2e292d',hi)

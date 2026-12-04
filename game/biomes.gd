@@ -9,7 +9,7 @@ const CHRONOLOGY = [
 	{"era":"V · A cidade dos artesãos","text":"O comércio voltou lentamente. Os artesãos dependem da mineração e da coleta, enquanto a estalagem recebe aventureiros e a Vigília investiga as antigas inscrições. A Bruma continua a alterar criaturas e ruínas. Você chega como viajante, não como herói predestinado: pode proteger aldeias, procurar riqueza, estudar o passado ou adentrar as profundezas."},
 	{"era":"VI · Um futuro em aberto","text":"Não há certeza de que destruir um guardião repare a prisão. Nocthar promete libertação, enquanto outros protetores resistem. As nove relíquias permitem investigar essa contradição; caçar os guardiões é uma escolha, não uma obrigação para a campanha."},
 ]
-const RANKS = {"pawn":{"name":"Peão","hp":1,"damage":1.0,"xp":1.0,"color":"#b5c7aa"},"general":{"name":"General","hp":4,"damage":1.15,"xp":2.5,"color":"#89b9e4"},"commander":{"name":"Comandante","hp":16,"damage":1.32,"xp":6.0,"color":"#d2a3ef"},"boss":{"name":"Chefe","hp":40,"damage":1.52,"xp":12.0,"color":"#eea45d"},"elite":{"name":"Elite","hp":400,"damage":1.8,"xp":35.0,"color":"#ffda80"}}
+const RANKS = {"pawn":{"name":"Peão","hp":1,"damage":1.0,"xp":1.0,"color":"#b5c7aa"},"general":{"name":"General","hp":4,"damage":2.0,"xp":2.5,"color":"#89b9e4"},"commander":{"name":"Comandante","hp":16,"damage":3.0,"xp":6.0,"color":"#d2a3ef"},"boss":{"name":"Chefe","hp":40,"damage":4.5,"xp":12.0,"color":"#eea45d"},"elite":{"name":"Elite","hp":400,"damage":6.0,"xp":35.0,"color":"#ffda80"}}
 const NEW_SPECIES = ["mine_bat","cave_centipede","root_worm","crystal_larva","wild_boar","mist_crow","giant_wasp","giant_leech","venom_toad","wandering_skeleton","chained_wraith","tomb_scarab","dune_lizard","ash_vulture","glacial_fox","frost_mite","tide_eel","salt_amphibian","ember_mite","void_larva"]
 const FAMILIES = {
 	"caverns": {"name": "Cavernas e raízes","story": "Valdren extraiu das veias de cristal a energia dos selos. A mineração despertou uma consciência mineral. Nharok protege a primeira âncora, acreditando que toda picareta é uma ameaça.","host": "root_lake","type": "root_keeper","elite": "Nharok, Coração da Rocha","lore": "A sentinela de pedra fundiu-se à raiz ancestral quando o selo rachou. A água conduz seus pulsos e mantém adormecida a Bruma abaixo.","trophy": "Âncora da Rocha","description": "Nó de cristal pulsante"},
@@ -97,6 +97,12 @@ static func rank_damage(enemy: Dictionary) -> float:
 	if enemy.get("rank","")=="watch": return float(RANKS.commander.damage)
 	if enemy.get("rare",false): return 1.35
 	return 1.0
+
+static func control_factor(enemy: Dictionary) -> float:
+	return float({"general":0.45,"commander":0.25,"watch":0.25,"boss":0.15,"elite":0.05,"story":0.65}.get(enemy.get("rank","pawn"),1.0))
+
+static func damage_floor(enemy: Dictionary) -> float:
+	return float({"general":0.45,"commander":0.55,"watch":0.55,"boss":0.65,"elite":0.75,"story":0.34}.get(enemy.get("rank","pawn"),0.25))
 
 static func legacy_boss(id: String, spec: Dictionary) -> bool:
 	return spec.get("boss",id in ["warden","treant","colossus","eclipse_lord"])

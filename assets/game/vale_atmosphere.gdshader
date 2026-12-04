@@ -45,7 +45,7 @@ void fragment() {
 	// Clear the fog locally instead of placing a dark veil over the flame.
 	air *= mix(1.0, 0.42, illumination);
 	float edge = length((uv - 0.5) * vec2(1.36, 1.04));
-	float shade = smoothstep(0.23, 0.80, edge) * (0.21 + 0.10 * tunnel) * mix(1.0, 0.58, illumination);
+	float shade = smoothstep(0.23, 0.80, edge) * (0.15 + 0.12 * tunnel) * mix(1.0, 0.58, illumination);
 	vec3 edge_color = vec3(0.025, 0.038, 0.062);
 	float lit_dust = illumination * banks * 0.025;
 	float shaft = 0.0;

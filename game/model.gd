@@ -9,7 +9,7 @@ const Adventure = preload("res://game/adventure_director.gd")
 const DIRECTIONS = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT]
 const NO_TILE = Vector2i(-1, -1)
 const Biomes = preload("res://game/biomes.gd")
-const SAVE_VERSION = 13
+const SAVE_VERSION = 14
 const MASTERY_CAP = 60
 const TECHNIQUE_CAP = 10
 const ADVANCED_CAP = 5
@@ -218,7 +218,7 @@ func cast_skill(branch: String) -> bool:
 	state.cooldowns.skill = ability.delay
 	state.cooldowns.attack = maxf(state.cooldowns.attack, 0.25)
 	var rank: int = ability.rank
-	var damage: int = _player.attack * 2 + 4 + rank * 6
+	var damage: int = roundi(_player.attack * 1.7) + 4 + rank * 3
 	if _player.element == "heal":
 		_player.hp = mini(_player.maxHp, _player.hp + _player.attack)
 		_effect("heal", _player, "+%d" % _player.attack)
@@ -228,7 +228,7 @@ func cast_skill(branch: String) -> bool:
 		damage += _player.attack / 2
 	match ability.branch:
 		"sword", "shield", "axe", "greatsword":
-			enemy.stun = 2.0 + rank * 0.12
+			_stun_enemy(enemy,2.0 + rank * 0.12)
 		"bow", "crossbow", "spear", "dagger":
 			enemy.slow = 3.0
 		"staff":
@@ -236,7 +236,7 @@ func cast_skill(branch: String) -> bool:
 	if ability.branch in ["staff", "greatsword", "axe"] or (ability.branch in ["bow", "crossbow", "dagger"] and rank > 0):
 		for other in state.enemies:
 			if other.id != enemy.id and other.alive and not Biomes.neutral(other) and _within_range(_point(enemy), _point(other), 2):
-				_element_hit(other, _player.attack + 4 + rank * 4, "skill", Rules.weapon_element(_player.element), false)
+				_element_hit(other, _player.attack + 4 + rank * 2, "skill", Rules.weapon_element(_player.element), false)
 	_strike_effect(enemy, "ability")
 	_element_hit(enemy, damage, "skill", Rules.weapon_element(_player.element), true)
 	_practice_weapon_hit(str(ability.branch),3)
@@ -249,7 +249,7 @@ func cast_skill(branch: String) -> bool:
 
 # Practice is separate from character XP. Only successful combat actions train.
 static func mastery_required(rank: int) -> int:
-	return 8+2*rank+floori(0.08*rank*rank)
+	return ceili(20.0*pow(1.10,clampi(rank,0,MASTERY_CAP)))
 
 static func technique_required(rank: int) -> int:
 	return 5+3*rank
@@ -444,7 +444,7 @@ func restore(value: Variant) -> bool:
 		if json.parse(value) != OK:
 			return false
 		saved = json.data
-	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == 6 or saved.get("version") == 7 or saved.get("version") == 8 or saved.get("version") == 9 or saved.get("version") == 10 or saved.get("version") == 11 or saved.get("version") == 12 or saved.get("version") == SAVE_VERSION):
+	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == 6 or saved.get("version") == 7 or saved.get("version") == 8 or saved.get("version") == 9 or saved.get("version") == 10 or saved.get("version") == 11 or saved.get("version") == 12 or saved.get("version") == 13 or saved.get("version") == SAVE_VERSION):
 		return false
 	saved = saved.duplicate(true)
 	var old_version: int = int(saved.version)
@@ -462,13 +462,24 @@ func restore(value: Variant) -> bool:
 		saved.version = SAVE_VERSION
 	if saved.get("player") is Dictionary and saved.get("worlds") is Dictionary:
 		if old_version<13: _migrate_city_positions(saved)
-		_prepare_player(saved.player)
 		var player: Dictionary = saved.player
-		if _nonnegative_integer(player.get("level")) and player.level>=1 and _nonnegative_integer(player.get("xp")) and _nonnegative_integer(player.get("nextXp")):
-			var old_threshold: int = 44+(int(player.level)-1)*22
-			if int(player.nextXp)==old_threshold and player.xp<old_threshold:
-				player.nextXp = _level_threshold(int(player.level))
-				player.xp = mini(player.nextXp-1,floori(float(player.xp)/old_threshold*player.nextXp))
+		# Preserve the achieved levels and the fraction of progress, not the old costs.
+		if old_version < 14:
+			if _nonnegative_integer(player.get("level")) and player.level>=1 and _nonnegative_integer(player.get("xp")) and _nonnegative_integer(player.get("nextXp")):
+				var n: int = int(player.level)-1
+				var old_threshold: int = int(player.nextXp)
+				if old_threshold in [44+22*n,44+24*n+floori(0.42*n*n),_level_threshold(int(player.level))] and player.xp<old_threshold:
+					player.nextXp = _level_threshold(int(player.level))
+					player.xp = mini(player.nextXp-1,floori(float(player.xp)/old_threshold*player.nextXp))
+			if player.get("mastery") is Dictionary and player.get("masteryPractice") is Dictionary:
+				for branch in player.mastery:
+					if not _nonnegative_integer(player.mastery[branch]): continue
+					var rank: int = int(player.mastery[branch])
+					if rank>=MASTERY_CAP: continue
+					var previous: int = 8+2*rank+floori(0.08*rank*rank)
+					var practice: int = clampi(int(player.masteryPractice.get(branch,0)),0,previous-1)
+					player.masteryPractice[branch]=floori(float(practice)/previous*mastery_required(rank))
+		_prepare_player(player)
 		for id in Content.MAPS:
 			var map: Dictionary = Content.MAPS[id]
 			if not saved.worlds.has(id):
@@ -555,6 +566,10 @@ func _normalize_avatar(avatar: Dictionary) -> Dictionary:
 		"skin": _color(avatar.get("skin"), "#c78662"),
 		"hair": _color(avatar.get("hair"), "#3b2630"),
 		"tunic": _color(avatar.get("tunic"), "#527d73"),
+		"accent": _color(avatar.get("accent"), "#c69a62"),
+		"eyes": _color(avatar.get("eyes"), "#b5c9b5"),
+		"hairStyle": str(avatar.get("hairStyle","classic")) if avatar.get("hairStyle","classic") in ["classic","cropped","long","braid","bald"] else "classic",
+		"detail": str(avatar.get("detail","none")) if avatar.get("detail","none") in ["none","beard","scar","circlet","cloak"] else "none",
 	}
 
 
@@ -683,11 +698,11 @@ func _update_stats() -> void:
 	var branch_spec: Dictionary = Content.BRANCHES[branch]
 	var combat_class: String = branch_spec.get("combatClass", {"sword": "guardian", "bow": "scout", "staff": "mystic"}.get(branch, "guardian"))
 	var combat: Dictionary = Content.CLASSES[combat_class]
-	_player.attack = int(branch_spec.get("damage", combat.damage)) + (int(_player.level) - 1) * 2 + Content.ITEMS[_player.equipment.weapon].attack + mastery * 2
-	_player.defense = spec.armor + floori((int(_player.level) - 1) * 0.5) + Content.ITEMS[_player.equipment.armor].defense
+	_player.attack = int(branch_spec.get("damage", combat.damage)) + floori((int(_player.level)-1)*0.25) + roundi(float(weapon.attack)*(1.0+mastery*0.025)) + floori((mastery+1)*0.5)
+	_player.defense = spec.armor + floori((int(_player.level) - 1) * 0.15) + Content.ITEMS[_player.equipment.armor].defense
 	if branch == "sword" and _player.equipment.has("shield"):
-		_player.defense += Content.ITEMS[_player.equipment.shield].defense + int(_player.mastery.shield)
-	_player.attack += int(_player.passives.get("ferocity", 0)) * 2
+		_player.defense += Content.ITEMS[_player.equipment.shield].defense + floori(int(_player.mastery.shield)*0.35)
+	_player.attack += ceili(int(_player.passives.get("ferocity", 0))*0.6)
 	for slot in _player.equipment:
 		if slot == "shield" and branch != "sword":
 			continue
@@ -699,12 +714,12 @@ func _update_stats() -> void:
 		var rank: int = int(_player.refinements.get(item_id,0))
 		var quality: int = int(_player.quality.get(item_id,0))
 		if slot == "weapon":
-			_player.attack += rank*3+quality*4
+			_player.attack += rank*2+quality*2
 		else:
 			_player.defense += rank*2+quality*2
 	if _player.pet == "lynx":
 		_player.attack += 6
-	_player.defense += int(_player.passives.get("vigor", 0)) * 2
+	_player.defense += ceili(int(_player.passives.get("vigor", 0))*0.6)
 	if _player.faction == "wardens" and _player.reputation >= 100:
 		_player.defense += 3
 	if _player.equipment.has("accessory"):
@@ -798,8 +813,8 @@ func _remove_item(id: String) -> void:
 
 
 func _level_threshold(level: int) -> int:
-	var n: int = maxi(0,level-1)
-	return 44+24*n+floori(0.42*n*n)
+	var l: int = maxi(1,level)
+	return 15*l*l-45*l+130
 
 
 func _award_xp(amount: int) -> void:
@@ -810,8 +825,8 @@ func _award_xp(amount: int) -> void:
 		_player.nextXp = _level_threshold(_player.level)
 		_player.maxHp += 13
 		_player.maxMana += 7
-		_player.hp = mini(_player.maxHp,_player.hp+maxi(13,ceili(_player.maxHp*0.30)))
-		_player.mana = mini(_player.maxMana,_player.mana+maxi(7,ceili(_player.maxMana*0.30)))
+		_player.hp = mini(_player.maxHp,_player.hp+maxi(13,ceili(_player.maxHp*0.12)))
+		_player.mana = mini(_player.maxMana,_player.mana+maxi(7,ceili(_player.maxMana*0.12)))
 		_sync_unlocks()
 		_update_stats()
 		_effect("level", _player, "Nível %d" % _player.level)
@@ -1819,13 +1834,13 @@ func cast_advanced(branch: String) -> bool:
 		return true
 	_face(_player,_point(enemy))
 	_strike_effect(enemy,"ability")
-	var damage: int = _player.attack*3 + 12 + rank*18
+	var damage: int = roundi(_player.attack*2.5) + 12 + rank*7
 	if skill_data.style in ["guard","burn","stun"] or skill_data.branch == "crossbow":
 		for other in state.enemies:
 			if other.id != enemy.id and other.alive and not Biomes.neutral(other) and _within_range(_point(enemy),_point(other),2):
 				_element_hit(other,int(damage*0.5),"skill",Rules.weapon_element(_player.element),false)
 				if other.alive and skill_data.style == "stun":
-					other.stun = 1.4
+					_stun_enemy(other,1.4)
 	if skill_data.style == "guard":
 		state.cooldowns.guard = 5.0
 	if skill_data.branch == "dagger":
@@ -1833,7 +1848,7 @@ func cast_advanced(branch: String) -> bool:
 	match skill_data.style:
 		"bleed": _apply_dot(enemy,4.0,8+rank*4+int(damage*0.12))
 		"burn": _apply_enemy_affliction(enemy,"burn",4.0,8+rank*4+int(damage*0.12))
-		"stun": enemy.stun = 2.0
+		"stun": _stun_enemy(enemy,2.0)
 		"slow": enemy.slow = 5.0
 	_element_hit(enemy,damage,"skill",Rules.weapon_element(_player.element),true)
 	_practice_weapon_hit(branch,3)
@@ -2007,6 +2022,18 @@ func harvest(plot: int) -> bool:
 	return true
 
 
+func customize_appearance(key: String, value: String) -> bool:
+	if state.is_empty() or not _town() or not key in ["skin","hair","accent","eyes","hairStyle","detail"]:
+		return false
+	var candidate: Dictionary=_player.avatar.duplicate()
+	candidate[key]=value
+	var normalized: Dictionary=_normalize_avatar(candidate)
+	if normalized[key]!=value or normalized[key]==_player.avatar.get(key): return false
+	_player.avatar=normalized
+	_record("Você mudou sua aparência.","info")
+	return true
+
+
 func dye_tunic(color: String) -> bool:
 	if not _town() or _player.gold < 20 or _player.avatar.tunic == color or not color in ["#4c8a77","#9e574d","#6c83ac","#a98249","#8165a2","#c1c9c0","#353d49","#c27c49"]:
 		return false
@@ -2050,9 +2077,13 @@ func claim_achievement(id: String) -> bool:
 	_record("Conquista: "+goal.name,"reward")
 	return true
 
-func _mitigated_damage(raw: int, boss_attack: bool = false) -> int:
+func _stun_enemy(enemy: Dictionary, duration: float) -> void:
+	enemy.stun = maxf(float(enemy.stun),duration*Biomes.control_factor(enemy))
+
+
+func _mitigated_damage(raw: int, boss_attack: bool = false, rank_minimum: float = 0.0) -> int:
 	# Armor remains valuable but cannot neutralize a much stronger enemy.
-	return maxi(2,maxi(raw-int(_player.defense*0.85),ceili(raw*(0.34 if boss_attack else 0.25))))
+	return maxi(2,maxi(raw-int(_player.defense*0.85),ceili(raw*maxf(rank_minimum,0.34 if boss_attack else 0.25))))
 
 
 func toggle_torch() -> bool:
@@ -2354,7 +2385,7 @@ func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false) -> void:
 	var resist: float = Rules.resistance(_player,element,Content.ITEMS)
 	var spec: Dictionary = Content.ENEMY_TYPES[enemy.type]
 	var scaled: int = Biomes.regional_damage(_terrain,spec,raw)
-	var damage: int = maxi(1,roundi(_mitigated_damage(roundi(scaled*Biomes.rank_damage(enemy)),boss)*(1.0-resist)))
+	var damage: int = maxi(1,roundi(_mitigated_damage(roundi(scaled*Biomes.rank_damage(enemy)),boss,Biomes.damage_floor(enemy))*(1.0-resist)))
 	var avoided: bool = state.cooldowns.evade>0
 	var map_before: String = state.mapId
 	_hurt(damage,false,element)
@@ -2385,7 +2416,7 @@ func _element_hit(enemy: Dictionary, raw: int, kind: String, element: String, st
 			_set_status(enemy,"chill",3.0)
 		"lightning":
 			if kind=="rune" or randf()<0.18:
-				enemy.stun = maxf(float(enemy.stun),0.9)
+				_stun_enemy(enemy,0.9)
 				_set_status(enemy,"shock",0.9)
 	return actual
 
@@ -2442,7 +2473,7 @@ func cast_rune(id: String = "") -> bool:
 		_record("Proteção elemental ativa por 12 segundos.","combat")
 		return true
 	_face(_player,_point(enemy))
-	var raw: int = roundi((12.0+_player.level*2.0+int(_player.mastery.staff)*1.2+int(_player.passives.get("arcane",0))*2.0)*float(item.power))+6
+	var raw: int = roundi((12.0+_player.level*0.6+int(_player.mastery.staff)*1.0+int(_player.passives.get("arcane",0))*0.8)*float(item.power))+6
 	var position := _point(enemy)
 	state.effects.append({"kind":"rune_burst","element":element,"x":enemy.x,"y":enemy.y,"originX":_player.x,"originY":_player.y,"ttl":0.5,"area":int(item.area),"text":""})
 	var hit: int = _element_hit(enemy,raw,"rune",element,true)

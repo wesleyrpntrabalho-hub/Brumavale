@@ -99,6 +99,12 @@ func _run() -> void:
 	while p.mastery.sword<5:
 		model._practice_mastery("sword",model.mastery_required(p.mastery.sword))
 	check(p.skills.sword>=1,"unlock sword technique")
+	ui.toggle_panel("legendary")
+	var found_event:bool=false
+	for label in ui._panel_body.find_children("*","Label",true,false):
+		if label.text.contains("A Sombra do Breu"): found_event=true
+	check(found_event,"seasonal event calendar rendered")
+	ui._close_panel()
 	ui.toggle_panel("companions")
 	var recruits:int=0
 	for button in ui._panel_body.find_children("*","Button",true,false):

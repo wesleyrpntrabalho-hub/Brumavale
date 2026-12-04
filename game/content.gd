@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## BRUMAVALE — conteúdo do universo original.
-const CONTENT_VERSION = "1.22.0"
+const CONTENT_VERSION = "1.23.0"
 
 const BASE_MAPS = {
 	"village": {
@@ -7392,6 +7392,7 @@ const CLASSES = {
 }
 
 const ITEMS = {
+	"legend_breu_202612":{"name":"Escama de Varkul · Dezembro 2026","kind":"material","icon":"material","rarity":"Lendário","unique":true,"description":"Troféu exclusivo da primeira Caçada Lendária. A Sombra do Breu foi vencida durante o evento de 04 a 14 de dezembro de 2026. Não concede poder de combate."},
 	# Relicário dos Nove Selos — equipamentos encontrados, não vendidos em lojas.
 	"spoils_caverns_rare": {"name":"Lâmina do Veio","kind":"equipment","slot":"weapon","level":5,"rarity":"Raro","icon":"sword","description":"Aço esverdeado recuperado da primeira galeria.","sell":24,"spoils":"caverns","spoils_rank":"general","tint":"#78d3c7","branch":"sword","mastery":1,"attack":11},
 	"spoils_caverns_epic": {"name":"Escudo da Rocha Viva","kind":"equipment","slot":"shield","level":10,"rarity":"Épico","icon":"shield","description":"Fragmentos de cristal presos em uma placa de ferro.","sell":52,"spoils":"caverns","spoils_rank":"commander","tint":"#78d3c7","branch":"shield","mastery":3,"defense":8},

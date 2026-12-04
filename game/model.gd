@@ -2,6 +2,7 @@ extends RefCounted
 ## Simulação do RPG em quadrículas. A interface cuida dos controles e dos arquivos de save.
 
 const Content = preload("res://game/content.gd")
+const Legends = preload("res://game/legendary_rules.gd")
 const Allies = preload("res://game/ally_rules.gd")
 const Discipline = preload("res://game/mastery_rules.gd")
 const Rules = preload("res://game/combat_rules.gd")
@@ -41,6 +42,9 @@ var _trap_times: Dictionary = {}
 var _ally_move:float=0.0
 var _ally_action:float=0.0
 var _ally_participation:Dictionary={}
+var legendary_clock:Callable
+var _legendary_enemy:Dictionary={}
+var _legendary_window:String=""
 
 
 func start(avatar: Dictionary) -> void:
@@ -69,6 +73,7 @@ func tick(seconds: float) -> void:
 	if state.is_empty():
 		return
 	var dt: float = clampf(seconds, 0, 0.12)
+	_refresh_legendary()
 	state.time += dt
 	if _player.huntReport.active and state.notice==null:
 		_player.huntReport.seconds+=dt
@@ -208,7 +213,7 @@ func interact(point: Vector2i = NO_TILE) -> bool:
 			_action = {"kind": "loot", "id": loot.id}
 			_follow_action()
 			return true
-	for feature in _terrain.get("features", []) + state.get("adventureSites",[]):
+	for feature in _terrain.get("features", []) + state.get("adventureSites",[]) + state.get("legendarySites",[]):
 		if _distance(candidate, _point(feature)) <= reach:
 			_clear_action()
 			_action = {"kind":"feature","id":feature.id}
@@ -630,6 +635,9 @@ func _load_state(saved: Dictionary) -> void:
 	_prepare_player(_player)
 	Discipline.normalize(_player)
 	Allies.normalize(_player)
+	Legends.normalize(_player)
+	_legendary_enemy={}
+	_legendary_window=""
 	for map_id in _worlds:
 		for enemy in _worlds[map_id].enemies:
 			_prepare_enemy_combat(enemy)
@@ -963,6 +971,7 @@ func _destination(id: String, spawn: Dictionary) -> void:
 	# Never carry an attack aimed at a coordinate into a different encounter.
 	for enemy in state.get("enemies",[]): AI.reset(enemy)
 	state.mapId = id
+	_legendary_enemy={}
 	if _player.get("trackedQuest","")=="travel:"+id: _player.trackedQuest=""
 	_terrain = Content.MAPS[id]
 	state.enemies = _worlds[id].enemies
@@ -1199,6 +1208,9 @@ func _face(actor: Dictionary, to: Vector2i) -> void:
 
 func _defeat_enemy(enemy: Dictionary) -> void:
 	AI.clear_warning(enemy)
+	if enemy.has("legendaryEvent"):
+		_legendary_defeat(enemy)
+		return
 	_ally_victory(enemy)
 	if enemy.get("eventEnemy",false):
 		_adventure_defeat(enemy)
@@ -1407,7 +1419,7 @@ func _follow_action() -> void:
 				return
 			goal = func(next: Vector2i): return _within_range(next, point, _player.range)
 		"talk", "loot", "gather", "feature":
-			var entity: Dictionary = _find_id(_terrain.npcs if kind == "talk" else (_terrain.get("resources", []) if kind == "gather" else (_terrain.get("features", [])+state.get("adventureSites",[]) if kind == "feature" else state.loot)), _action.id)
+			var entity: Dictionary = _find_id(_terrain.npcs if kind == "talk" else (_terrain.get("resources", []) if kind == "gather" else (_terrain.get("features", [])+state.get("adventureSites",[])+state.get("legendarySites",[]) if kind == "feature" else state.loot)), _action.id)
 			if entity.is_empty():
 				_clear_action()
 				return
@@ -2734,6 +2746,7 @@ func _trigger_trap(feature: Dictionary) -> void:
 
 
 func _activate_feature(feature: Dictionary) -> bool:
+	if feature.kind=="legendary": return _open_legendary(feature)
 	if feature.kind=="adventure": return _open_adventure(feature)
 	if feature.kind in ["mystery_clue","mystery_seal"]: return _open_mystery(feature)
 	var flags: Dictionary = _player.exploration.flags
@@ -3301,19 +3314,115 @@ func _normalized_adventure_roll(raw: Variant) -> Dictionary:
 	return {"die":die,"bonus":bonus,"dc":dc,"success":die+bonus>=dc}
 
 
+# Timed legendary hunts use the device's UTC clock. Save a high-water mark
+# so an ordinary clock rollback cannot reopen a finished edition.
+func _legendary_now()->int:
+	var observed:int=int(legendary_clock.call()) if legendary_clock.is_valid() else int(Time.get_unix_time_from_system())
+	var now:int=maxi(int(_player.legendary.lastSeen),observed)
+	_player.legendary.lastSeen=now
+	state.legendaryNow=now
+	return now
+
+func _legendary_active(now:int)->String:
+	var active:=PackedStringArray()
+	for id in Legends.EVENTS:
+		if Legends.status(id,now)=="active": active.append(id)
+	return ",".join(active)
+
+func _refresh_legendary()->void:
+	var now:int=_legendary_now()
+	if _legendary_active(now)!=_legendary_window: _sync_legendary()
+
+func _sync_legendary()->void:
+	var now:int=_legendary_now()
+	_legendary_window=_legendary_active(now)
+	state.legendarySites=[]
+	state.enemies=state.enemies.filter(func(e):return not e.has("legendaryEvent"))
+	if not _legendary_enemy.is_empty():
+		var id:String=_legendary_enemy.legendaryEvent
+		if Legends.status(id,now)!="active" or _player.legendary.records[id].completed:
+			if state.targetId==_legendary_enemy.id: _clear_action()
+			_legendary_enemy={}
+		elif state.mapId==Legends.EVENTS[id].arena.map and _legendary_enemy.alive:
+			state.enemies.append(_legendary_enemy)
+	for id in Legends.EVENTS:
+		var spec:Dictionary=Legends.EVENTS[id]
+		var record:Dictionary=_player.legendary.records[id]
+		if Legends.status(id,now)!="active" or record.completed: continue
+		for i in spec.clues.size():
+			if spec.clues[i].map==state.mapId: state.legendarySites.append(Legends.marker(id,i))
+		if state.mapId==spec.arena.map and record.clues.size()==spec.clues.size() and _legendary_enemy.is_empty():
+			state.legendarySites.append(Legends.marker(id,-1))
+
+func _open_legendary(marker:Dictionary)->bool:
+	var id:String=str(marker.get("event",""))
+	if not Legends.EVENTS.has(id) or Legends.status(id,_legendary_now())!="active": return false
+	var spec:Dictionary=Legends.EVENTS[id]
+	var record:Dictionary=_player.legendary.records[id]
+	var part:int=int(marker.get("part",-2))
+	if record.completed or part< -1 or part>=spec.clues.size(): return false
+	var canonical:Dictionary=Legends.marker(id,part)
+	if state.mapId!=canonical.map or _point(marker)!=_point(canonical) or _distance(_point(canonical),_point(_player))>1: return false
+	if _player.level<spec.level:
+		_record("Caçada lendária: nível %d necessário." % spec.level,"quest")
+		return false
+	if part>=0:
+		if part not in record.clues: record.clues.append(part)
+		_open_notice("dialog",canonical.name,canonical.text+"\nVestígios: %d/%d."%[record.clues.size(),spec.clues.size()])
+		return true
+	if record.clues.size()!=spec.clues.size() or not _legendary_enemy.is_empty(): return false
+	var pos:Vector2i=_point(spec.spawn)
+	if _occupied(pos) or pos==_point(_player):
+		var found:bool=false
+		for d in DIRECTIONS:
+			var q:Vector2i=pos+d
+			if _walkable(q) and not _occupied(q) and q!=_point(_player):
+				pos=q
+				found=true
+				break
+		if not found:
+			_record("O covil está bloqueado. Afaste as criaturas e tente novamente.","quest")
+			return false
+	_legendary_enemy={"id":"legendary-foe-"+id,"legendaryEvent":id,"eventEnemy":true,"type":spec.type,"art_type":spec.type,"rank":spec.rank,"optional_encounter":true,"encounter_name":spec.name,"encounter_lore":spec.intro,"x":pos.x,"y":pos.y,"homeX":pos.x,"homeY":pos.y,"hp":spec.hp,"maxHp":spec.hp,"alive":true,"facing":"down","moveWait":0.4,"attackWait":1.2,"stun":0.0,"slow":0.0,"respawn":0.0,"afflictions":{},"shotTimer":0.0,"elementHits":0,"warning":0.0}
+	_sync_legendary()
+	_record(spec.name+" surgiu. Toque na criatura para iniciar o combate.","combat")
+	return true
+
+func _legendary_defeat(enemy:Dictionary)->void:
+	var id:String=enemy.legendaryEvent
+	enemy.alive=false
+	var now:int=_legendary_now()
+	if not Legends.EVENTS.has(id) or _legendary_enemy.is_empty() or enemy.id!=_legendary_enemy.id: return
+	var spec:Dictionary=Legends.EVENTS[id]
+	var record:Dictionary=_player.legendary.records[id]
+	if Legends.status(id,now)=="active" and not record.completed and record.clues.size()==spec.clues.size():
+		_ally_victory(enemy)
+		record.completed=true
+		record.finished=now
+		_add_item(spec.trophy,1)
+		_player.gold+=spec.gold
+		_award_xp(spec.xp)
+		_record("Caçada lendária concluída: "+spec.name+". Troféu exclusivo recebido.","reward")
+		_open_notice("dialog",spec.title,"Troféu recebido: "+Content.ITEMS[spec.trophy].name+"\n%d moedas · %d XP. Esta vitória permanecerá no histórico."%[spec.gold,spec.xp])
+	if state.targetId==enemy.id: _clear_action()
+	_legendary_enemy={}
+	_sync_legendary()
+
+
 func _sync_adventure() -> void:
 	var a: Dictionary=_player.adventure.active
 	state.adventureSites=[]
 	state.enemies=_worlds[state.mapId].enemies.duplicate()
-	if a.is_empty() or a.map!=state.mapId: return
-	state.adventureSites.append(Adventure.marker(a))
-	if a.stage=="combat" and a.has("enemy"):
-		state.enemies.append(a.enemy)
+	if not a.is_empty() and a.map==state.mapId:
+		state.adventureSites.append(Adventure.marker(a))
+		if a.stage=="combat" and a.has("enemy"):
+			state.enemies.append(a.enemy)
+	_sync_legendary()
 
 
 func _adventure_forbidden() -> Dictionary:
 	var occupied: Dictionary={}
-	for e in _terrain.npcs+_terrain.exits+_terrain.get("features",[])+_terrain.get("resources",[]):
+	for e in _terrain.npcs+_terrain.exits+_terrain.get("features",[])+_terrain.get("resources",[])+state.get("legendarySites",[]):
 		occupied[_point(e)]=true
 	for e in state.enemies:
 		occupied[Vector2i(int(e.homeX),int(e.homeY))]=true

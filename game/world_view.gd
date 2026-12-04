@@ -375,7 +375,7 @@ func _rebuild_actors(player: Dictionary, hero_position: Vector2) -> void:
 	for npc in CONTENT.MAPS[_map_id].npcs:
 		if not view_rect.has_point(_foot(_at(npc))): continue
 		_actors.append({"kind": "npc", "foot": _foot(_at(npc)), "data": npc})
-	for feature in CONTENT.MAPS[_map_id].get("features",[])+_state.get("adventureSites",[]):
+	for feature in CONTENT.MAPS[_map_id].get("features",[])+_state.get("adventureSites",[])+_state.get("legendarySites",[]):
 		if view_rect.has_point(_foot(_at(feature))):
 			_actors.append({"kind":"feature","foot":_foot(_at(feature)),"data":feature})
 	for resource in CONTENT.MAPS[_map_id].get("resources",[]):
@@ -843,11 +843,14 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var row: int = Visuals.monster_row(str(enemy.get("art_type",enemy_kind)))
 	if row>=0:
 		_shadow(foot,10.0 if boss else 7.0)
-		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),Color("#dcb3ff") if rare else (Color("#d2a3ef") if elite else (Color.WHITE.lerp(Biomes.color(enemy),0.28) if challenge else Color.WHITE)))
+		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),Color("#c19269") if enemy.has("legendaryEvent") else (Color("#dcb3ff") if rare else (Color("#d2a3ef") if elite else (Color.WHITE.lerp(Biomes.color(enemy),0.28) if challenge else Color.WHITE))))
 	else:
 		var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
 		_draw_new_monster(foot,spec,boss,frame)
-	if enemy.get("eventEnemy",false):
+	if enemy.has("legendaryEvent"):
+		_overlay.draw_arc(foot-Vector2(0,4),15,0,TAU,28,Color("#f9cb77"),2.0)
+		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-35,-48),"LENDÁRIO",HORIZONTAL_ALIGNMENT_CENTER,70,8,Color("#ffe0a6"))
+	elif enemy.get("eventEnemy",false):
 		_overlay.draw_arc(foot-Vector2(0,4),11,0,TAU,24,Color("#ddaa7b"),1.4)
 		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-14,-30),"AMEAÇA",HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#ffd3a6"))
 	if rare:
@@ -1471,6 +1474,11 @@ func _draw_feature(foot: Vector2, data: Dictionary) -> void:
 	var metal := Color("#c4ba94")
 	var gold := Color("#e2ba62")
 	match data.kind:
+		"legendary":
+			_shadow(origin,7)
+			_overlay.draw_colored_polygon(PackedVector2Array([origin+Vector2(0,-13),origin+Vector2(7,-7),origin+Vector2(0,0),origin+Vector2(-7,-7)]),Color("#664d31"))
+			_overlay.draw_polyline(PackedVector2Array([origin+Vector2(0,-13),origin+Vector2(7,-7),origin+Vector2(0,0),origin+Vector2(-7,-7),origin+Vector2(0,-13)]),Color("#ffce7c"),1.5)
+			_overlay.draw_circle(origin+Vector2(0,-7),2,Color("#ffdb93"))
 		"mystery_clue":
 			_shadow(origin,7)
 			_overlay.draw_rect(Rect2(origin+Vector2(-5,-11),Vector2(10,10)),Color("#626975"))

@@ -28,7 +28,7 @@ const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
 const Trade=preload("res://game/trade_rules.gd")
 var _recipe_filter: String="all"
-const TITLES := {"mysteries":"Mistérios do Vale","world":"Mundo Vivo","relics":"Relicário do Vale","appearance":"Aparência do aventureiro","chronicles":"Crônicas dos Nove Selos","adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
+const TITLES := {"legendary":"Caçadas Lendárias","mysteries":"Mistérios do Vale","world":"Mundo Vivo","relics":"Relicário do Vale","appearance":"Aparência do aventureiro","chronicles":"Crônicas dos Nove Selos","adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
 const MapView = preload("res://game/map_view.gd")
 const FeedScroll = preload("res://game/feed_scroll.gd")
 const Visuals = preload("res://game/visuals.gd")
@@ -244,7 +244,7 @@ func is_inventory_open() -> bool:
 
 
 func is_planner_open() -> bool:
-	return _active_panel in ["journal","map","relics","world","factions","mysteries"] and is_instance_valid(_panel) and _panel.visible
+	return _active_panel in ["journal","map","relics","world","factions","mysteries","legendary"] and is_instance_valid(_panel) and _panel.visible
 
 
 func cancel_top() -> bool:
@@ -279,9 +279,9 @@ func toggle_panel(panel_name: String) -> void:
 	_panel_title.tooltip_text = TITLES[panel_name]
 	if panel_name=="inventory":
 		_inventory_filter = "all"
-	_inventory_shade.visible = panel_name in ["inventory","journal","map","relics","world","factions","mysteries"]
+	_inventory_shade.visible = panel_name in ["inventory","journal","map","relics","world","factions","mysteries","legendary"]
 	_inventory_tabs.visible = panel_name=="inventory"
-	_inventory_status.visible = panel_name in ["inventory","journal","map","relics","world","factions","mysteries"]
+	_inventory_status.visible = panel_name in ["inventory","journal","map","relics","world","factions","mysteries","legendary"]
 	_inventory_status.text = ("JOGO PAUSADO  ·  Organize seus equipamentos" if panel_name=="inventory" else ("JOGO PAUSADO  ·  Consulte seu relicário" if panel_name=="relics" else "JOGO PAUSADO  ·  Consulte o clima" if panel_name=="world" else "JOGO PAUSADO  ·  Planeje sua próxima jornada")) if _state.get("network",{}).get("mode","offline")=="offline" else "COOPERATIVO  ·  Mundo em andamento"
 	_layout()
 	_pane_signature = ""
@@ -373,7 +373,7 @@ func update_state(state: Dictionary) -> void:
 				if float(enemy.get("warning",0))>0:
 					advice="! "+AI.MOVES.get(enemy.get("warningKind","burst"),AI.MOVES.burst).name+" · "+AI.MOVES.get(enemy.get("warningKind","burst"),AI.MOVES.burst).hint
 				elif float(enemy.get("shotTimer",0))>0: advice="! Disparo · saia da marca"
-				_target_label.text = "%s · %d/%d PV\n%s" % [("Ameaça: "+enemy_spec.get("name","Alvo") if enemy.get("eventEnemy",false) else Lore.enemy_name(enemy,enemy_spec.get("name", "Alvo"))), enemy.get("hp", 0), enemy.get("maxHp", 0), advice]
+				_target_label.text = "%s · %d/%d PV\n%s" % [(Lore.enemy_name(enemy,enemy_spec.get("name","Alvo")) if enemy.has("legendaryEvent") else ("Ameaça: "+enemy_spec.get("name","Alvo") if enemy.get("eventEnemy",false) else Lore.enemy_name(enemy,enemy_spec.get("name", "Alvo")))), enemy.get("hp", 0), enemy.get("maxHp", 0), advice]
 				_target_label.tooltip_text = Biomes.rank_name(enemy)+" · "+str(enemy.get("encounter_lore",""))+"\nFraquezas: "+Rules.affinity_text(enemy.type,true)+"\nResistências: "+Rules.affinity_text(enemy.type,false)+"\nAtaque: "+Rules.element_name(Rules.attack_element(enemy.type))+"\n"+AI.description(enemy.type)
 				found_target = true
 				break
@@ -1268,6 +1268,8 @@ func _refresh_panel() -> void:
 			signature += str([player.get("gold"),player.get("house"),player.get("farm"),player.get("inventory"),_state.mapId,floori(Time.get_unix_time_from_system()) if not player.get("farm",{}).is_empty() else 0])
 		"chronicles":
 			signature += str([_state.mapId,player.get("discovered"),player.get("exploration",{}).get("flags",{})])
+		"legendary":
+			signature+=str([player.get("legendary",{}).get("records"),player.get("level"),_state.mapId,_legendary_ui_now()/60])
 		"mysteries":
 			signature+=str([player.get("exploration",{}).get("flags"),player.get("mysteryLocks"),_state.mapId,Mysteries.now(player)])
 		"world":
@@ -1318,6 +1320,8 @@ func _refresh_panel() -> void:
 			_render_chronicles(player)
 		"bestiary":
 			_render_bestiary(player)
+		"legendary":
+			_render_legendary(player)
 		"mysteries":
 			_render_mysteries(player)
 		"world":
@@ -1337,6 +1341,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("☀ Mundo Vivo e clima",toggle_panel.bind("world")))
 			_panel_body.add_child(_button("◇ Crônicas de aventura",toggle_panel.bind("adventures")))
 			_panel_body.add_child(_button("✧ Mistérios do Vale",toggle_panel.bind("mysteries")))
+			_panel_body.add_child(_button("✦ Caçadas Lendárias",toggle_panel.bind("legendary")))
 			_panel_body.add_child(_button("✦ Crônicas dos Nove Selos",toggle_panel.bind("chronicles")))
 			_panel_body.add_child(_button("✧ Ficha do personagem",toggle_panel.bind("identity")))
 			_panel_body.add_child(_button("✧ Aparência",toggle_panel.bind("appearance")))
@@ -1357,7 +1362,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
 			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
 			_panel_body.add_child(_button("Salvar e voltar ao início", _command.bind("return_menu")))
-	if _active_panel in ["journal","map","relics","world","commerce","factions","mysteries"]:
+	if _active_panel in ["journal","map","relics","world","commerce","factions","mysteries","legendary"]:
 		_fit_planner_width(_panel_body)
 	# Recalculate after the previous panel minimum size is released.
 	_layout.call_deferred()
@@ -1968,7 +1973,7 @@ func _render_city_shop(player: Dictionary,merchant: String) -> void:
 
 
 func _relayout_inventory() -> void:
-	if _active_panel in ["inventory","journal","map","relics","world","factions","mysteries"]:
+	if _active_panel in ["inventory","journal","map","relics","world","factions","mysteries","legendary"]:
 		_layout.call_deferred()
 
 
@@ -2043,7 +2048,7 @@ func _layout() -> void:
 	if playfield != _playfield_rect:
 		_playfield_rect = playfield
 		playfield_changed.emit(playfield)
-	if _active_panel in ["inventory","journal","map","relics","world","factions","mysteries"]:
+	if _active_panel in ["inventory","journal","map","relics","world","factions","mysteries","legendary"]:
 		var panel_width := minf(screen.x-margin*2,640.0)
 		var panel_height := minf(screen.y-margin*2,710.0)
 		_place(_panel,Vector2((screen.x-panel_width)*0.5,(screen.y-panel_height)*0.5),Vector2(panel_width,panel_height))
@@ -2649,3 +2654,42 @@ func _render_mysteries(player:Dictionary)->void:
 			if remaining>0: card.add_child(_wrap("Nova tentativa em %d minutos do mundo."%remaining,13,QUIET))
 			elif Mysteries.clue_count(id,flags)==2: card.add_child(_wrap("Pistas completas. Procure o selo.",13,GOLD))
 	if found==0: _panel_body.add_child(_wrap("Nenhuma inscrição registrada. Explore o Vale, especialmente os setores mais afastados das estradas.",14,QUIET))
+
+
+func _legendary_ui_now()->int:
+	return maxi(int(_state.get("legendaryNow",0)),int(Time.get_unix_time_from_system()))
+
+func _render_legendary(player:Dictionary)->void:
+	_panel_body.add_child(_wrap("EVENTOS POR TEMPO LIMITADO",18,GOLD))
+	_panel_body.add_child(_wrap("Cada edição dura dez dias reais, com início e encerramento iguais para todos. As pistas e o covil desaparecem no fim do prazo. Troféus e vitórias ficam no seu histórico. A campanha não depende destes desafios.",13,QUIET))
+	var now:int=_legendary_ui_now()
+	var records:Dictionary=player.get("legendary",{}).get("records",{})
+	for id in Model.Legends.EVENTS:
+		var spec:Dictionary=Model.Legends.EVENTS[id]
+		var record:Dictionary=records.get(id,Model.Legends.fresh())
+		var phase:String=Model.Legends.status(id,now)
+		var card:=_entry_body(_panel_body,GOLD if phase=="active" or record.completed else Color("#899678"))
+		var status:String="CONCLUÍDA" if record.completed else ("ATIVA" if phase=="active" else ("EM BREVE" if phase=="upcoming" else "ENCERRADA"))
+		card.add_child(_wrap(status+" · "+spec.title,17,GOLD))
+		card.add_child(_wrap(spec.period,13,QUIET))
+		if phase=="upcoming":
+			card.add_child(_wrap("Começa em "+Model.Legends.remaining(spec.start-now),14,QUIET))
+		elif phase=="active":
+			card.add_child(_wrap("Encerra em "+Model.Legends.remaining(spec.end-now),14,GOLD))
+		card.add_child(_wrap(spec.intro,13))
+		card.add_child(_wrap("Nível mínimo %d · %d PV · recompensa única: %s."%[spec.level,spec.hp,Content.ITEMS[spec.trophy].name],13,GOLD))
+		if record.completed:
+			card.add_child(_wrap("✓ Vitória registrada. Troféu exclusivo preservado.",14,GOLD))
+			continue
+		_practice_bar(card,record.clues.size(),spec.clues.size(),"Vestígios registrados")
+		if phase=="active":
+			for i in spec.clues.size():
+				var loc:Dictionary=spec.clues[i]
+				var found:bool=i in record.clues
+				card.add_child(_wrap(("✓ " if found else "◇ ")+Content.MAPS[loc.map].name+" · "+loc.zone,13,GOLD))
+				if found: card.add_child(_wrap(loc.text,13))
+			if record.clues.size()==spec.clues.size():
+				card.add_child(_wrap("Covil revelado · "+Content.MAPS[spec.arena.map].name+" · "+spec.arena.zone,14,GOLD))
+			if player.level<spec.level: card.add_child(_wrap("Alcance o nível mínimo antes de investigar os vestígios.",13,QUIET))
+		elif phase=="expired":
+			card.add_child(_wrap("Esta edição terminou. Nenhum novo troféu pode ser obtido.",13,QUIET))

@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.22.0: Companheiros
+# BRUMAVALE — 1.23.0: Caçadas Lendárias
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.23.0 — Caçadas Lendárias
+
+- Edições temporárias de dez dias reais, com calendário UTC fixo e histórico permanente. Primeira edição: A Sombra do Breu, de 04/12/2026 às 14h30 até 14/12/2026 às 14h30 (Brasília). Novas edições podem ser acrescentadas em futuras atualizações.
+- Procure três vestígios na Mina do Breu, nas Galerias de Âmbar e no Lago das Raízes; com nível 12 ou superior e todos os vestígios, investigue o covil na Gruta dos Ecos. Varkul possui 6.500 PV, rank Comandante, comportamento de combate existente e uma aparência tonal personalizada.
+- Vitória única: Escama de Varkul · Dezembro 2026, 120 moedas e 220 XP. O troféu é entregue imediatamente para não se perder ao encerrar a edição. Sem bônus de combate no troféu. Fugir ou recarregar a partida reinicia o combate, não as pistas.
+- Menu → Caçadas Lendárias: calendário, contagem regressiva, pistas lidas, localização do covil e edições finalizadas. Ao expirar o evento, pistas e criatura desaparecem, inclusive durante a luta. O jogo offline usa o relógio do dispositivo e grava o maior horário observado; não há servidor antitrapaça.
+- Saves v14 preservados. Sem modificações dos mapas existentes, inimigos normais, arte-base ou curva de progresso.
 
 ## Novidades 1.22.0 — Companheiros
 

@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.17.0: Mundo Vivo
+# BRUMAVALE — 1.18.0: Facções e Reputação
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.18.0 — Facções e Reputação
+
+- Cada uma das três facções tem seis patentes nomeadas, a 0, 25, 50, 100, 200 e 350 pontos de reputação. Benefícios e prêmio dos graus anteriores continuam iguais; as novas patentes de honra não aumentam dano, defesa ou XP.
+- Doze serviços únicos, quatro por organização: patrulhas e um General opcional na Ordem da Vigília; investigação de marcos e entrega de fragmentos no Círculo da Aurora; quatro carregamentos de materiais no Sindicato da Maré. Aceite e entregue em Aurora, com requisitos progressivos de reputação. Caçadas contam somente após aceitar, na região indicada, e alvos de patente são específicos. Marcos já explorados continuam válidos.
+- Menu → Facções e reputação: patente, barra de progresso, serviço atual, recompensas, histórico da cadeia, confiança e reputação regional, estimativa dos descontos já existentes. Painel rolável com pausa solo.
+- Saves v14 preservados: serviços novos começam não aceitos; filiação, reputação, recompensa anterior, exploração e inventário permanecem. Sem novos multiplicadores de combate, XP ou mudanças de arte.
+
 
 ## Novidades 1.17.0 — Mundo Vivo
 

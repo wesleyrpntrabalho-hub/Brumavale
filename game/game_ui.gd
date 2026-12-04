@@ -5,6 +5,7 @@ signal action(name: String, payload: Variant)
 
 const Content = preload("res://game/content.gd")
 const Model = preload("res://game/model.gd")
+const Factions = preload("res://game/faction_rules.gd")
 const Calendar = preload("res://game/world_calendar.gd")
 const Lore = preload("res://game/living_rules.gd")
 const Living = preload("res://game/living_world.gd")
@@ -242,7 +243,7 @@ func is_inventory_open() -> bool:
 
 
 func is_planner_open() -> bool:
-	return _active_panel in ["journal","map","relics","world"] and is_instance_valid(_panel) and _panel.visible
+	return _active_panel in ["journal","map","relics","world","factions"] and is_instance_valid(_panel) and _panel.visible
 
 
 func cancel_top() -> bool:
@@ -277,9 +278,9 @@ func toggle_panel(panel_name: String) -> void:
 	_panel_title.tooltip_text = TITLES[panel_name]
 	if panel_name=="inventory":
 		_inventory_filter = "all"
-	_inventory_shade.visible = panel_name in ["inventory","journal","map","relics","world"]
+	_inventory_shade.visible = panel_name in ["inventory","journal","map","relics","world","factions"]
 	_inventory_tabs.visible = panel_name=="inventory"
-	_inventory_status.visible = panel_name in ["inventory","journal","map","relics","world"]
+	_inventory_status.visible = panel_name in ["inventory","journal","map","relics","world","factions"]
 	_inventory_status.text = ("JOGO PAUSADO  ·  Organize seus equipamentos" if panel_name=="inventory" else ("JOGO PAUSADO  ·  Consulte seu relicário" if panel_name=="relics" else "JOGO PAUSADO  ·  Consulte o clima" if panel_name=="world" else "JOGO PAUSADO  ·  Planeje sua próxima jornada")) if _state.get("network",{}).get("mode","offline")=="offline" else "COOPERATIVO  ·  Mundo em andamento"
 	_layout()
 	_pane_signature = ""
@@ -1255,7 +1256,7 @@ func _refresh_panel() -> void:
 		"professions":
 			signature += str([_state.mapId,player.get("professions"),player.get("inventory"),player.get("gold"),_recipe_filter])
 		"factions":
-			signature += str([player.get("faction"),player.get("reputation"),player.get("factionReward"),_state.mapId])
+			signature += str([player.get("faction"),player.get("reputation"),player.get("factionReward"),player.get("factionService"),player.get("inventory"),player.get("exploration",{}).get("flags"),player.get("localReputation"),player.get("adventure",{}).get("regions"),_state.mapId])
 		"coop":
 			signature += str(_state.get("network",{}))
 		"commerce":
@@ -1350,7 +1351,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
 			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
 			_panel_body.add_child(_button("Salvar e voltar ao início", _command.bind("return_menu")))
-	if _active_panel in ["journal","map","relics","world","commerce"]:
+	if _active_panel in ["journal","map","relics","world","commerce","factions"]:
 		_fit_planner_width(_panel_body)
 	# Recalculate after the previous panel minimum size is released.
 	_layout.call_deferred()
@@ -1745,22 +1746,83 @@ func _render_recipe(parent: Container,id: String,player: Dictionary,town: bool) 
 
 
 func _render_factions(player: Dictionary) -> void:
-	_panel_body.add_child(_wrap("Aliste-se na capital Vigília de Aurora. A escolha é permanente. Graus: 25, 50 e 100 de reputação.",14,QUIET))
+	_panel_body.add_child(_wrap("Aliste-se na Vigília de Aurora. A escolha é permanente; seus atos nas regiões continuam independentes da sua facção. Os benefícios originais permanecem.",14,QUIET))
 	for id in Content.FACTIONS:
-		var spec: Dictionary = Content.FACTIONS[id]
-		var entry := _entry_body(_panel_body,Color(spec.color))
-		entry.add_child(_label(spec.name,17,Color(spec.color),true))
-		entry.add_child(_wrap(spec.description+"
-"+spec.benefit,13,QUIET))
-		if player.faction == id:
-			entry.add_child(_wrap("Reputação %d · Recompensa: %s" % [player.reputation,Content.ITEMS[spec.reward].name],14,GOLD))
-			var claim := _button("Receber prêmio do grau 2",_command.bind("claim_faction"))
-			claim.disabled = player.factionReward or player.reputation < 50 or _state.mapId != "capital"
+		var spec:Dictionary=Content.FACTIONS[id]
+		var entry:=_entry_body(_panel_body,Color(spec.color))
+		entry.add_child(_wrap(spec.name,18,Color(spec.color)))
+		entry.add_child(_wrap(spec.description+"\n"+spec.benefit,13,QUIET))
+		if player.faction==id:
+			var rank:int=Factions.rank(player.reputation)
+			entry.add_child(_wrap("PATENTE · "+Factions.TITLES[id][rank],16,GOLD))
+			entry.add_child(_wrap("Reputação: %d  ·  Grau %d/5"%[player.reputation,rank],14))
+			if rank<Factions.RANKS.size()-1:
+				var base:int=Factions.RANKS[rank]
+				var next:int=Factions.RANKS[rank+1]
+				_practice_bar(entry,player.reputation-base,next-base,"Próxima: "+Factions.TITLES[id][rank+1])
+			else: entry.add_child(_wrap("Patente máxima alcançada.",13,GOLD))
+			entry.add_child(_wrap("Prêmio do grau 2: "+Content.ITEMS[spec.reward].name,13,QUIET))
+			var claim:=_button("Prêmio recebido" if player.factionReward else "Receber prêmio do grau 2",_command.bind("claim_faction"))
+			claim.disabled=player.factionReward or player.reputation<50 or _state.mapId!="capital"
 			entry.add_child(claim)
+			_render_faction_service(entry,player,id)
 		elif player.faction.is_empty():
-			var join := _button("Alistar-se",_command.bind("join_faction",id))
-			join.disabled = _state.mapId != "capital"
+			var join:=_button("Alistar-se permanentemente",_command.bind("join_faction",id))
+			join.disabled=_state.mapId!="capital"
 			entry.add_child(join)
+		else: entry.add_child(_wrap("Não afiliado",12,QUIET))
+	_panel_body.add_child(_wrap("REPUTAÇÃO REGIONAL",17,GOLD))
+	_panel_body.add_child(_wrap("Missões locais e histórias emergentes podem mudar a confiança. A confiança e os serviços locais influenciam descontos nos mercados, independentemente da facção.",13,QUIET))
+	for region in ["village","harbor","capital"]:
+		var card:=_entry_body(_panel_body)
+		var rep:int=player.get("localReputation",{}).get(region,0)
+		var memory:Dictionary=player.get("adventure",{}).get("regions",{}).get(region,{})
+		var trust:int=memory.get("trust",0)
+		var danger:int=memory.get("danger",0)
+		var discount:float=minf(0.15,floori(float(rep)/5)*0.03)+minf(0.05,maxi(0,trust)/4.0*0.01)
+		card.add_child(_wrap(Content.MAPS[region].name,15,GOLD))
+		card.add_child(_wrap("Serviços: %d · Confiança: %d · Perigo: %d"%[rep,trust,danger],13))
+		card.add_child(_wrap("Desconto por reputação/confiança: até %.1f%% (sujeito ao preço mínimo)."%[discount*100],12,QUIET))
+
+
+func _render_faction_service(entry:Container,player:Dictionary,id:String)->void:
+	var service:Dictionary=player.get("factionService",{})
+	var index:int=service.get("completed",0)
+	var list:Array=Factions.MISSIONS[id]
+	entry.add_child(_wrap("CADEIA DE SERVIÇOS · %d/%d"%[index,list.size()],15,GOLD))
+	entry.add_child(_wrap("Quatro missões únicas. Sem XP adicional nem bônus cumulativo de combate.",12,QUIET))
+	for i in list.size():
+		var mission:Dictionary=list[i]
+		if i<index:
+			entry.add_child(_wrap("✓ "+mission.title+" · Concluído",13,QUIET))
+		elif i>index:
+			entry.add_child(_wrap("◇ "+mission.title+" · Requer serviço anterior e %d reputação"%Factions.REQUIREMENTS[i],12,QUIET))
+		else:
+			var active:bool=service.get("active",false)
+			var count:int=Factions.progress(mission,player) if active else 0
+			entry.add_child(_wrap(mission.title,16,GOLD))
+			entry.add_child(_wrap(mission.story,13))
+			match mission.kind:
+				"hunt":
+					entry.add_child(_wrap("%s · %s · %d derrotas após aceitar"%[Content.MAPS[mission.map].name,Content.ENEMY_TYPES[mission.species].name,mission.count],13))
+				"rank":
+					entry.add_child(_wrap(Content.MAPS[mission.map].name+" · Derrote um General após aceitar",13))
+				"deliver":
+					for material in mission.materials:
+						entry.add_child(_wrap("%s · %d/%d"%[Content.ITEMS[material].name,mini(int(player.inventory.get(material,0)),int(mission.materials[material])),mission.materials[material]],13))
+				"survey":
+					for zone in Content.MAPS[mission.map].zones:
+						if zone.marker in mission.markers: entry.add_child(_wrap(("✓ " if player.exploration.flags.get(zone.marker,false) else "◇ ")+zone.name,13))
+			entry.add_child(_wrap("Recompensa: +%d reputação · %d× %s"%[mission.rep,mission.quantity,Content.ITEMS[mission.gift].name],13,GOLD))
+			if active:
+				_practice_bar(entry,count,mission.count,"Objetivo",count>=mission.count)
+				var finish:=_button("Entregar serviço em Aurora",_command.bind("claim_faction_service"))
+				finish.disabled=count<mission.count or _state.mapId!="capital"
+				entry.add_child(finish)
+			else:
+				var accept:=_button("Aceitar serviço · %d reputação"%Factions.REQUIREMENTS[i],_command.bind("accept_faction_service"))
+				accept.disabled=player.reputation<Factions.REQUIREMENTS[i] or _state.mapId!="capital"
+				entry.add_child(accept)
 
 
 func _render_coop() -> void:
@@ -1881,7 +1943,7 @@ func _render_city_shop(player: Dictionary,merchant: String) -> void:
 
 
 func _relayout_inventory() -> void:
-	if _active_panel in ["inventory","journal","map","relics","world"]:
+	if _active_panel in ["inventory","journal","map","relics","world","factions"]:
 		_layout.call_deferred()
 
 
@@ -1956,7 +2018,7 @@ func _layout() -> void:
 	if playfield != _playfield_rect:
 		_playfield_rect = playfield
 		playfield_changed.emit(playfield)
-	if _active_panel in ["inventory","journal","map","relics","world"]:
+	if _active_panel in ["inventory","journal","map","relics","world","factions"]:
 		var panel_width := minf(screen.x-margin*2,640.0)
 		var panel_height := minf(screen.y-margin*2,710.0)
 		_place(_panel,Vector2((screen.x-panel_width)*0.5,(screen.y-panel_height)*0.5),Vector2(panel_width,panel_height))

@@ -329,6 +329,12 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"join_faction":
 			model.join_faction(payload)
 			_save_game()
+		"accept_faction_service":
+			model.accept_faction_service()
+			_save_game()
+		"claim_faction_service":
+			model.claim_faction_service()
+			_save_game()
 		"claim_faction":
 			model.claim_faction()
 			_save_game()

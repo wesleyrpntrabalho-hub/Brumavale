@@ -3,6 +3,7 @@ extends RefCounted
 
 const Content = preload("res://game/content.gd")
 const Rules = preload("res://game/combat_rules.gd")
+const Factions = preload("res://game/faction_rules.gd")
 const Calendar = preload("res://game/world_calendar.gd")
 const Trade = preload("res://game/trade_rules.gd")
 const AI = preload("res://game/enemy_ai.gd")
@@ -1232,6 +1233,7 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 	if not jewel.is_empty() and randf()<(0.12 if boss else 0.04): items[jewel]=1
 	if not challenge: _player.bestiary[enemy.type] = int(_player.bestiary.get(enemy.type,0))+1
 	_reputation("wardens", 8 if boss else 1)
+	_faction_hunt(enemy,challenge)
 	state.loot.append({"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "rolls":rolls, "affixes":affixes,"rareCorpse":rare, "corpseType":enemy.type,"gold": roundi(float(spec.gold)*(float(Biomes.RANKS[rank].xp) if challenge else 1.0)*(1.15 if _player.faction=="traders" and _player.reputation>=100 else 1.0))})
 	_next_loot_id += 1
 	var overlevel: int = maxi(0,int(_player.level)-int(_terrain.get("max_level",_player.level))-3)
@@ -1816,6 +1818,7 @@ func _prepare_player(player: Dictionary) -> void:
 		player.faction = ""
 	player.reputation = maxi(0,int(player.get("reputation",0)))
 	player.factionReward = bool(player.get("factionReward",false))
+	Factions.normalize(player)
 	Calendar.prepare(player)
 	player.stamina = clampf(float(player.get("stamina",100.0)),0,100)
 	player.torchTime = clampf(float(player.get("torchTime",0.0)),0,TORCH_SECONDS)
@@ -1916,13 +1919,17 @@ func join_faction(id: String) -> bool:
 		_record("Escolha uma facção na Vigília de Aurora. A adesão é permanente.")
 		return false
 	_player.faction = id
+	Factions.normalize(_player)
 	_record("Você se juntou a "+Content.FACTIONS[id].name,"reward")
 	return true
 
 
 func _reputation(id: String, amount: int) -> void:
 	if _player.faction == id:
+		var old_rank:int=Factions.rank(_player.reputation)
 		_player.reputation += amount
+		var new_rank:int=Factions.rank(_player.reputation)
+		if new_rank>old_rank: _record("Nova patente: "+Factions.TITLES[id][new_rank]+".","reward")
 		_update_stats()
 
 
@@ -1933,6 +1940,47 @@ func claim_faction() -> bool:
 	_add_item(Content.FACTIONS[_player.faction].reward,1)
 	_record("Você recebeu a recompensa da facção.","reward")
 	return true
+
+
+func accept_faction_service() -> bool:
+	if state.is_empty() or state.mapId!="capital" or _player.faction.is_empty(): return false
+	var service:Dictionary=_player.factionService
+	var index:int=service.completed
+	var spec:Dictionary=Factions.mission(_player.faction,index)
+	if spec.is_empty() or service.active or _player.reputation<Factions.REQUIREMENTS[index]: return false
+	service.active=true
+	service.kills=0
+	_record("Serviço da facção: "+spec.title,"quest")
+	return true
+
+
+func _faction_hunt(enemy:Dictionary,challenge:bool)->void:
+	var service:Dictionary=_player.factionService
+	if not service.active: return
+	var spec:Dictionary=Factions.mission(_player.faction,service.completed)
+	if Factions.matches(spec,state.mapId,enemy,challenge) and service.kills<int(spec.count):
+		service.kills+=1
+		if service.kills==spec.count: _record("Serviço pronto para entrega em Aurora: "+spec.title,"quest")
+
+
+func claim_faction_service() -> bool:
+	if state.is_empty() or state.mapId!="capital" or _player.faction.is_empty(): return false
+	var service:Dictionary=_player.factionService
+	var spec:Dictionary=Factions.mission(_player.faction,service.completed)
+	if not service.active or spec.is_empty() or Factions.progress(spec,_player)<int(spec.count): return false
+	if spec.kind=="deliver":
+		for id in spec.materials:
+			if _quest_item_reserved(id): return false
+		for id in spec.materials:
+			for i in spec.materials[id]: _remove_item(id)
+	service.completed+=1
+	service.active=false
+	service.kills=0
+	_add_item(spec.gift,spec.quantity)
+	_reputation(_player.faction,spec.rep)
+	_record("Serviço concluído: "+spec.title+" · +%d reputação."%spec.rep,"reward")
+	return true
+
 
 func _step_delay() -> float:
 	var delay: float = Content.MOUNTS[_player.mount].speed if Content.MOUNTS.has(_player.mount) and _nearest_enemy(5).is_empty() else GRID_STEP

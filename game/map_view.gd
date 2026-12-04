@@ -1,6 +1,7 @@
 extends Control
 const C = preload("res://game/content.gd")
 const Biomes = preload("res://game/biomes.gd")
+const Tracker = preload("res://game/quest_tracker.gd")
 var _state: Dictionary = {}
 var _world := false
 var _detail := false
@@ -21,6 +22,7 @@ func _draw() -> void:
 	var map_id: String = _state.mapId
 	var discovered: Dictionary = player.get("discovered",{})
 	var flags: Dictionary = player.get("exploration",{}).get("flags",{})
+	var plan:Dictionary=Tracker.plan(_state,Tracker.current(_state))
 	if _world:
 		var region: String = C.MAPS[map_id].get("root_region",map_id)
 		for id in C.MAPS:
@@ -32,6 +34,13 @@ func _draw() -> void:
 				if other.has("root_region"): continue
 				var b := Vector2(other.world_pos[0]/9.0,other.world_pos[1]/4.0) * (size-Vector2(48,36)) + Vector2(24,18)
 				draw_line(a,b,Color("#65766b"),2)
+		for step in plan.steps:
+			var source:Dictionary=C.MAPS[C.MAPS[step.from].get("root_region",step.from)]
+			var target:Dictionary=C.MAPS[C.MAPS[step.to].get("root_region",step.to)]
+			if source.id==target.id: continue
+			var a:=Vector2(source.world_pos[0]/9.0,source.world_pos[1]/4.0)*(size-Vector2(48,36))+Vector2(24,18)
+			var b:=Vector2(target.world_pos[0]/9.0,target.world_pos[1]/4.0)*(size-Vector2(48,36))+Vector2(24,18)
+			draw_line(a,b,Color("#f0c689"),3)
 		for id in C.MAPS:
 			var m: Dictionary = C.MAPS[id]
 			if m.has("root_region"): continue
@@ -101,4 +110,10 @@ func _draw() -> void:
 			draw_circle(center,5,Color("#483358"))
 			draw_arc(center,5,0,TAU,20,Color("#debcff"),1.7)
 			draw_circle(center,2,Color("#ead4ff"))
+		var next:Dictionary=plan.next
+		if not next.is_empty() and area.has_point(next.point):
+			var center:=origin+(Vector2(next.point)+Vector2(.5,.5))*scale_factor
+			draw_circle(center,7,Color("#151f24"))
+			draw_arc(center,7,0,TAU,24,Color("#f0c689"),2.0)
+			draw_colored_polygon(PackedVector2Array([center+Vector2(0,-4),center+Vector2(4,0),center+Vector2(0,4),center+Vector2(-4,0)]),Color("#f5d78a"))
 		draw_circle(origin+(Vector2(player.x,player.y)+Vector2(0.5,0.5))*scale_factor,4,Color.WHITE)

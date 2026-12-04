@@ -70,6 +70,19 @@ func _render_profile(mobile:bool) -> void:
 			await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png("res://dist/Brumavale-Personagem.png")==OK,"save creator preview")
 	main._start_game({"name":"Ari","classId":"guardian"})
+	if mobile:
+		main.model.track_quest("campaign")
+		main.ui.update_state(main.model.state)
+		main.ui.toggle_panel("journal")
+		var journal:Image=await _capture()
+		check(journal.save_png("res://dist/Brumavale-Diario.png")==OK,"save journey journal")
+		main.model.track_quest("travel:forest")
+		main.ui.update_state(main.model.state)
+		main.ui.toggle_panel("map")
+		var atlas:Image=await _capture()
+		check(atlas.save_png("res://dist/Brumavale-Rotas.png")==OK,"save journey routes")
+		main.ui._close_panel()
+		main.model.track_quest("")
 	main.model._destination("cave", {"x":18,"y":12})
 	var p: Dictionary = main.model.state.player
 	p.worldMinutes = 480

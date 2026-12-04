@@ -64,7 +64,7 @@ func _process(delta: float) -> void:
 		return
 	network.tick(model,delta)
 	if network.mode in ["joining","client"]:
-		if not _blocking_input() and not ui.is_inventory_open() and not _directions.is_empty():
+		if not _blocking_input() and not ui.is_inventory_open() and not ui.is_planner_open() and not _directions.is_empty():
 			network.send("move",_directions.values().back())
 		if not network.snapshot.is_empty():
 			world._update_view(network.snapshot,delta)
@@ -78,9 +78,10 @@ func _process(delta: float) -> void:
 	model.state.network = network.info()
 	model.state.muted = audio.muted
 	var inventory_open: bool = ui.is_inventory_open()
-	var paused: bool = inventory_open and network.mode=="offline"
+	var planner_open: bool = ui.is_planner_open()
+	var paused: bool = (inventory_open or planner_open) and network.mode=="offline"
 	model.state.paused = paused
-	if inventory_open:
+	if inventory_open or planner_open:
 		_directions.clear()
 	if not _blocking_input() and not paused:
 		if not _directions.is_empty():
@@ -129,8 +130,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and not event.pressed:
 		_directions.erase(event.physical_keycode)
 		return
-	if ui.is_inventory_open():
-		if (event is InputEventKey and event.pressed and event.physical_keycode==KEY_B) or event.is_action_pressed("ui_cancel"):
+	if ui.is_inventory_open() or ui.is_planner_open():
+		if (event is InputEventKey and event.pressed and event.physical_keycode in [KEY_B,KEY_J,KEY_M]) or event.is_action_pressed("ui_cancel"):
 			ui.cancel_top()
 		get_viewport().set_input_as_handled()
 		return
@@ -307,6 +308,13 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"harvest":
 			model.harvest(int(payload))
 			_save_game()
+		"track_quest":
+			if _playing and model.track_quest(str(payload)):
+				_save_game()
+				ui.update_state(model.state)
+		"follow_quest":
+			if _playing and not _blocking_input():
+				model.follow_tracked_quest()
 		"city_visit":
 			if model.state.mapId=="village": model.talk(str(payload))
 		"city_rest":
@@ -349,7 +357,7 @@ func handle_action(name: String, payload: Variant = null) -> void:
 
 
 func _run_action(callback: Callable, message: String) -> void:
-	if not _playing or _blocking_input() or ui.is_inventory_open():
+	if not _playing or _blocking_input() or ui.is_inventory_open() or ui.is_planner_open():
 		return
 	var log: Array = model.state.log
 	var before: Dictionary = log.front() if not log.is_empty() else {}

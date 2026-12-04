@@ -6,6 +6,7 @@ const Rules = preload("res://game/combat_rules.gd")
 const Lore = preload("res://game/living_rules.gd")
 const Living = preload("res://game/living_world.gd")
 const Adventure = preload("res://game/adventure_director.gd")
+const Tracker = preload("res://game/quest_tracker.gd")
 const DIRECTIONS = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT]
 const NO_TILE = Vector2i(-1, -1)
 const Biomes = preload("res://game/biomes.gd")
@@ -128,6 +129,37 @@ func go_to(point: Vector2i) -> bool:
 		return false
 	_clear_action()
 	_action = {"kind": "walk", "point": point}
+	_follow_action()
+	return not _action.is_empty()
+
+
+func track_quest(id: String) -> bool:
+	if state.is_empty(): return false
+	if id.is_empty():
+		_player.trackedQuest=""
+		return true
+	var entry:Dictionary=Tracker.entry(state,id)
+	if entry.is_empty() or entry.status in ["complete","locked"]: return false
+	_player.trackedQuest=id
+	return true
+
+
+func follow_tracked_quest() -> bool:
+	if state.is_empty() or state.notice!=null: return false
+	var plan:Dictionary=Tracker.plan(state,Tracker.current(state))
+	var next:Dictionary=plan.next
+	if next.is_empty() or not str(next.block).is_empty():
+		_record("Nenhum caminho orientado disponível neste momento.")
+		return false
+	var point:Vector2i=next.point
+	if next.kind=="gate": return go_to(point)
+	# Walking to a marker never attacks, opens a conversation, consumes a
+	# resource or activates a passage. Those are explicit player actions.
+	if _distance(_point(_player),point)<=1:
+		_record("Você já está perto do objetivo. Interaja quando estiver pronto.")
+		return true
+	_clear_action()
+	_action={"kind":"track_walk","point":point}
 	_follow_action()
 	return not _action.is_empty()
 
@@ -844,6 +876,7 @@ func _clear_action() -> void:
 
 func _destination(id: String, spawn: Dictionary) -> void:
 	state.mapId = id
+	if _player.get("trackedQuest","")=="travel:"+id: _player.trackedQuest=""
 	_terrain = Content.MAPS[id]
 	state.enemies = _worlds[id].enemies
 	state.loot = _worlds[id].loot
@@ -1287,6 +1320,14 @@ func _follow_action() -> void:
 					_pickup(entity)
 				return
 			goal = func(next: Vector2i): return _distance(next, point) <= 1
+		"track_walk":
+			var point:Vector2i=_action.point
+			if _distance(origin,point)<=1:
+				_clear_action()
+				return
+			var gate_points:Dictionary={}
+			for gate in _terrain.exits: gate_points[_point(gate)]=true
+			goal=func(next:Vector2i): return _distance(next,point)<=1 and not gate_points.has(next)
 		_:
 			var point: Vector2i = _action.point
 			if origin == point:
@@ -1555,6 +1596,8 @@ func _hunt_supply(id: String) -> void:
 
 
 func _prepare_player(player: Dictionary) -> void:
+	var tracked:Variant=player.get("trackedQuest","")
+	player.trackedQuest=tracked if tracked is String and Tracker.valid_id(tracked) else ""
 	_prepare_living_player(player)
 	_prepare_adventure(player)
 	player.afflictions = _normalized_status(player.get("afflictions",{}))
@@ -3049,6 +3092,7 @@ func _adventure_defeat(enemy: Dictionary) -> void:
 
 func _skip_adventure_offer() -> bool:
 	Adventure.skip(_player.adventure)
+	if _player.trackedQuest=="adventure": _player.trackedQuest=""
 	_clear_action()
 	_sync_adventure()
 	state.notice=null
@@ -3077,6 +3121,7 @@ func _finish_adventure(result: String) -> bool:
 		_add_item(scene.reward,1)
 		reward="\n"+("%d moedas · " % gold if gold>0 else "")+"%d XP · %s" % [xp,Content.ITEMS[scene.reward].name]
 	var h: Dictionary=Adventure.record_outcome(data,a,result)
+	if _player.trackedQuest=="adventure": _player.trackedQuest=""
 	_clear_action()
 	_sync_adventure()
 	_record(("Aventura encerrada · " if result=="lost" else "Aventura concluída · ")+h.title,"quest")

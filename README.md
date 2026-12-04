@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.12.0: A Jornada do Vale
+# BRUMAVALE — 1.13.0: Caminhos e Jornadas
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.13.0 — Caminhos e Jornadas
+
+- Diário unificado das 60 missões fixas mais a aventura emergente em andamento: filtros de missões em curso, disponíveis, concluídas e todas (incluindo bloqueadas com requisitos). Mostra a abordagem escolhida, objetivos, testes de d20 e desfechos.
+- Rastreie uma jornada para acompanhar o objetivo atual no HUD e no Atlas. A indicação acompanha a entrega, caçada, recuperação de troféu, marcos ou desdobramentos da história. Nenhuma alteração na dificuldade, recompensas, campanhas ou geração de aventuras.
+- Planeje rotas legais entre regiões, incluindo destinos livres pelo Atlas. Próxima passagem, coordenadas, nível recomendado e ferramentas/requisitos são indicados; o Atlas marca os pontos e conexões em dourado. Rotas subterrâneas respeitam descobertas, chaves, mecanismos e passagens secretas. O atalho de caminhada usa o caminho original, sem teleporte, ataque ou interação automática com NPCs e mecanismos.
+- Diário e Atlas em painel amplo, com rolagem por toque e pausa no modo offline. O grupo online mantém o mundo em andamento.
+- Guarda a jornada selecionada no save v14 (campo opcional); os saves 1.12.0 abrem diretamente. Toda a pixel art, animações, câmera, iluminação, sprites, tocha, personalização, mapas e colisões da 1.12.0 mantidos integralmente.
 
 ## Novidades 1.12.0 — A Jornada do Vale
 

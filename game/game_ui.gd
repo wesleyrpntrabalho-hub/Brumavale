@@ -10,6 +10,7 @@ const Living = preload("res://game/living_world.gd")
 const Adventure = preload("res://game/adventure_director.gd")
 const Rules = preload("res://game/combat_rules.gd")
 const Biomes = preload("res://game/biomes.gd")
+const Tracker = preload("res://game/quest_tracker.gd")
 
 const INK := Color("0d1219")
 const PAPER := Color("f4e8d0")
@@ -82,6 +83,8 @@ var _tabs: Dictionary = {}
 var _bars: Dictionary = {}
 var _meter_labels: Dictionary = {}
 var _active_panel := ""
+var _journal_filter := "active"
+var _destinations_heading: Label
 var _pane_signature := ""
 var _shop_signature := ""
 var _city_shop_tab := "buy"
@@ -226,11 +229,15 @@ func is_modal_open() -> bool:
 
 
 func is_interaction_blocked() -> bool:
-	return is_modal_open() or is_inventory_open() or not _play.visible
+	return is_modal_open() or is_inventory_open() or is_planner_open() or not _play.visible
 
 
 func is_inventory_open() -> bool:
 	return _active_panel=="inventory" and is_instance_valid(_panel) and _panel.visible
+
+
+func is_planner_open() -> bool:
+	return _active_panel in ["journal","map"] and is_instance_valid(_panel) and _panel.visible
 
 
 func cancel_top() -> bool:
@@ -265,10 +272,10 @@ func toggle_panel(panel_name: String) -> void:
 	_panel_title.tooltip_text = TITLES[panel_name]
 	if panel_name=="inventory":
 		_inventory_filter = "all"
-	_inventory_shade.visible = panel_name=="inventory"
+	_inventory_shade.visible = panel_name in ["inventory","journal","map"]
 	_inventory_tabs.visible = panel_name=="inventory"
-	_inventory_status.visible = panel_name=="inventory"
-	_inventory_status.text = "JOGO PAUSADO  ·  Organize seus equipamentos" if _state.get("network",{}).get("mode","offline")=="offline" else "COOPERATIVO  ·  Mundo em andamento"
+	_inventory_status.visible = panel_name in ["inventory","journal","map"]
+	_inventory_status.text = ("JOGO PAUSADO  ·  Organize seus equipamentos" if panel_name=="inventory" else "JOGO PAUSADO  ·  Planeje sua próxima jornada") if _state.get("network",{}).get("mode","offline")=="offline" else "COOPERATIVO  ·  Mundo em andamento"
 	_layout()
 	_pane_signature = ""
 	_panel_scroll.scroll_vertical = 0
@@ -341,6 +348,11 @@ func update_state(state: Dictionary) -> void:
 	var adventure: Dictionary=player.get("adventure",{}).get("active",{})
 	if not adventure.is_empty() and adventure.map==map_id:
 		objective="◇ "+Adventure.SCENES[adventure.kind].title+" · "+Adventure.stage_title(adventure)+" · Diário"
+	var tracked:Dictionary=Tracker.current(state)
+	if not tracked.is_empty() and tracked.status in ["active","available"]:
+		objective="◇ "+tracked.title+" · "+tracked.hint
+		if not tracked.map.is_empty() and tracked.map!=map_id:
+			objective="◇ "+Content.MAPS[tracked.map].name+" · "+tracked.hint
 	_objective_label.text = objective
 	_objective_label.tooltip_text=objective
 	_money.text = "%d moedas" % player.get("gold",0)
@@ -1214,15 +1226,15 @@ func _refresh_panel() -> void:
 		"inventory":
 			signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"),player.get("refinements"),player.get("quality"),player.get("affixes"),player.get("setCounts"),_state.mapId,_inventory_filter,player.get("selectedRune"),player.get("afflictions"),player.get("torchLit"),ceili(float(player.get("torchTime",0))),ceili(float(_state.get("cooldowns",{}).get("healthPotion",0))),ceili(float(_state.get("cooldowns",{}).get("manaPotion",0)))])
 		"journal":
-			signature += str([quest, log, _state.get("mapId"), player.get("inventory"),player.get("exploration"),player.get("sideQuests"),player.get("localReputation"),_adventure_signature(player),player.get("adventure",{}).get("history")])
+			signature += str([quest, log, _state.get("mapId"), player.get("inventory"),player.get("exploration"),player.get("sideQuests"),player.get("localReputation"),_adventure_signature(player),player.get("adventure",{}).get("history"),player.get("trackedQuest"),player.get("level"),player.get("discovered"),_journal_filter])
 		"adventures":
-			signature += str([_adventure_signature(player),player.get("adventure",{}).get("history"),player.get("adventure",{}).get("regions"),_state.mapId])
+			signature += str([_adventure_signature(player),player.get("adventure",{}).get("history"),player.get("adventure",{}).get("regions"),_state.mapId,player.get("trackedQuest")])
 		"identity":
 			signature += str([player.get("avatar"),player.get("raceChosen"),player.get("level"),player.get("localReputation"),_state.mapId])
 		"skills":
 			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch")])
 		"map":
-			signature += str([_state.mapId,player.x,player.y,player.get("exploration"),_state.get("adventureSites")])
+			signature += str([_state.mapId,player.x,player.y,player.get("exploration"),_state.get("adventureSites"),player.get("trackedQuest"),quest,player.get("inventory"),player.get("sideQuests"),player.get("level")])
 		"professions":
 			signature += str([_state.mapId,player.get("professions"),player.get("inventory"),player.get("gold")])
 		"factions":
@@ -1262,32 +1274,7 @@ func _refresh_panel() -> void:
 		"adventures":
 			_render_adventures(player)
 		"journal":
-			_render_adventure_summary(player)
-			var region: String = _state.get("mapId","village")
-			_panel_body.add_child(_label(str(Content.QUESTS[region].title if Content.QUESTS.has(region) else quest.get("title", "O selo da bruma")), 18, GOLD, true))
-			_panel_body.add_child(_wrap(str(quest.get("objective", "")), 15))
-			_panel_body.add_child(_label("Campanha principal",17,GOLD,true))
-			var main_status: String = {"available":"Fale com a anciã em Vila do Vale.","hunt":"Mina do Breu: %d/3 criaturas." % int(quest.get("kills",0)),"warden":"Leve o Selo de Brumavale à anciã." if player.get("inventory",{}).has("relic") else "Derrote o Guardião da Bruma e recolha o selo.","complete":"Concluída"}.get(quest.get("stage","available"),"")
-			var campaign := _entry_body(_panel_body)
-			campaign.add_child(_wrap("O selo da bruma",15,GOLD))
-			campaign.add_child(_wrap(main_status,13,QUIET))
-			_render_story_journal(player)
-			_panel_body.add_child(_label("Expedições", 17, GOLD, true))
-			for id in Content.QUESTS:
-				var task: Dictionary = Content.QUESTS[id]
-				var progress: Dictionary = quest.get("expeditions",{}).get(id,{})
-				var status: String = "Concluída" if progress.get("stage")=="complete" else ("%d/%d %s · troféu %s" % [progress.get("kills",0),task.count,Content.ENEMY_TYPES[task.kill_type].name,"obtido" if player.get("inventory",{}).has(task.token) else "pendente"] if not progress.is_empty() else ("Disponível no nível %d" % task.level if player.get("level",1)<task.level else "Fale com o guia para aceitar"))
-				if progress.get("stage")=="hunt" and int(progress.kills)>=task.count and player.get("inventory",{}).has(task.token): status="Pronta para entregar ao guia"
-				var entry := _entry_body(_panel_body, GOLD if progress.get("stage")=="hunt" else Color("899678"))
-				entry.add_child(_wrap(task.title,15,GOLD))
-				entry.add_child(_wrap("%s · %s" % [Content.MAPS[id].name,status],13,QUIET))
-			_panel_body.add_child(_label("Rotas de exploração",17,GOLD,true))
-			for gate in Content.MAPS[_state.get("mapId","village")].exits:
-				_panel_body.add_child(_wrap("→ %s (%d, %d)" % [Content.MAPS[gate.to].name,gate.x+1,gate.y+1],13,QUIET))
-			_render_exploration(player)
-			_panel_body.add_child(_label("Últimos acontecimentos", 17, GOLD, true))
-			for entry in log.slice(0, 18):
-				_panel_body.add_child(_wrap(str(entry.get("text", "")), 13, QUIET))
+			_render_journey_journal(player)
 		"map":
 			_render_map(player)
 		"professions":
@@ -1403,9 +1390,110 @@ func _render_skills(player: Dictionary) -> void:
 		_practice_bar(entry,int(player.get("passivePractice",{}).get(id,0)),Model.passive_required(rank),"Prática",rank>=spec.max)
 
 
+func _set_journal_filter(id:String)->void:
+	_journal_filter=id
+	_pane_signature=""
+	_panel_scroll.scroll_vertical=0
+	_refresh_panel()
+
+
+func _follow_tracked()->void:
+	_close_panel()
+	_command("follow_quest")
+
+
+func _render_tracking_card(parent:Container)->void:
+	var selected:Dictionary=Tracker.current(_state)
+	if selected.is_empty():
+		parent.add_child(_wrap("Escolha Rastrear no Diário para fixar um objetivo no HUD e no Atlas.",13,QUIET))
+		return
+	var card:=_entry_body(parent,Color("#d9bd84"))
+	card.add_child(_label("◇  JORNADA RASTREADA",12,GOLD,true))
+	card.add_child(_wrap(selected.title,17,PAPER))
+	card.add_child(_wrap(selected.hint,14,QUIET))
+	if selected.has("detail"): card.add_child(_wrap(selected.detail,13,QUIET))
+	if selected.status in ["active","available"]:
+		var plan:Dictionary=Tracker.plan(_state,selected)
+		if not selected.map.is_empty():
+			card.add_child(_wrap("Destino: "+_floor_name(Content.MAPS[selected.map]),13,GOLD))
+		card.add_child(_wrap(plan.note,13,QUIET))
+		if not plan.steps.is_empty():
+			var route:PackedStringArray=[Content.MAPS[_state.mapId].name]
+			for step in plan.steps: route.append(Content.MAPS[step.to].name)
+			card.add_child(_wrap(" → ".join(route),13,GOLD))
+			var needed:int=0
+			for step in plan.steps:
+				needed=maxi(needed,int(Content.MAPS[step.to].min_level))
+				if not str(step.block).is_empty():
+					card.add_child(_wrap("Requisito em "+Content.MAPS[step.from].name+": "+str(step.block),13,Color("#e5ac87")))
+			if int(_state.player.level)<needed:
+				card.add_child(_wrap("Atenção: a rota atravessa áreas recomendadas para o nível %d ou superior." % needed,13,Color("#e5ac87")))
+		var next:Dictionary=plan.next
+		if not next.is_empty():
+			var point:Vector2i=next.point
+			card.add_child(_wrap("%s · %d, %d" % [next.name,point.x+1,point.y+1],13,QUIET))
+			var follow:=_button("Caminhar até a próxima passagem" if next.kind in ["gate","passage"] else "Caminhar até o objetivo",_follow_tracked,42,"GoldButton")
+			follow.disabled=not str(next.block).is_empty() or _state.get("network",{}).get("mode","offline")=="client"
+			card.add_child(follow)
+			card.add_child(_wrap("Sem teleporte ou combate automático. Toque no objetivo para interagir.",12,QUIET))
+	else:
+		card.add_child(_wrap("Jornada "+Tracker.STATUS[selected.status].to_lower()+". Selecione outra.",13,GOLD))
+	card.add_child(_button("Parar de rastrear",_command.bind("track_quest",""),34))
+
+
+func _render_journey_journal(player:Dictionary)->void:
+	var entries:Array[Dictionary]=Tracker.catalog(_state)
+	var counts:Dictionary={"active":0,"available":0,"complete":0,"locked":0,"all":entries.size()}
+	for e in entries: counts[e.status]+=1
+	_panel_body.add_child(_label("Diário de jornadas",19,GOLD,true))
+	_panel_body.add_child(_wrap("%d em curso · %d disponíveis · %d concluídas" % [counts.active,counts.available,counts.complete],13,QUIET))
+	_render_tracking_card(_panel_body)
+	var filters:=GridContainer.new()
+	filters.columns=2
+	filters.add_theme_constant_override("h_separation",5)
+	filters.add_theme_constant_override("v_separation",5)
+	_panel_body.add_child(filters)
+	for filter in ["active","available","complete","all"]:
+		var label:String="Todas" if filter=="all" else Tracker.STATUS[filter]
+		var button:=_button("%s · %d" % [label,counts[filter]],_set_journal_filter.bind(filter),34)
+		button.toggle_mode=true
+		button.set_pressed_no_signal(_journal_filter==filter)
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		filters.add_child(button)
+	var found:=0
+	for e in entries:
+		if _journal_filter!="all" and e.status!=_journal_filter: continue
+		found+=1
+		var selected:bool=e.id==player.get("trackedQuest","")
+		var card:=_entry_body(_panel_body,GOLD if selected else (Color("#9bceae") if e.status=="complete" else BORDER))
+		card.add_child(_wrap(e.category.to_upper()+" · "+Tracker.STATUS[e.status],12,GOLD if selected else QUIET))
+		card.add_child(_wrap(e.title,16,GOLD))
+		if not e.map.is_empty(): card.add_child(_wrap(_floor_name(Content.MAPS[e.map])+" · Nv. %d" % e.level,12,QUIET))
+		card.add_child(_wrap(e.hint,14,PAPER))
+		if e.has("detail"): card.add_child(_wrap(e.detail,12,GOLD))
+		if e.status in ["active","available"] and not selected:
+			var track:=_button("◇ Rastrear jornada",_command.bind("track_quest",e.id),34)
+			track.disabled=_state.get("network",{}).get("mode","offline")=="client"
+			card.add_child(track)
+		elif selected: card.add_child(_wrap("Rastreada",12,GOLD))
+	if found==0: _panel_body.add_child(_wrap("Nenhuma jornada nesta categoria.",14,QUIET))
+	_panel_body.add_child(_button("Abrir Atlas",toggle_panel.bind("map"),38))
+	_panel_body.add_child(_button("Crônicas e consequências",toggle_panel.bind("adventures"),38))
+	_panel_body.add_child(_label("Últimos acontecimentos",17,GOLD,true))
+	for event in _state.get("log",[]): _panel_body.add_child(_wrap(str(event.get("text","")),13,QUIET))
+
+
 func _render_map(player: Dictionary) -> void:
 	_panel_body.add_child(_label(_floor_name(Content.MAPS[_state.mapId]),18,GOLD,true))
 	var current_map: Dictionary=Content.MAPS[_state.mapId]
+	_render_tracking_card(_panel_body)
+	_panel_body.add_child(_button("Escolher destino de viagem",_scroll_to_destinations,38))
+	var planned:Dictionary=Tracker.plan(_state,Tracker.current(_state))
+	if not planned.steps.is_empty():
+		_panel_body.add_child(_label("Rota entre regiões",15,GOLD,true))
+		var route_map:=MapView.new()
+		route_map.setup(_state,true)
+		_panel_body.add_child(route_map)
 	_panel_body.add_child(_wrap(current_map.history,14,QUIET))
 	_panel_body.add_child(_button("História e desafios opcionais",toggle_panel.bind("chronicles"),40))
 	_panel_body.add_child(_wrap("%d × %d quadrículas · %d setores novos" % [current_map.width,current_map.height,current_map.zones.size()],13,QUIET))
@@ -1417,7 +1505,7 @@ func _render_map(player: Dictionary) -> void:
 	var detail := MapView.new()
 	detail.setup(_state,false,true)
 	_panel_body.add_child(detail)
-	_panel_body.add_child(_wrap("Branco: você · Dourado: passagem · Laranja: baú · Vermelho: armadilha · Verde: mecanismos · Azul: marco · Violeta: aventura · Losango colorido: desafio dos selos",12,QUIET))
+	_panel_body.add_child(_wrap("Branco: você · Dourado: passagem · Laranja: baú · Vermelho: armadilha · Verde: mecanismos · Azul: marco · Violeta: aventura · Anel dourado: jornada rastreada · Losango colorido: desafio dos selos",12,QUIET))
 	for gate in Content.MAPS[_state.mapId].exits:
 		_panel_body.add_child(_wrap("→ %s · %d, %d" % [Content.MAPS[gate.to].name,gate.x+1,gate.y+1],13,QUIET))
 	if _state.mapId=="village":
@@ -1430,22 +1518,48 @@ func _render_map(player: Dictionary) -> void:
 			entry.add_child(_wrap("%s · %d, %d" % [shop.name,shop.x+1,shop.y+1],13,QUIET))
 			entry.add_child(_button("Ir até "+shop.name,_visit_city_shop.bind(id),40))
 	_render_exploration(player)
-	_panel_body.add_child(_label("Regiões da superfície e entradas",17,GOLD,true))
-	var atlas := MapView.new()
-	atlas.setup(_state,true)
-	_panel_body.add_child(atlas)
+	_destinations_heading=_label("Regiões da superfície e entradas",17,GOLD,true)
+	_panel_body.add_child(_destinations_heading)
+	if planned.steps.is_empty():
+		var atlas := MapView.new()
+		atlas.setup(_state,true)
+		_panel_body.add_child(atlas)
 	var index := 0
 	for id in Content.MAPS:
 		var m: Dictionary = Content.MAPS[id]
 		if m.has("root_region"): continue
 		index += 1
-		_entry_body(_panel_body, GOLD if id == _state.mapId else Color("899678")).add_child(_wrap("%02d · %s · Nv. %d–%d · %s" % [index,m.name,m.min_level,m.max_level,"explorada" if player.discovered.has(id) else "desconhecida"],13,GOLD if id == _state.mapId else QUIET))
+		var card:=_entry_body(_panel_body, GOLD if id == _state.mapId else Color("899678"))
+		card.add_child(_wrap("%02d · %s · Nv. %d–%d · %s" % [index,m.name,m.min_level,m.max_level,"explorada" if player.discovered.has(id) else "desconhecida"],13,GOLD if id == _state.mapId else QUIET))
+		_travel_button(card,id)
 
 	_panel_body.add_child(_label("Andares descobertos",17,GOLD,true))
 	for id in Content.MAPS:
 		var m: Dictionary = Content.MAPS[id]
 		if m.has("root_region") and player.discovered.has(id):
-			_entry_body(_panel_body).add_child(_wrap("%s · Nv. %d–%d" % [_floor_name(m),m.min_level,m.max_level],13,GOLD if id==_state.mapId else QUIET))
+			var card:=_entry_body(_panel_body)
+			card.add_child(_wrap("%s · Nv. %d–%d" % [_floor_name(m),m.min_level,m.max_level],13,GOLD if id==_state.mapId else QUIET))
+			_travel_button(card,id)
+
+
+func _scroll_to_destinations()->void:
+	if is_instance_valid(_destinations_heading):
+		_panel_scroll.ensure_control_visible(_destinations_heading)
+
+
+func _travel_button(card:Container,id:String)->void:
+	var e:Dictionary=Tracker.entry(_state,"travel:"+id)
+	if e.status!="available": return
+	var selected:bool=_state.player.get("trackedQuest","")==e.id
+	var button:=_button("✓ Rota traçada" if selected else "◇ Traçar rota",_choose_travel.bind(e.id),34)
+	button.disabled=selected or _state.get("network",{}).get("mode","offline")=="client"
+	card.add_child(button)
+
+
+func _choose_travel(id:String)->void:
+	_command("track_quest",id)
+	_panel_scroll.scroll_vertical=0
+	_panel_scroll.set_deferred("scroll_vertical",0)
 
 
 func _visit_city_shop(id: String) -> void:
@@ -1694,7 +1808,7 @@ func _render_city_shop(player: Dictionary,merchant: String) -> void:
 
 
 func _relayout_inventory() -> void:
-	if _active_panel=="inventory":
+	if _active_panel in ["inventory","journal","map"]:
 		_layout.call_deferred()
 
 
@@ -1769,7 +1883,7 @@ func _layout() -> void:
 	if playfield != _playfield_rect:
 		_playfield_rect = playfield
 		playfield_changed.emit(playfield)
-	if _active_panel=="inventory":
+	if _active_panel in ["inventory","journal","map"]:
 		var panel_width := minf(screen.x-margin*2,640.0)
 		var panel_height := minf(screen.y-margin*2,710.0)
 		_place(_panel,Vector2((screen.x-panel_width)*0.5,(screen.y-panel_height)*0.5),Vector2(panel_width,panel_height))
@@ -2181,46 +2295,6 @@ func _render_identity(player: Dictionary) -> void:
 			entry.add_child(button)
 
 
-func _render_story_journal(player: Dictionary) -> void:
-	var stories: Dictionary=player.get("sideQuests",{})
-	var complete:=0
-	for progress in stories.values():
-		if progress.stage=="complete": complete+=1
-	_panel_body.add_child(_label("Histórias do Vale · %d/%d" % [complete,Living.QUESTS.size()],18,GOLD,true))
-	_panel_body.add_child(_wrap("Procure os novos viajantes e habitantes. Suas decisões ficam registradas no personagem.",13,QUIET))
-	var keys: Array=Living.QUESTS.keys()
-	keys.sort_custom(func(a,b): return (0 if stories.get(a,{}).get("stage")=="active" else (1 if stories.has(a) else 2))<(0 if stories.get(b,{}).get("stage")=="active" else (1 if stories.has(b) else 2)))
-	for id in keys:
-		var q: Dictionary=Living.QUESTS[id]
-		var progress: Dictionary=stories.get(id,{})
-		var entry:=_entry_body(_panel_body,Color("#9bceae") if progress.get("stage")=="complete" else (GOLD if progress.has("branch") else BORDER))
-		entry.add_child(_wrap(q.title,15,GOLD))
-		entry.add_child(_wrap(Content.MAPS[q.map].name+" · Nv. %d" % q.level,12,QUIET))
-		if progress.is_empty():
-			entry.add_child(_wrap("Disponível: converse com o habitante" if player.level>=q.level else "Ainda não disponível",13,QUIET))
-		else:
-			var branch: Dictionary=q[progress.branch]
-			entry.add_child(_wrap(branch.title,14,PAPER))
-			if progress.stage=="complete":
-				entry.add_child(_wrap("Concluída · "+branch.ending,13,Color("#a8ddc6")))
-			else:
-				entry.add_child(_wrap(Lore.task_text(branch.task,player,progress,Content.ITEMS,Content.ENEMY_TYPES,Content.MAPS),13,QUIET))
-			if progress.has("roll"):
-				var roll: Dictionary=progress.roll
-				entry.add_child(_wrap("D20 %d + %d / CD %d · %s" % [roll.die,roll.bonus,roll.dc,"Sucesso" if roll.success else "Falha"],12,GOLD))
-
-
-func _render_adventure_summary(player: Dictionary) -> void:
-	var data: Dictionary=player.get("adventure",{})
-	var a: Dictionary=data.get("active",{})
-	_panel_body.add_child(_label("Crônicas de aventura",18,Color("#cfb6ef"),true))
-	if a.is_empty():
-		_panel_body.add_child(_wrap("Explore caminhos e regiões para encontrar acontecimentos inesperados. Não é necessário aceitar missões na cidade.",13,QUIET))
-	else:
-		_adventure_card(a)
-	_panel_body.add_child(_button("Ver crônicas e consequências",toggle_panel.bind("adventures"),39))
-
-
 func _adventure_card(a: Dictionary) -> void:
 	var scene: Dictionary=Adventure.SCENES[a.kind]
 	var marker: Dictionary=Adventure.marker(a)
@@ -2235,6 +2309,8 @@ func _adventure_card(a: Dictionary) -> void:
 		"detour": detail=scene.failure+" Procure "+scene.detour+"."
 		"return": detail="Retorne a "+a.name+" e decida o destino do achado."
 	entry.add_child(_wrap(detail,14,QUIET))
+	if _state.player.get("trackedQuest","")!="adventure":
+		entry.add_child(_button("◇ Rastrear esta aventura",_command.bind("track_quest","adventure"),34))
 	if a.get("prepared",false): entry.add_child(_wrap("Você ofereceu suprimentos: +2 no teste de aventura.",12,Color("#a9dfbe")))
 	if not a.get("roll",{}).is_empty():
 		var roll: Dictionary=a.roll

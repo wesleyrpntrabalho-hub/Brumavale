@@ -52,6 +52,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_biomes.gd
           timeout 90 godot --headless --script tests/test_difficulty.gd
           timeout 90 godot --headless --script tests/test_city.gd
+          timeout 90 godot --headless --script tests/test_world_stories.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -130,4 +131,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.11.0 • Cidade do Vale • conteúdo $REVISION" --notes "O centro antigo agora faz parte de uma cidade de artesãos: oito lojas especializadas, guarda, ruas, casas e praça. Compre, venda, fabrique e refine nos estabelecimentos, encontre sete equipamentos novos e dois consumíveis, descanse na estalagem e navegue pelo Guia da Cidade no Atlas. Progressão, dificuldade, missões e equipamentos antigos preservados. Saves v13 migram posições afetadas pelas construções." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.11.1 • Crônicas do Vale • conteúdo $REVISION" --notes "História de Valdren em seis eras, 34 novos acontecimentos locais (44 situações no total), cinco novas formas de resolução: ajuda, investigação, enigmas, perigos ambientais e caçada. Diretoria contextual nos 28 mapas públicos, eventos mais espaçados, memória global contra repetições e consequências adiadas no lugar de origem. Recuse encontros sem punição; aventuras antigas, campanha, saves e dificuldade preservados." --latest

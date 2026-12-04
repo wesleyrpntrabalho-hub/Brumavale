@@ -495,7 +495,7 @@ func _build_menu() -> void:
 	title_block.add_child(_label("UMA AVENTURA EM", 12, GOLD))
 	_menu_title = _label("Brumavale", 68, PAPER, true)
 	title_block.add_child(_menu_title)
-	title_block.add_child(_label("CONTEÚDO "+Content.CONTENT_VERSION+" · CIDADE DO VALE",12,GOLD))
+	title_block.add_child(_label("CONTEÚDO "+Content.CONTENT_VERSION+" · CRÔNICAS DO VALE",12,GOLD))
 	title_block.add_child(_wrap("A mina voltou a brilhar. A vila precisa de alguém que descubra por quê.", 15, QUIET))
 	var saved := _box_row(6)
 	saved.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1804,6 +1804,11 @@ func _render_hunt(player: Dictionary) -> void:
 func _render_chronicles(p: Dictionary) -> void:
 	_panel_body.add_child(_label("A Era dos Nove Selos",21,GOLD,true))
 	_panel_body.add_child(_wrap(Biomes.WORLD_STORY,15))
+	_panel_body.add_child(_label("História do mundo",18,GOLD,true))
+	for chapter in Biomes.CHRONOLOGY:
+		var record:=_entry_body(_panel_body,Color("#b9aa84"))
+		record.add_child(_wrap(chapter.era,16,GOLD))
+		record.add_child(_wrap(chapter.text,14,PAPER))
 	_panel_body.add_child(_wrap("Toque diretamente na criatura para desafiá-la. Os encontros especiais e os vigias opcionais não atacam antes de sofrer dano; você pode evitá-los ou fugir.",14,QUIET))
 	_panel_body.add_child(_label("Hierarquia",18,GOLD,true))
 	var current: Dictionary=Content.MAPS[_state.mapId]
@@ -2075,15 +2080,15 @@ func _adventure_card(a: Dictionary) -> void:
 func _render_adventures(player: Dictionary) -> void:
 	var data: Dictionary=player.get("adventure",{})
 	var a: Dictionary=data.get("active",{})
-	_panel_body.add_child(_wrap("Histórias surgem enquanto você caminha. Suas decisões mudam a região, e personagens podem retornar com novas histórias ligadas à anterior. Funciona sem internet.",14,QUIET))
+	_panel_body.add_child(_wrap("Acontecimentos raros surgem quando você explora locais diferentes. Cada região tem histórias próprias; histórias já vistas não se repetem em outro lugar. Algumas decisões podem trazer consequências mais tarde. Você pode recusar sem punição. Funciona sem internet.",14,QUIET))
 	_panel_body.add_child(_wrap("%d concluída(s) · %d deixada(s) para trás" % [data.get("completed",0),data.get("abandoned",0)],14,GOLD))
 	if not a.is_empty():
 		_adventure_card(a)
 		_panel_body.add_child(_button("Ver Atlas",toggle_panel.bind("map"),40))
-		_panel_body.add_child(_wrap("Abandonar encerra esta história, sem prêmio, e aumenta o perigo local.",12,Color("#dfaa8d")))
+		_panel_body.add_child(_wrap("Você pode seguir viagem. Se já assumiu a situação, deixar a história sem resolução pode ter consequências locais.",12,Color("#dfaa8d")))
 		_panel_body.add_child(_button("Abandonar e seguir viagem",_command.bind("abandon_adventure"),44))
 	else:
-		_panel_body.add_child(_wrap("Nenhuma aventura em andamento. Caminhe por lugares diferentes para encontrar uma!",14,GOLD))
+		_panel_body.add_child(_wrap("Nenhuma aventura em andamento. Explore novas regiões: acontecimentos locais são limitados e não reaparecem indefinidamente.",14,GOLD))
 	_panel_body.add_child(_label("Memória das regiões",18,GOLD,true))
 	var regions: Dictionary=data.get("regions",{})
 	if regions.is_empty(): _panel_body.add_child(_wrap("Ainda não há consequências registradas.",13,QUIET))

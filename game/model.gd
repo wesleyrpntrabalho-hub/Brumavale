@@ -2630,9 +2630,16 @@ func _prepare_adventure(player: Dictionary) -> void:
 		return
 	for key in ["serial","completed","abandoned"]:
 		data[key]=Adventure.bounded(raw.get(key,0),0,1000000000)
-	data.remaining=Adventure.bounded(raw.get("remaining",20),0,100)
+	data.remaining=Adventure.bounded(raw.get("remaining",Adventure.FIRST_DELAY),0,Adventure.MAX_DELAY)
+	if raw.get("director",0)!=2: data.remaining=maxi(data.remaining,Adventure.FIRST_DELAY)
+	if raw.get("seen_global") is Array:
+		for kind in raw.seen_global:
+			if Adventure.SCENES.has(kind) and kind not in data.seen_global: data.seen_global.append(kind)
+	if raw.get("recent_kinds") is Array:
+		for kind in raw.recent_kinds.slice(-5):
+			if Adventure.SCENES.has(kind): data.recent_kinds.append(kind)
 	if raw.get("recent") is Array:
-		for code in raw.recent.slice(-24):
+		for code in raw.recent.slice(-Adventure.RECENT_STEPS):
 			if code is String and code.length()<64: data.recent.append(code)
 	if raw.get("regions") is Dictionary:
 		for id in raw.regions:
@@ -2641,8 +2648,20 @@ func _prepare_adventure(player: Dictionary) -> void:
 			var pending: Dictionary={}
 			var p: Variant=r.get("pending")
 			if p is Dictionary and p.get("kind") in ["favor","debt","fallout"]:
-				pending={"kind":p.kind,"name":str(p.get("name","Viajante")).left(24),"past":str(p.get("past","um encontro anterior")).left(80)}
-			data.regions[id]={"trust":Adventure.bounded(r.get("trust",0),-20,20),"peril":Adventure.bounded(r.get("peril",0),0,20),"pending":pending,"last":str(r.get("last","")).left(30)}
+				var pending_map: String=str(p.get("map",""))
+				if pending_map.is_empty() and raw.get("history") is Array:
+					for h in raw.history:
+						if h is Dictionary and Adventure.SCENES.has(h.get("kind","")) and Adventure.SCENES[h.kind].title==p.get("past","") and h.get("name")==p.get("name"):
+							pending_map=str(h.get("map",""))
+							break
+				if pending_map in Adventure.SOCIAL_MAPS and Content.MAPS[pending_map].get("root_region",pending_map)==id:
+					pending={"kind":p.kind,"name":str(p.get("name","Viajante")).left(24),"past":str(p.get("past","um encontro anterior")).left(80),"map":pending_map,"after":Adventure.bounded(p.get("after",data.serial+2),0,1000000000)}
+			data.regions[id]={"trust":Adventure.bounded(r.get("trust",0),-20,20),"peril":Adventure.bounded(r.get("peril",0),0,20),"pending":pending,"last":str(r.get("last","")).left(64),"seen":[]}
+			if r.get("seen") is Array:
+				for kind in r.seen:
+					if Adventure.SCENES.has(kind):
+						if kind not in data.regions[id].seen: data.regions[id].seen.append(kind)
+						if kind not in data.seen_global: data.seen_global.append(kind)
 	if raw.get("history") is Array:
 		for h in raw.history.slice(0,Adventure.HISTORY_LIMIT):
 			if not h is Dictionary or not Adventure.SCENES.has(h.get("kind")) or not Content.MAPS.has(h.get("map")) or h.get("result") not in ["good","profit","lost"]: continue
@@ -2650,6 +2669,13 @@ func _prepare_adventure(player: Dictionary) -> void:
 			var result: String=h.result
 			var entry: Dictionary={"kind":h.kind,"title":scene.title,"map":h.map,"region":Content.MAPS[h.map].get("root_region",h.map),"name":str(h.get("name","Viajante")).left(24),"result":result,"text":scene[{"good":"good","profit":"bad","lost":"lost"}[result]],"id":Adventure.bounded(h.get("id",1),1,1000000000),"method":str(h.get("method","")).left(24),"past":str(h.get("past","")).left(80),"roll":_normalized_adventure_roll(h.get("roll",{}))}
 			data.history.append(entry)
+			var mem: Dictionary=Adventure.region(data,entry.region).duplicate(true)
+			if entry.kind not in mem.seen: mem.seen.append(entry.kind)
+			if entry.kind not in data.seen_global: data.seen_global.append(entry.kind)
+			data.regions[entry.region]=mem
+	if raw.get("director",0)!=2:
+		for h in data.history.slice(0,5):
+			data.recent_kinds.push_front(h.kind)
 	var a: Variant=raw.get("active")
 	if a is Dictionary and not a.is_empty() and Adventure.SCENES.has(a.get("kind")) and Content.MAPS.has(a.get("map")) and a.get("stage") in ["offer","site","detour","combat","return"]:
 		var map: Dictionary=Content.MAPS[a.map]
@@ -2672,7 +2698,16 @@ func _prepare_adventure(player: Dictionary) -> void:
 					enemy.afflictions=_normalized_status(foe.get("afflictions",{}))
 					active.enemy=enemy
 			data.active=active
+			var mem: Dictionary=Adventure.region(data,active.region).duplicate(true)
+			if active.kind not in mem.seen: mem.seen.append(active.kind)
+			if active.kind not in data.seen_global: data.seen_global.append(active.kind)
+			data.regions[active.region]=mem
+			if active.kind not in data.recent_kinds:
+				data.recent_kinds.append(active.kind)
+				if data.recent_kinds.size()>5: data.recent_kinds.pop_front()
 			data.serial=maxi(data.serial,int(active.id))
+	for id in data.regions:
+		if data.regions[id].pending.get("kind","") in data.seen_global: data.regions[id].pending={}
 	player.adventure=data
 
 
@@ -2707,7 +2742,7 @@ func _adventure_forbidden() -> Dictionary:
 
 # Bounded BFS, avoiding actual static actors, traps and map exits. Placement
 # uses walking distance rather than a straight-line radius through walls.
-func _adventure_tile(origin: Vector2i, minimum: int, maximum: int, blocked: Dictionary, random: RandomNumberGenerator) -> Vector2i:
+func _adventure_tile(origin: Vector2i, minimum: int, maximum: int, blocked: Dictionary, random: RandomNumberGenerator, predicate: Callable=Callable()) -> Vector2i:
 	var queue: Array[Vector2i]=[origin]
 	var seen: Dictionary={origin:0}
 	var candidates: Array[Vector2i]=[]
@@ -2716,7 +2751,7 @@ func _adventure_tile(origin: Vector2i, minimum: int, maximum: int, blocked: Dict
 		var point: Vector2i=queue[head]
 		head+=1
 		var walked: int=seen[point]
-		if walked>=minimum and not blocked.has(point):
+		if walked>=minimum and not blocked.has(point) and (not predicate.is_valid() or predicate.call(point)):
 			# Ensure at least two accessible adjacent cells, not an isolated corner.
 			var neighbors:=0
 			for d in DIRECTIONS:
@@ -2739,11 +2774,11 @@ func _adventure_step() -> void:
 	var token: String="%s:%d,%d" % [state.mapId,_player.x,_player.y]
 	if token in data.recent: return
 	data.recent.append(token)
-	if data.recent.size()>24: data.recent.pop_front()
+	if data.recent.size()>Adventure.RECENT_STEPS: data.recent.pop_front()
 	data.remaining=maxi(0,int(data.remaining)-1)
 	if data.remaining>0: return
 	if not _nearest_enemy(3).is_empty() or state.cooldowns.combat>0: return
-	if not _generate_adventure(): data.remaining=10
+	if not _generate_adventure(): data.remaining=Adventure.FIRST_DELAY
 
 
 func _generate_adventure() -> bool:
@@ -2752,6 +2787,20 @@ func _generate_adventure() -> bool:
 	var random:=Adventure.rng(data,17)
 	var base_blocked:=_adventure_forbidden()
 	var start:=_point(_player)
+	var region: String=_terrain.get("root_region",state.mapId)
+	var memory: Dictionary=Adventure.region(data,region)
+	var minutes: int=int(_player.worldMinutes)
+	var night: bool=minutes<360 or minutes>=1140
+	var allowed: Array=Adventure.MAP_SCENES.get(state.mapId,[]).duplicate()
+	var anchors: Dictionary=Adventure.ANCHORS
+	allowed=allowed.filter(func(id): return not anchors.has(id) or _distance(start,Vector2i(anchors[id][0],anchors[id][1]))<=12)
+	if allowed.is_empty() and memory.pending.is_empty(): return false
+	var kind: String=Adventure.select(data,_terrain,night,random,allowed if not allowed.is_empty() else ["__none__"])
+	if kind.is_empty(): return false
+	var scene: Dictionary=Adventure.SCENES[kind]
+	var predicate:=Callable()
+	if anchors.has(kind):
+		predicate=func(p): return _distance(p,Vector2i(anchors[kind][0],anchors[kind][1]))<=5
 	var origin:=NO_TILE
 	var site:=NO_TILE
 	var detour:=NO_TILE
@@ -2759,7 +2808,7 @@ func _generate_adventure() -> bool:
 	# coherent arrangements before deferring until more exploration.
 	for attempt in 4:
 		var blocked: Dictionary=base_blocked.duplicate()
-		origin=_adventure_tile(start,3,7,blocked,random)
+		origin=_adventure_tile(start,3,7,blocked,random,predicate)
 		if origin==NO_TILE: return false
 		blocked[origin]=true
 		site=_adventure_tile(start,12,22,blocked,random)
@@ -2770,25 +2819,24 @@ func _generate_adventure() -> bool:
 		if detour==NO_TILE: detour=_adventure_tile(site,3,6,blocked,random)
 		if detour!=NO_TILE: break
 	if site==NO_TILE or detour==NO_TILE: return false
-	var region: String=_terrain.get("root_region",state.mapId)
-	var memory: Dictionary=Adventure.region(data,region)
-	var minutes: int=int(_player.worldMinutes)
-	var kind: String=Adventure.select(data,_terrain,minutes<360 or minutes>=1140,random)
 	var pending: Dictionary=memory.get("pending",{})
-	var name: String=str(pending.get("name",Adventure.NAMES[random.randi_range(0,Adventure.NAMES.size()-1)]))
+	var sequel: bool=scene.tone=="followup" and pending.get("kind","")==kind
+	var name: String=str(pending.get("name","Viajante")) if sequel else str(Adventure.NAMES[random.randi_range(0,Adventure.NAMES.size()-1)])
 	var threat: String=""
-	if not _town():
+	if not _town() and (kind in ["caravan","courier","hunter","cave","fallout"] or Adventure.flow(kind)=="hunt"):
 		var pool: Array=[]
 		for enemy in _terrain.enemies:
-			if not Biomes.challenge(enemy) and not enemy.get("elite",false) and not Content.ENEMY_TYPES[enemy.type].get("boss",false) and int(Content.ENEMY_TYPES[enemy.type].get("respawn",0))>0 and not enemy.type in pool:
+			if not Biomes.challenge(enemy) and not enemy.get("elite",false) and not Content.ENEMY_TYPES[enemy.type].get("boss",false) and int(Content.ENEMY_TYPES[enemy.type].get("respawn",0))>0 and not enemy.type in pool and (Adventure.flow(kind)!="hunt" or enemy.type in scene.species):
 				pool.append(enemy.type)
 		if not pool.is_empty(): threat=pool[random.randi_range(0,pool.size()-1)]
+	if Adventure.flow(kind)=="hunt" and threat.is_empty(): return false
 	data.serial+=1
-	data.active={"id":data.serial,"kind":kind,"map":state.mapId,"region":region,"name":name,"past":str(pending.get("past","um encontro anterior")),"stage":"offer","origin":{"x":origin.x,"y":origin.y},"site":{"x":site.x,"y":site.y},"detour":{"x":detour.x,"y":detour.y},"level":clampi(mini(int(_player.level),int(_terrain.get("max_level",100))),1,100),"prepared":false,"method":"","roll":{},"threat":threat}
+	data.active={"id":data.serial,"kind":kind,"map":state.mapId,"region":region,"name":name,"past":str(pending.get("past","um encontro anterior")) if sequel else "","stage":"offer","origin":{"x":origin.x,"y":origin.y},"site":{"x":site.x,"y":site.y},"detour":{"x":detour.x,"y":detour.y},"level":clampi(mini(int(_player.level),int(_terrain.get("max_level",100))),1,100),"prepared":false,"method":"","roll":{},"threat":threat}
 	# Followups are consumed only after a real site could be generated.
-	if not pending.is_empty():
+	if sequel:
 		memory.pending={}
 		data.regions[region]=memory
+	Adventure.note_encounter(data,data.active)
 	_sync_adventure()
 	_record("Algo chamou sua atenção: "+Adventure.marker(data.active).name+". Veja o Atlas ou Diário.","quest")
 	return true
@@ -2809,14 +2857,28 @@ func _open_adventure(marker: Dictionary) -> bool:
 	match a.stage:
 		"offer":
 			text=Adventure.fill(scene.intro,a)
-			if not _player.inventory.has(scene.supply): text+="\nVocê não tem "+Content.ITEMS[scene.supply].name+", mas ainda pode investigar."
-			choices=[{"id":"prepare","text":scene.prepare+" · consome "+Content.ITEMS[scene.supply].name+" (+2 no teste)","disabled":not _player.inventory.has(scene.supply)},{"id":"follow","text":scene.lead},{"id":"ignore","text":"Seguir viagem · esta situação ficará sem ajuda"}]
+			var flow: String=Adventure.flow(a.kind)
+			if flow=="aid":
+				choices=[{"id":"give","text":scene.test+" · entrega "+Content.ITEMS[scene.supply].name,"disabled":not _player.inventory.has(scene.supply)},{"id":"volunteer","text":scene.prepare+" · +45 min"},{"id":"ignore","text":"Seguir viagem · sem aceitar"}]
+			elif flow in ["inspect","hazard"]:
+				choices=[{"id":"study","text":scene.test+" · %s: d20 + %d / CD %d"%[Lore.CHECKS[scene.check],_adventure_bonus(a),_adventure_dc(a)]},{"id":"secure","text":scene.prepare+" · consome "+Content.ITEMS[scene.supply].name,"disabled":not _player.inventory.has(scene.supply)},{"id":"ignore","text":"Deixar como está · sem aceitar"}]
+			elif flow=="puzzle":
+				for i in scene.answers.size(): choices.append({"id":"answer:"+str(i),"text":scene.answers[i]})
+				choices.append({"id":"ignore","text":"Não responder · seguir viagem"})
+			elif flow=="hunt":
+				choices=[{"id":"follow","text":"Seguir os rastros e confrontar a ameaça"},{"id":"ignore","text":"Evitar a ameaça · sem aceitar"}]
+			else:
+				if not _player.inventory.has(scene.supply): text+="\nVocê não tem "+Content.ITEMS[scene.supply].name+", mas ainda pode investigar."
+				choices=[{"id":"prepare","text":scene.prepare+" · consome "+Content.ITEMS[scene.supply].name+" (+2 no teste)","disabled":not _player.inventory.has(scene.supply)},{"id":"follow","text":scene.lead},{"id":"ignore","text":"Seguir viagem · sem aceitar"}]
 		"site":
 			text=scene.discovery
-			var dc: int=_adventure_dc(a)
-			choices=[{"id":"test","text":scene.test+" · %s: d20 + %d / CD %d" % [Lore.CHECKS[scene.check],_adventure_bonus(a),dc]}]
-			if not a.threat.is_empty():
-				choices.append({"id":"fight","text":scene.fight+" · combate real: "+Content.ENEMY_TYPES[a.threat].name})
+			if Adventure.flow(a.kind)=="hunt":
+				choices=[{"id":"fight","text":scene.fight+" · "+Content.ENEMY_TYPES[a.threat].name}] if not a.threat.is_empty() else [{"id":"ignore","text":"A ameaça se afastou; encerrar"}]
+			else:
+				var dc: int=_adventure_dc(a)
+				choices=[{"id":"test","text":scene.test+" · %s: d20 + %d / CD %d" % [Lore.CHECKS[scene.check],_adventure_bonus(a),dc]}]
+				if not a.threat.is_empty():
+					choices.append({"id":"fight","text":scene.fight+" · combate real: "+Content.ENEMY_TYPES[a.threat].name})
 		"combat":
 			text="A ameaça está viva. Use suas armas e habilidades para vencer a criatura; pode recuar e voltar mais tarde."
 		"detour":
@@ -2854,7 +2916,38 @@ func _adventure_choice(option: String) -> bool:
 	var scene: Dictionary=Adventure.SCENES[a.kind]
 	match a.stage:
 		"offer":
-			if option=="ignore": return _finish_adventure("lost")
+			if option=="ignore":
+				return _skip_adventure_offer()
+			var flow: String=Adventure.flow(a.kind)
+			if flow=="aid":
+				if option=="give":
+					if not _player.inventory.has(scene.supply): return false
+					_remove_item(scene.supply)
+					a.prepared=true
+				elif option=="volunteer": _player.worldMinutes=fposmod(float(_player.worldMinutes)+45.0,1440.0)
+				else: return false
+				a.method=option
+				return _finish_adventure("good")
+			if flow in ["inspect","hazard"]:
+				if option=="secure":
+					if not _player.inventory.has(scene.supply): return false
+					_remove_item(scene.supply)
+					a.prepared=true
+					a.method="secure"
+					return _finish_adventure("good")
+				if option!="study": return false
+				a.roll=Adventure.dice(data,a,_adventure_bonus(a),_adventure_dc(a))
+				a.method="study"
+				if not a.roll.success and flow=="hazard":
+					_player.hp-=mini(maxi(0,int(_player.hp)-1),maxi(1,roundi(float(_player.maxHp)*0.08)))
+				return _finish_adventure("good" if a.roll.success else "lost")
+			if flow=="puzzle":
+				if not option.begins_with("answer:") or not option.trim_prefix("answer:").is_valid_int(): return false
+				var index: int=int(option.trim_prefix("answer:"))
+				if index<0 or index>=scene.answers.size(): return false
+				a.method="puzzle"
+				return _finish_adventure("good" if index==scene.correct else "lost")
+			if flow=="hunt" and option!="follow": return false
 			if option not in ["prepare","follow"]: return false
 			if option=="prepare":
 				if not _player.inventory.has(scene.supply): return false
@@ -2864,6 +2957,9 @@ func _adventure_choice(option: String) -> bool:
 			_sync_adventure()
 			_open_notice("dialog",scene.title,"Você acompanha a pista. "+scene.site+" está assinalado no Atlas e no Diário.")
 		"site":
+			if Adventure.flow(a.kind)=="hunt" and option!="fight":
+				if option=="ignore" and a.threat.is_empty(): return _finish_adventure("lost")
+				return false
 			if option=="test":
 				a.roll=Adventure.dice(data,a,_adventure_bonus(a),_adventure_dc(a))
 				var roll: Dictionary=a.roll
@@ -2909,6 +3005,10 @@ func _adventure_defeat(enemy: Dictionary) -> void:
 	if a.is_empty() or a.stage!="combat" or a.get("enemy",{}).get("id")!=enemy.id: return
 	enemy.alive=false
 	a.erase("enemy")
+	if Adventure.flow(a.kind)=="hunt":
+		a.method="combat"
+		_finish_adventure("good")
+		return
 	a.stage="return"
 	a.method="combat"
 	_clear_action()
@@ -2916,8 +3016,18 @@ func _adventure_defeat(enemy: Dictionary) -> void:
 	_record("Ameaça vencida! Retorne a "+a.name+" para decidir o destino do achado.","quest")
 
 
+func _skip_adventure_offer() -> bool:
+	Adventure.skip(_player.adventure)
+	_clear_action()
+	_sync_adventure()
+	state.notice=null
+	_record("Você seguiu viagem sem aceitar o encontro.")
+	return true
+
+
 func abandon_adventure() -> bool:
 	if state.is_empty() or _player.adventure.active.is_empty() or state.notice!=null: return false
+	if _player.adventure.active.stage=="offer": return _skip_adventure_offer()
 	return _finish_adventure("lost")
 
 
@@ -2928,16 +3038,20 @@ func _finish_adventure(result: String) -> bool:
 	var scene: Dictionary=Adventure.SCENES[a.kind]
 	var reward: String=""
 	if result!="lost":
-		var gold: int=_adventure_gold(a,result=="good")
-		var xp: int=24+int(a.level)*8
+		var flow: String=Adventure.flow(a.kind)
+		var gold: int=_adventure_gold(a,result=="good") if flow in ["trail","aid"] else 0
+		var xp: int=(24+int(a.level)*8) if flow=="trail" else (12+int(a.level)*4)
 		_player.gold+=gold
 		_award_xp(xp)
 		_add_item(scene.reward,1)
-		reward="\n%d moedas · %d XP · %s" % [gold,xp,Content.ITEMS[scene.reward].name]
+		reward="\n"+("%d moedas · " % gold if gold>0 else "")+"%d XP · %s" % [xp,Content.ITEMS[scene.reward].name]
 	var h: Dictionary=Adventure.record_outcome(data,a,result)
 	_clear_action()
 	_sync_adventure()
 	_record(("Aventura encerrada · " if result=="lost" else "Aventura concluída · ")+h.title,"quest")
 	var memory: Dictionary=Adventure.region(data,h.region)
-	_open_notice("dialog",h.title,h.text+reward+"\nConfiança regional %d · Perigo %d." % [memory.trust,memory.peril])
+	var roll_text: String=""
+	if not a.get("roll",{}).is_empty() and Adventure.flow(a.kind)!="trail":
+		roll_text="\nD20 %d + %d / CD %d · %s" % [a.roll.die,a.roll.bonus,a.roll.dc,"Sucesso" if a.roll.success else "Falha"]
+	_open_notice("dialog",h.title,h.text+roll_text+reward+"\nConfiança regional %d · Perigo %d." % [memory.trust,memory.peril])
 	return true

@@ -64,6 +64,7 @@ func _run()->void:
 	check(p.adventure.remaining==steps,"idling cannot generate events")
 	# Walk an actual route, not teleporting to fake exploration.
 	p.adventure.seed=4271
+	p.adventure.remaining=20 # Controlled test; production uses a longer delay.
 	var goal:Vector2i=model._adventure_tile(model._point(p),25,32,model._adventure_forbidden(),A.rng(p.adventure,17))
 	check(goal!=M.NO_TILE,"walking route")
 	var path:Variant=model._find_path(func(cell): return cell==goal)
@@ -88,8 +89,12 @@ func _run()->void:
 	check(p.adventure.active==first,"preserved story and sites")
 	go(model,"village")
 	check(model.state.adventureSites.size()==1,"returned event")
+	check(contact(model) and model.dialogue_choice("follow"),"accept first story before abandoning")
+	model.dismiss_notice()
 	check(model.abandon_adventure() and p.adventure.abandoned==1 and p.adventure.regions.village.peril==3,"abandon has regional consequence")
 	model.dismiss_notice()
+	check(A.select(p.adventure,C.MAPS.village,false,A.rng(p.adventure))!="fallout","sequel not immediate")
+	p.adventure.serial+=2
 	check(model._generate_adventure() and p.adventure.active.kind=="fallout" and p.adventure.active.name==first.name and p.adventure.active.past==A.SCENES[first.kind].title,"ignored story creates coherent sequel")
 	model.abandon_adventure()
 	model.dismiss_notice()
@@ -101,7 +106,7 @@ func _run()->void:
 	p.adventure.seed=1919
 	var base:=model.save()
 	var total:=0
-	for kind in A.SCENES:
+	for kind in A.SCENES.keys().filter(func(id):return A.flow(id)=="trail"):
 		for success in [true,false]:
 			check(model.restore(base),"reset test character")
 			p=model.state.player
@@ -157,9 +162,11 @@ func _run()->void:
 			check(p.adventure.history[0].roll==roll and p.adventure.history[0].result==("good" if success else "profit"),"history records outcome")
 			var memory:Dictionary=p.adventure.regions.village
 			check(memory.trust==(4 if success else -2) and memory.peril==(0 if success else 2),"trust and danger")
-			if scene.tone!="followup":
-				check(memory.pending.kind==("favor" if success else "debt"),"future branch scheduled")
+			if scene.tone!="followup" and not memory.pending.is_empty():
+				check(memory.pending.kind==("favor" if success else "debt") and memory.pending.map=="village","regional sequel scheduled")
 				model.dismiss_notice()
+				check(A.select(p.adventure,C.MAPS.village,false,A.rng(p.adventure))!=memory.pending.kind,"sequel delayed")
+				p.adventure.serial+=2
 				check(model._generate_adventure() and p.adventure.active.kind==("favor" if success else "debt") and p.adventure.active.name==a.name,"causal followup "+kind)
 			total+=1
 		print("ADVENTURE ",kind," BOTH PATHS OK")
@@ -209,6 +216,7 @@ func _run()->void:
 	check(model.restore(base),"combat reset")
 	p=model.state.player
 	go(model,"cave")
+	p.adventure.regions.cave={"trust":0,"peril":0,"pending":{},"last":"","seen":["mine_support"]}
 	if not model._generate_adventure():
 		for zone in C.MAPS.cave.zones:
 			p.x=zone.center.x

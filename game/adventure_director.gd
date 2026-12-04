@@ -2,9 +2,81 @@ extends RefCounted
 ## The director combines authored situations with real locations and persistent
 ## consequences. No network, model inference, or real-time clock dependency.
 
-const HISTORY_LIMIT = 24
+const HISTORY_LIMIT = 48
+const RECENT_STEPS = 96
+const FIRST_DELAY = 72
+const MIN_DELAY = 150
+const MAX_DELAY = 240
+const ANCHORS = {"city_relief":[24,33],"city_ledger":[6,45],"harbor_mooring":[35,18],"harbor_manifest":[28,22],"capital_archive":[47,33],"capital_infirmary":[32,33]}
+const SOCIAL_MAPS = ["village","harbor","capital","forest","cave","desert","mountains"]
+const MAP_SCENES = {
+	"village": ["city_relief","city_ledger","caravan","courier","dispute","night"],
+	"harbor": ["harbor_mooring","harbor_manifest","caravan","courier","dispute","night"],
+	"capital": ["capital_archive","capital_infirmary","caravan","courier","dispute","night"],
+	"cave": ["mine_support","cave"],
+	"amber_galleries": ["amber_imprint"],
+	"root_lake": ["root_pulse"],
+	"root_vault": ["root_collapse"],
+	"underrealm": ["blind_marker"],
+	"forest": ["forest_tracks","forest_vow","hunter","shrine","night"],
+	"marsh": ["marsh_bell","marsh_bog"],
+	"ruins": ["ruins_decree"],
+	"valdren_library": ["library_margins"],
+	"valdren_observatory": ["observatory_alignment"],
+	"sanctuary": ["sanctuary_memorial"],
+	"crypt": ["crypt_vigil"],
+	"eclipse_ossuary": ["ossuary_order"],
+	"eclipse_vault": ["vault_cipher"],
+	"desert": ["desert_shadow","desert_column","caravan","courier"],
+	"mountains": ["mountain_shelter","caravan","hunter"],
+	"frosthold": ["frosthold_oath"],
+	"frozen_depths": ["ice_fracture"],
+	"isles": ["isles_keel"],
+	"tide_tunnel": ["tide_current"],
+	"aurora_cistern": ["cistern_gate"],
+	"volcano": ["volcano_vent"],
+	"eclipse": ["eclipse_echo"],
+	"citadel": ["citadel_signal"],
+	"citadel_reliquary": ["reliquary_fissure"],
+	"home": [],
+}
 const NAMES = ["Iria", "Mael", "Soren", "Nara", "Edrin", "Liora", "Varek", "Talia", "Rovan", "Selene", "Odran", "Mira", "Daren", "Neris", "Valen", "Elara"]
 const SCENES = {
+	"city_relief": {"title": "A mesa dos viajantes","actor": "Auxiliar da estalagem","icon": "traveler","tone": "local","flow": "aid","intro": "Uma auxiliar da Lanterna organiza uma mesa para viajantes que perderam seus suprimentos na Mina do Breu. Faltam remédios para quem chega ferido.","supply": "health","reward": "herb","test": "Doar uma poção","prepare": "Ajudar a preparar e distribuir as refeições","check": "lore","good": "A estalagem acolhe os viajantes. Uma mineira agradece pela ajuda.","bad": "A estalagem acolhe os viajantes. Uma mineira agradece pela ajuda.","lost": "A mesa ficou sem os remédios necessários.","failure": "A mesa ficou sem os remédios necessários."},
+	"city_ledger": {"title": "O livro do mercado","actor": "Escrivã do mercado","icon": "traveler","tone": "local","flow": "puzzle","intro": "A escriba apresenta um livro de contas: Garrik recebeu menos cobre do que o Mercado dos Coletores registrou. Há duas somas incompatíveis. O registro informa: saíram 18 sacos; 5 foram devolvidos e 2 entregues à armeira. Garrik recebeu o restante. Quantos?","supply": "mana","reward": "copper","test": "Conferir as somas e as marcas dos sacos","prepare": "Usar uma poção de mana e decifrar o registro com atenção","check": "presence","good": "Você identifica o erro sem acusar nenhum comerciante injustamente.","bad": "Você identifica o erro sem acusar nenhum comerciante injustamente.","lost": "As marcas estão borradas; o erro permanece sem explicação.","failure": "As marcas estão borradas; o erro permanece sem explicação.","answers": ["9 sacos","11 sacos","13 sacos"],"correct": 1},
+	"harbor_mooring": {"title": "O cabo antes da maré","actor": "Mestre de embarcação","icon": "traveler","tone": "local","flow": "aid","intro": "Um barco de pesca perdeu uma amarra. A maré sobe, e o mestre precisa prender a proa antes que ela bata no cais.","supply": "wood","reward": "fish","test": "Ceder madeira para uma cunha de amarração","prepare": "Ajudar a prender o barco com as cordas disponíveis","check": "lore","good": "O barco permanece seguro e os pescadores dividem a captura.","bad": "O barco permanece seguro e os pescadores dividem a captura.","lost": "O barco ficou exposto à maré.","failure": "O barco ficou exposto à maré."},
+	"harbor_manifest": {"title": "Os nomes do manifesto","actor": "Livro de carga","icon": "traveler","tone": "local","flow": "puzzle","intro": "Um manifesto resgatado de um navio menciona a frota que tomou o sétimo selo. As datas não coincidem com as crônicas do porto. O manifesto diz: a frota saiu um dia antes da maré cheia; a pérola só foi registrada depois da chegada aos recifes. Qual fato pode ser provado?","supply": "mana","reward": "rune_fragment","test": "Cruzar os símbolos com as crônicas da Maré","prepare": "Usar mana para examinar os sinais esmaecidos","check": "lore","good": "O manifesto confirma que os capitães esconderam a origem da Pérola da Maré.","bad": "O manifesto confirma que os capitães esconderam a origem da Pérola da Maré.","lost": "A umidade destruiu parte do registro.","failure": "A umidade destruiu parte do registro.","origin": "Livro de carga","answers": ["A pérola estava com a frota antes da saída","A pérola foi registrada depois da chegada aos recifes","O selo jamais saiu do altar"],"correct": 1},
+	"capital_archive": {"title": "Uma lacuna em Valdren","actor": "Escrivão da Vigília","icon": "traveler","tone": "local","flow": "puzzle","intro": "O arquivo da Vigília tem duas versões da noite do Eclipse. Uma lista de decretos permite saber quais ordens foram emitidas antes da queda. As ordens são numeradas: 6 inicia a sincronização, 8 ordena interrompê-la e 9 relata a ruptura. Qual ordem imediatamente antecede a ruptura?","supply": "mana","reward": "rune_fragment","test": "Confrontar os decretos e a cronologia","prepare": "Usar mana para revelar as anotações apagadas","check": "lore","good": "As ordens comprovam que a ruptura começou no coração da cidadela.","bad": "As ordens comprovam que a ruptura começou no coração da cidadela.","lost": "Você não identifica qual decreto foi alterado.","failure": "Você não identifica qual decreto foi alterado.","answers": ["A ordem de mobilização","A ordem de refúgio","A ordem de interromper a sincronização"],"correct": 2},
+	"capital_infirmary": {"title": "A enfermaria da Vigília","actor": "Ajudante dos guardas","icon": "traveler","tone": "local","flow": "aid","intro": "Uma patrulha que voltou das criptas precisa de atendimento. A enfermaria está sem poções suficientes para o turno.","supply": "health","reward": "herb","test": "Entregar uma poção aos guardas","prepare": "Trabalhar na triagem dos feridos","check": "lore","good": "A fila de feridos diminui sem que ninguém seja deixado para trás.","bad": "A fila de feridos diminui sem que ninguém seja deixado para trás.","lost": "A enfermaria continua sobrecarregada.","failure": "A enfermaria continua sobrecarregada."},
+	"mine_support": {"title": "Escoras sob pressão","actor": "Viga rachada","icon": "traveler","tone": "local","flow": "hazard","intro": "Uma escora de madeira range sob o teto da Mina do Breu. A galeria ainda é usada pelos mineiros do Vale; um desabamento cortaria a saída.","supply": "wood","reward": "copper","test": "Avaliar a pressão e reposicionar a viga","prepare": "Ceder madeira e reforçar a escora","check": "survival","good": "A galeria se estabiliza; ficam marcas de picareta de Valdren na rocha.","bad": "A galeria se estabiliza; ficam marcas de picareta de Valdren na rocha.","lost": "A viga se parte e você precisa recuar entre pedras.","failure": "A viga se parte e você precisa recuar entre pedras.","origin": "Viga rachada"},
+	"amber_imprint": {"title": "A vida dentro do âmbar","actor": "Veio de âmbar","icon": "traveler","tone": "local","flow": "inspect","intro": "Dentro de um bloco de âmbar há a silhueta intacta de um inseto ancestral. O cristal pulsa como os registros das escavações de Valdren descreviam.","supply": "mana","reward": "copper","test": "Examinar a ressonância do cristal","prepare": "Usar mana para medir as pulsações","check": "lore","good": "A ressonância confirma que a energia do primeiro selo reanimou a fauna.","bad": "A ressonância confirma que a energia do primeiro selo reanimou a fauna.","lost": "Você perde a frequência antes de registrá-la.","failure": "Você perde a frequência antes de registrá-la.","origin": "Veio de âmbar"},
+	"root_pulse": {"title": "O pulso de Nharok","actor": "Raiz luminosa","icon": "traveler","tone": "local","flow": "puzzle","intro": "A raiz que mergulha no lago pulsa junto da água. Ela conduz a energia da primeira âncora; uma fissura começa a separar a fibra da pedra. Um desenho antigo mostra as setas: rocha → raiz → lago. A fissura está entre raiz e lago. O que deve permanecer ligado?","supply": "mana","reward": "rune_fragment","test": "Ler a direção do pulso na raiz","prepare": "Canalizar mana para reparar a junção","check": "lore","good": "Você restabelece o fluxo local sem perturbar o Coração da Rocha.","bad": "Você restabelece o fluxo local sem perturbar o Coração da Rocha.","lost": "A raiz perde brilho e a leitura se torna impossível.","failure": "A raiz perde brilho e a leitura se torna impossível.","origin": "Raiz luminosa","answers": ["Rocha e lago sem a raiz","A raiz ao lago, mantendo o fluxo desde a rocha","O lago isolado das raízes"],"correct": 1},
+	"root_collapse": {"title": "O nó das raízes","actor": "Raízes comprimidas","icon": "traveler","tone": "local","flow": "hazard","intro": "Duas raízes cresceram dentro de uma antiga passagem de serviço. A pressão deslocou pedras que protegem um veio secundário do selo.","supply": "wood","reward": "copper","test": "Aliviar a pressão sem ferir as raízes","prepare": "Usar madeira para calçar as pedras","check": "survival","good": "A pressão diminui; a conexão entre mina e bosque continua preservada.","bad": "A pressão diminui; a conexão entre mina e bosque continua preservada.","lost": "Uma pedra se solta durante a tentativa.","failure": "Uma pedra se solta durante a tentativa.","origin": "Raízes comprimidas"},
+	"blind_marker": {"title": "A marca sem luz","actor": "Pedra gravada","icon": "traveler","tone": "local","flow": "inspect","intro": "A marca de um explorador termina em três riscos. Mais abaixo, as rochas vivas vibram sem luz: o sinal pode orientar a volta de futuras expedições.","supply": "torch","reward": "iron_ore","test": "Distinguir os riscos pela textura","prepare": "Acender uma tocha para completar o mapa da galeria","check": "lore","good": "Você identifica a direção da galeria segura e preserva a marca.","bad": "Você identifica a direção da galeria segura e preserva a marca.","lost": "A vibração impede a leitura dos riscos.","failure": "A vibração impede a leitura dos riscos.","origin": "Pedra gravada"},
+	"forest_tracks": {"title": "A trilha rompida","actor": "Rastros de animais","icon": "traveler","tone": "local","flow": "hunt","intro": "Perto de uma trilha de peregrinos, um predador rondou as árvores e expulsou animais menores. Os rastros são recentes; a ameaça pode ser afastada.","supply": "health","reward": "fang","test": "Confrontar o animal que ameaça a trilha","prepare": "","check": "survival","good": "Os animais voltaram a circular pela trilha de peregrinos.","bad": "Os animais voltaram a circular pela trilha de peregrinos.","lost": "A trilha permaneceu perigosa.","failure": "A trilha permaneceu perigosa.","origin": "Rastros de animais","site": "Rastros de animais","discovery": "Os rastros se concentram aqui. Prepare suas armas antes de provocar a criatura.","fight": "Confrontar o animal que ameaça a trilha","species": ["wild_boar","wolf"]},
+	"forest_vow": {"title": "O voto dos druidas","actor": "Estela dos druidas","icon": "traveler","tone": "local","flow": "inspect","intro": "Uma estela coberta de raízes contém um voto de proteção a Vyrna. O texto distingue peregrinos de invasores, antes da corrupção.","supply": "mana","reward": "herb","test": "Interpretar os símbolos druidas","prepare": "Canalizar mana para revelar as letras","check": "lore","good": "O antigo voto revela que Vyrna foi criada para proteger, não caçar.","bad": "O antigo voto revela que Vyrna foi criada para proteger, não caçar.","lost": "Os símbolos permanecem indecifráveis.","failure": "Os símbolos permanecem indecifráveis.","origin": "Estela dos druidas"},
+	"marsh_bell": {"title": "O nome dos afogados","actor": "Sino submerso","icon": "traveler","tone": "local","flow": "inspect","intro": "A borda de um sino emerge da lama. Os nomes gravados são de famílias da cidade que afundou quando o terceiro selo rompeu.","supply": "mana","reward": "rune_fragment","test": "Copiar os nomes e identificar o selo","prepare": "Usar mana para revelar as inscrições sob o lodo","check": "lore","good": "Você preserva os nomes e a memória da cidade desaparecida.","bad": "Você preserva os nomes e a memória da cidade desaparecida.","lost": "A lama encobre a inscrição antes da leitura.","failure": "A lama encobre a inscrição antes da leitura.","origin": "Sino submerso"},
+	"marsh_bog": {"title": "O chão que respira","actor": "Lama instável","icon": "traveler","tone": "local","flow": "hazard","intro": "Bolhas rompem o chão ao redor de uma passagem inundada. A terra pode ceder sob o peso de um viajante.","supply": "wood","reward": "herb","test": "Testar a firmeza e marcar um caminho","prepare": "Usar madeira para firmar a margem","check": "survival","good": "Uma passagem estável fica assinalada para quem atravessar o pântano.","bad": "Uma passagem estável fica assinalada para quem atravessar o pântano.","lost": "A margem cede durante a tentativa.","failure": "A margem cede durante a tentativa.","origin": "Lama instável"},
+	"ruins_decree": {"title": "O último decreto","actor": "Placa de bronze","icon": "traveler","tone": "local","flow": "inspect","intro": "Uma placa caída de Valdren registra a ordem de mobilização da guarda real. A última linha foi raspada depois do Eclipse.","supply": "mana","reward": "rune_fragment","test": "Interpretar os vestígios do decreto","prepare": "Usar mana para revelar o texto raspado","check": "lore","good": "Você descobre que parte da guarda tentou desobedecer às ordens dos reis.","bad": "Você descobre que parte da guarda tentou desobedecer às ordens dos reis.","lost": "O bronze está danificado demais para leitura completa.","failure": "O bronze está danificado demais para leitura completa.","origin": "Placa de bronze"},
+	"library_margins": {"title": "Nas margens dos códices","actor": "Folha de pergaminho","icon": "traveler","tone": "local","flow": "inspect","intro": "Entre os escombros do arquivo, uma folha contém as notas de um escriba sobre o custo de manipular os selos.","supply": "mana","reward": "rune_fragment","test": "Decifrar as anotações do escriba","prepare": "Canalizar mana para recuperar a tinta","check": "lore","good": "O texto mostra que os escribas avisaram a corte sobre o risco.","bad": "O texto mostra que os escribas avisaram a corte sobre o risco.","lost": "A tinta se desmancha antes que possa copiá-la.","failure": "A tinta se desmancha antes que possa copiá-la.","origin": "Folha de pergaminho"},
+	"observatory_alignment": {"title": "O céu interrompido","actor": "Disco de observação","icon": "traveler","tone": "local","flow": "puzzle","intro": "Um disco de observação aponta para o momento em que os nove selos deveriam ser sincronizados. A graduação foi movida à força. A placa diz: alinhar primeiro a Lua; depois a Estrela; por último o Sol. Qual é a ordem correta?","supply": "mana","reward": "rune_fragment","test": "Reconstituir o alinhamento original","prepare": "Usar mana para fixar o disco e ler as marcas","check": "lore","good": "O disco revela que a sincronização foi interrompida deliberadamente.","bad": "O disco revela que a sincronização foi interrompida deliberadamente.","lost": "A posição antiga perdeu-se entre as marcações.","failure": "A posição antiga perdeu-se entre as marcações.","origin": "Disco de observação","answers": ["Lua · Estrela · Sol","Sol · Lua · Estrela","Estrela · Sol · Lua"],"correct": 0},
+	"sanctuary_memorial": {"title": "Os que resistiram","actor": "Mural votivo","icon": "traveler","tone": "local","flow": "inspect","intro": "Um mural de oferendas registra peregrinos que protegeram a primeira prisão. Algumas inscrições foram cobertas por fuligem.","supply": "torch","reward": "rune_fragment","test": "Identificar os símbolos dos antigos defensores","prepare": "Usar a luz de uma tocha para copiar os nomes","check": "lore","good": "Você recupera os nomes dos peregrinos esquecidos.","bad": "Você recupera os nomes dos peregrinos esquecidos.","lost": "A fuligem torna impossível distinguir as últimas inscrições.","failure": "A fuligem torna impossível distinguir as últimas inscrições.","origin": "Mural votivo"},
+	"crypt_vigil": {"title": "Um juramento funerário","actor": "Urna lacrada","icon": "traveler","tone": "local","flow": "inspect","intro": "Uma urna traz o brasão dos soldados mortos no Eclipse. Uma inscrição pede que o descanso dos guardas não seja profanado.","supply": "mana","reward": "rune_fragment","test": "Ler o juramento sem abrir a urna","prepare": "Canalizar mana para revelar o brasão intacto","check": "lore","good": "O juramento confirma a tentativa da guarda de encerrar a ruptura.","bad": "O juramento confirma a tentativa da guarda de encerrar a ruptura.","lost": "O brasão permanece oculto.","failure": "O brasão permanece oculto.","origin": "Urna lacrada"},
+	"ossuary_order": {"title": "A ordem dos ossos","actor": "Insígnia funerária","icon": "traveler","tone": "local","flow": "puzzle","intro": "Uma insígnia entre os ossos da guarda tem a mesma marca das ordens seladas de Valdren. Ela identifica o batalhão deixado para trás. O batalhão da Torre usava um escudo; o da Ponte, dois círculos; o do Portão, uma espada. A insígnia mostra dois círculos. De que batalhão veio?","supply": "mana","reward": "rune_fragment","test": "Reconstruir a identificação do batalhão","prepare": "Canalizar mana para ler a insígnia corroída","check": "lore","good": "A insígnia liga os mortos à defesa desesperada do quarto selo.","bad": "A insígnia liga os mortos à defesa desesperada do quarto selo.","lost": "Parte do metal se desfez antes da leitura.","failure": "Parte do metal se desfez antes da leitura.","origin": "Insígnia funerária","answers": ["Da Torre","Da Ponte","Do Portão"],"correct": 1},
+	"vault_cipher": {"title": "A cifra de Aurelion","actor": "Estante de pedra","icon": "traveler","tone": "local","flow": "puzzle","intro": "Um fragmento de códice preserva a cifra do último arquivista. Ele separou a instrução de proteção da fórmula que poderia abrir a prisão. No fragmento, o arquivista escreveu: as linhas com símbolo de escudo protegem; as com chave abrem. Qual linha deve ser copiada?","supply": "mana","reward": "rune_fragment","test": "Decifrar apenas o texto de proteção","prepare": "Usar mana para copiar a cifra sem violá-la","check": "lore","good": "A proteção fica compreendida; a fórmula perigosa permanece intacta.","bad": "A proteção fica compreendida; a fórmula perigosa permanece intacta.","lost": "As letras se embaralham e a cifra fica ilegível.","failure": "As letras se embaralham e a cifra fica ilegível.","origin": "Estante de pedra","answers": ["As linhas marcadas com chave","Toda a fórmula","A linha marcada com escudo"],"correct": 2},
+	"desert_shadow": {"title": "O abrigo das dunas","actor": "Guia de caravana","icon": "traveler","tone": "local","flow": "aid","intro": "Um guia encontrou a sombra de uma coluna antiga, mas seus companheiros estão exaustos pelo calor. Ele prepara um abrigo temporário.","supply": "health","reward": "rune_fragment","test": "Ceder suprimentos ao grupo","prepare": "Ajudar a estender o abrigo e organizar o repouso","check": "lore","good": "A caravana pode retomar a rota sem perder seus viajantes.","bad": "A caravana pode retomar a rota sem perder seus viajantes.","lost": "A caravana continua exposta ao calor.","failure": "A caravana continua exposta ao calor."},
+	"desert_column": {"title": "A coluna da tempestade","actor": "Coluna soterrada","icon": "traveler","tone": "local","flow": "inspect","intro": "O vento desenterrou uma coluna que retinha a tempestade do quinto selo. As marcas indicam que comerciantes removeram uma peça essencial.","supply": "mana","reward": "rune_fragment","test": "Copiar as marcas deixadas pela remoção","prepare": "Canalizar mana para revelar o encaixe original","check": "lore","good": "A inscrição explica por que a tempestade começou após a escavação.","bad": "A inscrição explica por que a tempestade começou após a escavação.","lost": "O vento encobre as marcas antes da leitura.","failure": "O vento encobre as marcas antes da leitura.","origin": "Coluna soterrada"},
+	"mountain_shelter": {"title": "A chama do abrigo","actor": "Viajante encasacado","icon": "traveler","tone": "local","flow": "aid","intro": "Um viajante tenta manter um pequeno abrigo aquecido antes de continuar pela cordilheira. A lenha está acabando.","supply": "wood","reward": "health","test": "Ceder madeira para manter o fogo","prepare": "Ajudar a isolar o abrigo contra o vento","check": "lore","good": "O abrigo continua utilizável para os viajantes da cordilheira.","bad": "O abrigo continua utilizável para os viajantes da cordilheira.","lost": "A tempestade apaga o fogo.","failure": "A tempestade apaga o fogo."},
+	"frosthold_oath": {"title": "A promessa do inverno","actor": "Laje glacial","icon": "traveler","tone": "local","flow": "inspect","intro": "No mausoléu, uma laje preserva a promessa de que o calor jamais alcançaria o sexto selo. O texto antecede a obsessão de Iskarn.","supply": "mana","reward": "rune_fragment","test": "Ler as palavras sob o gelo","prepare": "Canalizar mana para destacar as runas","check": "lore","good": "O texto distingue o antigo dever do guardião de sua atual obsessão.","bad": "O texto distingue o antigo dever do guardião de sua atual obsessão.","lost": "O gelo torna a gravação ilegível.","failure": "O gelo torna a gravação ilegível.","origin": "Laje glacial"},
+	"ice_fracture": {"title": "A fissura no núcleo","actor": "Fissura glacial","icon": "traveler","tone": "local","flow": "hazard","intro": "O gelo estala ao redor de uma fissura secundária. O pulso do núcleo de Iskarn torna a travessia instável.","supply": "wood","reward": "rune_fragment","test": "Avaliar a fissura e aliviar a pressão","prepare": "Usar madeira para firmar a borda sem aquecer o gelo","check": "survival","good": "A fissura fica estável sem ameaçar a prisão glacial.","bad": "A fissura fica estável sem ameaçar a prisão glacial.","lost": "O gelo cede e você recua ferido.","failure": "O gelo cede e você recua ferido.","origin": "Fissura glacial"},
+	"isles_keel": {"title": "A quilha da frota","actor": "Destroço naval","icon": "traveler","tone": "local","flow": "inspect","intro": "Uma prancha traz a marca da frota que roubou o sétimo selo. As marcas de calafetagem escondem um nome gravado.","supply": "mana","reward": "fish","test": "Examinar a madeira em busca do nome","prepare": "Usar mana para revelar a inscrição","check": "lore","good": "A prancha vincula o naufrágio aos capitães que traíram o altar.","bad": "A prancha vincula o naufrágio aos capitães que traíram o altar.","lost": "O sal destruiu a parte essencial do nome.","failure": "O sal destruiu a parte essencial do nome.","origin": "Destroço naval"},
+	"tide_current": {"title": "A comporta clandestina","actor": "Trilho de comporta","icon": "traveler","tone": "local","flow": "hazard","intro": "A corrente pulsa por um trilho antigo. Uma comporta dos mercadores está presa e a água ameaça cobrir a passagem lateral.","supply": "wood","reward": "fish","test": "Avaliar a corrente e aliviar a comporta","prepare": "Usar madeira para fixar a comporta parcialmente","check": "survival","good": "A água baixa na passagem lateral.","bad": "A água baixa na passagem lateral.","lost": "A corrente arrasta pedras contra você.","failure": "A corrente arrasta pedras contra você.","origin": "Trilho de comporta"},
+	"cistern_gate": {"title": "A água da Vigília","actor": "Registro de escoamento","icon": "traveler","tone": "local","flow": "hazard","intro": "O canal da cisterna reaproveita uma comporta de Valdren. Detritos bloqueiam a vazão que abastece a Vigília.","supply": "wood","reward": "silver_ore","test": "Desobstruir a saída respeitando a corrente","prepare": "Usar madeira para proteger a abertura enquanto remove os detritos","check": "survival","good": "O escoamento volta a funcionar.","bad": "O escoamento volta a funcionar.","lost": "A água invade a passagem durante a tentativa.","failure": "A água invade a passagem durante a tentativa.","origin": "Registro de escoamento"},
+	"volcano_vent": {"title": "A respiração da forja","actor": "Duto de basalto","icon": "traveler","tone": "local","flow": "hazard","intro": "Um duto da forja ancestral expele vapor e cinzas. A energia do oitavo selo ainda passa pelas pedras, e a pressão sobe.","supply": "mana","reward": "rune_fragment","test": "Observar os intervalos e aliviar a pressão","prepare": "Canalizar mana para dissipar a energia do duto","check": "survival","good": "A pressão diminui sem quebrar a forja de Ignivar.","bad": "A pressão diminui sem quebrar a forja de Ignivar.","lost": "Uma rajada de vapor escapa antes do ajuste.","failure": "Uma rajada de vapor escapa antes do ajuste.","origin": "Duto de basalto"},
+	"eclipse_echo": {"title": "O eco da ruptura","actor": "Fragmento de pedra negra","icon": "traveler","tone": "local","flow": "inspect","intro": "Uma pedra repete fragmentos da noite em que a Bruma escapou: não são vozes humanas, mas memórias retidas na matéria.","supply": "mana","reward": "rune_fragment","test": "Separar as memórias da influência da Bruma","prepare": "Canalizar mana para examinar o fragmento à distância","check": "lore","good": "O eco confirma a primeira ruptura na cidadela.","bad": "O eco confirma a primeira ruptura na cidadela.","lost": "As memórias se misturam e se tornam indecifráveis.","failure": "As memórias se misturam e se tornam indecifráveis.","origin": "Fragmento de pedra negra"},
+	"citadel_signal": {"title": "O último sinal da guarda","actor": "Estandarte petrificado","icon": "traveler","tone": "local","flow": "puzzle","intro": "Um antigo estandarte aponta para dentro da cidadela. A guarda tentou fechar o portão, mesmo quando os protetores se voltaram contra ela. O código militar diz: estandarte voltado para fora ordena avanço; para dentro, fechamento do portão; no chão, retirada. Este aponta para dentro. Qual ordem foi dada?","supply": "mana","reward": "rune_fragment","test": "Ler os códigos militares do estandarte","prepare": "Usar mana para revelar as marcas da defesa","check": "lore","good": "Os códigos revelam a retirada que salvou parte dos sobreviventes.","bad": "Os códigos revelam a retirada que salvou parte dos sobreviventes.","lost": "A Bruma apaga as marcas antes da leitura.","failure": "A Bruma apaga as marcas antes da leitura.","origin": "Estandarte petrificado","answers": ["Fechar o portão","Avançar","Retirar todos os guardas"],"correct": 0},
+	"reliquary_fissure": {"title": "A voz atrás do selo","actor": "Fissura da prisão","icon": "traveler","tone": "local","flow": "hazard","intro": "Uma fissura menor vibra nas pedras do relicário. Um sussurro promete poder a quem ampliar a abertura, repetindo a tentação de Nocthar.","supply": "mana","reward": "rune_fragment","test": "Identificar o fluxo e reduzir a fissura","prepare": "Canalizar mana para conter a ressonância sem ampliar a abertura","check": "survival","good": "A fissura se aquieta; o sussurro perde sua força.","bad": "A fissura se aquieta; o sussurro perde sua força.","lost": "A ressonância repele você com uma onda de energia.","failure": "A ressonância repele você com uma onda de energia.","origin": "Fissura da prisão"},
+
 	"caravan": {
 		"title":"Sangue na estrada","actor":"Mercador ferido","icon":"traveler","tone":"road",
 		"intro":"{name} está sentado junto à estrada, com a capa rasgada. Sua caravana desapareceu, e levava remédios destinados a uma enfermaria.",
@@ -128,7 +200,7 @@ const SCENES = {
 }
 
 static func fresh(seed_value: int) -> Dictionary:
-	return {"seed":clampi(seed_value,1,1000000000),"serial":0,"remaining":20,"recent":[],"active":{},"history":[],"regions":{},"completed":0,"abandoned":0}
+	return {"seed":clampi(seed_value,1,1000000000),"serial":0,"director":2,"remaining":FIRST_DELAY,"recent":[],"recent_kinds":[],"seen_global":[],"active":{},"history":[],"regions":{},"completed":0,"abandoned":0}
 
 static func rng(data: Dictionary, salt: int=0) -> RandomNumberGenerator:
 	var result:=RandomNumberGenerator.new()
@@ -139,23 +211,60 @@ static func fill(text: String, a: Dictionary) -> String:
 	return text.replace("{name}",str(a.get("name","Viajante"))).replace("{past}",str(a.get("past","um encontro anterior")))
 
 static func region(data: Dictionary, id: String) -> Dictionary:
-	return data.get("regions",{}).get(id,{"trust":0,"peril":0,"pending":{},"last":""})
+	return data.get("regions",{}).get(id,{"trust":0,"peril":0,"pending":{},"last":"","seen":[]})
 
-static func select(data: Dictionary, map: Dictionary, night: bool, random: RandomNumberGenerator) -> String:
+static func flow(kind: String) -> String:
+	return str(SCENES[kind].get("flow","trail"))
+
+static func note_encounter(data: Dictionary, a: Dictionary) -> void:
+	var mem: Dictionary=region(data,a.region).duplicate(true)
+	if not mem.has("seen"): mem.seen=[]
+	if a.kind not in mem.seen: mem.seen.append(a.kind)
+	if not data.has("seen_global"): data.seen_global=[]
+	if a.kind not in data.seen_global: data.seen_global.append(a.kind)
+	# Do not leave rumors pointing to a sequel already encountered elsewhere.
+	for id in data.regions:
+		if data.regions[id].get("pending",{}).get("kind","")==a.kind:
+			data.regions[id].pending={}
+	if mem.get("pending",{}).get("kind","")==a.kind: mem.pending={}
+	mem.last=a.kind
+	data.regions[a.region]=mem
+	if not data.has("recent_kinds"): data.recent_kinds=[]
+	data.recent_kinds.append(a.kind)
+	if data.recent_kinds.size()>5: data.recent_kinds.pop_front()
+
+static func select(data: Dictionary, map: Dictionary, night: bool, random: RandomNumberGenerator, available: Array=[]) -> String:
 	var key: String=map.get("root_region",map.id)
 	var memory: Dictionary=region(data,key)
 	var pending: Dictionary=memory.get("pending",{})
-	if SCENES.has(pending.get("kind","")):
+	var recent: Array=data.get("recent_kinds",[])
+	var seen: Array=data.get("seen_global",[])
+	# A sequel returns to the exact place of its original story, after other
+	# encounters, never in another floor simply sharing the same region.
+	if map.id in SOCIAL_MAPS and SCENES.has(pending.get("kind","")) and pending.get("map","")==map.id and int(data.serial)>=int(pending.get("after",0)) and pending.kind not in recent and pending.kind not in seen:
 		return pending.kind
-	var underground: bool=map.get("weather","")=="cave"
-	var choices:Array=["cave","shrine","hunter","courier"] if underground else ["caravan","courier","hunter","dispute","shrine"]
-	if map.get("weather","") in ["ash","storm","fog"]: choices.append("shrine")
-	if night and not underground: choices.append_array(["night","night","night"])
-	if int(memory.peril)>=3: choices.append_array(["hunter","cave" if underground else "caravan"])
-	# Avoid repeating the most recent situation within that region.
-	if str(memory.last) in choices:
-		choices=choices.filter(func(id): return id!=memory.last)
+	var choices: Array=[]
+	for id in MAP_SCENES.get(map.id,[]):
+		if id in seen or id in memory.get("seen",[]) or id==memory.last or id in recent or (not available.is_empty() and id not in available): continue
+		if id=="night" and not night: continue
+		choices.append(id)
+	if choices.is_empty(): return ""
+	# Prefer a different kind of action than the preceding encounter, then
+	# local authored scenes over generic road situations.
+	if not recent.is_empty() and SCENES.has(recent.back()):
+		var diverse: Array=choices.filter(func(id): return flow(id)!=flow(recent.back()))
+		if not diverse.is_empty(): choices=diverse
+	var local: Array=choices.filter(func(id): return flow(id)!="trail")
+	if not local.is_empty() and random.randf()<0.7: choices=local
 	return str(choices[random.randi_range(0,choices.size()-1)])
+
+static func delay(data: Dictionary) -> void:
+	data.remaining=rng(data,79).randi_range(MIN_DELAY,MAX_DELAY)
+	data.recent=[]
+
+static func skip(data: Dictionary) -> void:
+	data.active={}
+	delay(data)
 
 static func stage_title(a: Dictionary) -> String:
 	match a.get("stage",""):
@@ -172,7 +281,7 @@ static func marker(a: Dictionary) -> Dictionary:
 	var loc: Dictionary=a.origin if stage in ["offer","return"] else (a.detour if stage=="detour" else a.site)
 	var scene: Dictionary=SCENES[a.kind]
 	var object_origin: bool=stage=="offer" and scene.has("origin")
-	var name: String=scene.origin if object_origin else (scene.actor+" · "+a.name if stage in ["offer","return"] else (scene.detour if stage=="detour" else scene.site))
+	var name: String=scene.origin if object_origin else (scene.actor+" · "+a.name if stage in ["offer","return"] else (scene.get("detour",scene.actor) if stage=="detour" else scene.get("site",scene.actor)))
 	return {"id":"adventure-site","kind":"adventure","x":loc.x,"y":loc.y,"stage":stage,"name":name,"person":stage in ["offer","return"] and not object_origin,"scene_kind":a.kind,"character":a.name,"adventure_id":a.id}
 
 static func bounded(value: Variant,lo:int,hi:int) -> int:
@@ -189,8 +298,8 @@ static func record_outcome(data: Dictionary, a: Dictionary, result: String) -> D
 	var scene: Dictionary=SCENES[a.kind]
 	var text: String=scene.lost
 	if result=="good":
-		mem.trust=clampi(int(mem.trust)+3+(1 if a.get("prepared",false) else 0),-20,20)
-		mem.peril=maxi(0,int(mem.peril)-2)
+		if flow(a.kind) in ["trail","aid"]: mem.trust=clampi(int(mem.trust)+3+(1 if a.get("prepared",false) else 0),-20,20)
+		if flow(a.kind) in ["trail","hazard","hunt"]: mem.peril=maxi(0,int(mem.peril)-2)
 		data.completed+=1
 		text=scene.good
 	elif result=="profit":
@@ -199,19 +308,26 @@ static func record_outcome(data: Dictionary, a: Dictionary, result: String) -> D
 		data.completed+=1
 		text=scene.bad
 	else:
-		mem.trust=maxi(-20,int(mem.trust)-1)
-		mem.peril=mini(20,int(mem.peril)+3)
+		if flow(a.kind) in ["trail","aid"]: mem.trust=maxi(-20,int(mem.trust)-1)
+		if flow(a.kind) in ["trail","hunt"]: mem.peril=mini(20,int(mem.peril)+3)
+		elif flow(a.kind)=="hazard": mem.peril=mini(20,int(mem.peril)+1)
 		data.abandoned+=1
 	mem.last=a.kind
 	# A sequel remembers the actor and prior story; do not recursively chain
 	# sequel after sequel, so the world can develop unrelated situations too.
-	mem.pending={} if scene.tone=="followup" else {"kind":{"good":"favor","profit":"debt","lost":"fallout"}[result],"name":a.name,"past":scene.title}
+	if scene.tone=="followup":
+		mem.pending={}
+	elif flow(a.kind)=="trail" and a.map in SOCIAL_MAPS and mem.pending.is_empty() and (result!="good" or rng(data,83).randi_range(0,2)==0):
+		var kind: String={"good":"favor","profit":"debt","lost":"fallout"}[result]
+		if kind not in data.get("seen_global",[]):
+			mem.pending={"kind":kind,"name":a.name,"past":scene.title,"map":a.map,"after":int(data.serial)+2}
+	if not mem.has("seen"): mem.seen=[]
+	if a.kind not in mem.seen: mem.seen.append(a.kind)
+	if a.kind not in data.seen_global: data.seen_global.append(a.kind)
 	data.regions[a.region]=mem
 	var history: Dictionary={"title":scene.title,"kind":a.kind,"map":a.map,"region":a.region,"name":a.name,"result":result,"text":text,"method":a.get("method",""),"past":a.get("past",""),"roll":a.get("roll",{}).duplicate(true),"id":a.id}
 	data.history.push_front(history)
 	if data.history.size()>HISTORY_LIMIT: data.history.resize(HISTORY_LIMIT)
 	data.active={}
-	var random:=rng(data,79)
-	data.remaining=random.randi_range(35,65)
-	data.recent=[]
+	delay(data)
 	return history

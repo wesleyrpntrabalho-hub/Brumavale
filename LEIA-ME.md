@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.11.0: Cidade do Vale
+# BRUMAVALE — 1.11.1: Crônicas do Vale
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Correção 1.11.1 — Crônicas do Vale
+
+- História do mundo em seis eras, desde as primeiras manifestações da Bruma até a reconstrução da Cidade do Vale. Menu → Crônicas dos Nove Selos. Os guardiões, suas motivações, suas relíquias e as missões da campanha permanecem.
+- 34 novos acontecimentos escritos para os 28 mapas públicos, 44 situações no total. Encontros sociais ficam nas localidades plausíveis; documentos e vestígios substituem viajantes nas profundezas. Acontecimentos urbanos específicos surgem junto a estabelecimentos relacionados.
+- Cinco novos modos de resolução: ajuda com materiais ou tempo; investigação com prova ou suprimento; enigma com pistas e resposta; perigo ambiental com risco real de ferimento; caçada de criatura local sem retorno obrigatório. Histórias anteriores continuam compatíveis.
+- Primeira oportunidade após 72 passos de exploração, depois 150–240 passos entre acontecimentos. A memória global impede repetir o mesmo acontecimento; não há geração infinita ao esgotar o conteúdo. Consequências possíveis surgem só depois de outros encontros, no mapa de origem. Recusar é gratuito e não reduz reputação.
+- Saves v13 mantêm progresso e história já iniciada. O diretor atualiza sua própria estrutura, aproveita ocorrências antigas registradas e aumenta o intervalo. Testes de contexto, variedade, economia, ausência de repetição, recusa, enigmas, perigo e migração. A cadência em um celular físico ainda não foi testada.
 
 ## Novidades 1.11.0 — Cidade do Vale
 

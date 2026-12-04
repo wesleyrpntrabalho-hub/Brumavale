@@ -1251,7 +1251,7 @@ func _refresh_panel() -> void:
 		"identity":
 			signature += str([player.get("avatar"),player.get("raceChosen"),player.get("level"),player.get("localReputation"),_state.mapId])
 		"skills":
-			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch")])
+			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch"),player.get("disciplines"),player.get("discipline")])
 		"map":
 			signature += str([_state.mapId,player.x,player.y,player.get("exploration"),_state.get("adventureSites"),player.get("trackedQuest"),quest,player.get("inventory"),player.get("sideQuests"),player.get("level")])
 		"professions":
@@ -1401,6 +1401,11 @@ func _render_skills(player: Dictionary) -> void:
 	var basic := _button("✓ Habilidade inicial" if selected == "basic" else "Selecionar habilidade inicial",_command.bind("select_skill","basic"),34)
 	basic.disabled = selected == "basic"
 	_panel_body.add_child(basic)
+	var active_discipline:Dictionary=player.get("discipline",{})
+	_panel_body.add_child(_wrap("Especialização atual: "+("Neutra" if active_discipline.is_empty() else Model.Discipline.name_of(active_discipline.branch,active_discipline.path))+". Mude apenas fora de combate, após as recargas. A evolução começa no nível 10 e maestria 5.",13,GOLD))
+	var neutral:=_button("✓ Postura neutra" if active_discipline.is_empty() else "Voltar à postura neutra",_command.bind("select_discipline",{"branch":"","path":""}),34)
+	neutral.disabled=active_discipline.is_empty()
+	_panel_body.add_child(neutral)
 	for id in Content.BRANCHES:
 		var spec: Dictionary = Content.BRANCHES[id]
 		var rank: int = int(skills.get(id,0))
@@ -1408,7 +1413,7 @@ func _render_skills(player: Dictionary) -> void:
 		var compatible: bool = id == weapon or (id=="shield" and weapon=="sword" and player.equipment.has("shield"))
 		var body := _entry_body(_panel_body,GOLD if compatible else Color("899678"))
 		body.add_child(_wrap("%s · Maestria %d%s" % [spec.name,m," · Em uso" if compatible else ""],16,GOLD))
-		body.add_child(_wrap("+%d %s · %s" % [m if id=="shield" else m*2,"defesa com escudo" if id=="shield" else "ataque com arma","Receba golpes com escudo ou use suas técnicas." if id=="shield" else "Acerte inimigos com essa arma."],13,QUIET))
+		body.add_child(_wrap("Aumenta "+("a defesa com escudo. Receba golpes ou use suas técnicas." if id=="shield" else "o ataque com a arma. Acerte inimigos para evoluir."),13,QUIET))
 		_practice_bar(body,int(player.get("masteryPractice",{}).get(id,0)),Model.mastery_required(m),"Prática até a próxima maestria",m>=Model.MASTERY_CAP)
 		body.add_child(_wrap("%s · %s" % [spec.skill,"Grau %d/10" % rank if rank else "Bloqueada"],14,GOLD))
 		body.add_child(_wrap(spec.description,12,QUIET))
@@ -1431,6 +1436,20 @@ func _render_skills(player: Dictionary) -> void:
 			body.add_child(use_adv)
 		else:
 			body.add_child(_wrap("Liberação automática: nível %d/20 · maestria %d/10 · técnica %d/3." % [mini(level,20),mini(m,10),mini(rank,3)],12,QUIET))
+		body.add_child(_wrap("Especializações · "+("golpes recebidos de inimigos" if id=="shield" else "ataques básicos acertados")+" / técnicas da arma",14,GOLD))
+		for path in Model.Discipline.PATHS:
+			var degree:int=Model.Discipline.rank(player,id,path)
+			var count:int=Model.Discipline.count(player,id,path)
+			var next:int=mini(2,degree+1)
+			var picked:bool=active_discipline.get("branch","")==id and active_discipline.get("path","")==path
+			body.add_child(_wrap(Model.Discipline.name_of(id,path)+" · Grau %d/2"%degree,14,GOLD))
+			body.add_child(_wrap(Model.Discipline.description(path,maxi(1,degree)),12,QUIET))
+			_practice_bar(body,count,Model.Discipline.requirements(path,next),"Ações confirmadas",degree==2)
+			if degree<2:
+				body.add_child(_wrap("Próximo grau: nível %d · maestria %d · técnica %d." % [Model.Discipline.LEVEL[next-1],Model.Discipline.MASTERY[next-1],Model.Discipline.TECHNIQUE[next-1]],12,QUIET))
+			var choose:=_button("✓ Especialização ativa" if picked else "Adotar especialização",_command.bind("select_discipline",{"branch":id,"path":path}),32)
+			choose.disabled=not compatible or degree==0 or picked
+			body.add_child(choose)
 	_panel_body.add_child(_label("Talentos passivos",18,GOLD,true))
 	for id in Content.PASSIVES:
 		var spec: Dictionary = Content.PASSIVES[id]

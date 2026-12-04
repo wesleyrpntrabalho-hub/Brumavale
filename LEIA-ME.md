@@ -1,6 +1,13 @@
-# BRUMAVALE — 1.20.0: Profundezas
+# BRUMAVALE — 1.21.0: Maestrias
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.21.0 — Maestrias
+
+- 18 especializações das nove famílias de armas, duas por família, com dois graus de domínio. Treino adicional começa no nível 10 e maestria 5; ataques básicos acertados (golpes de inimigos recebidos com escudo) e usos confirmados de técnicas alimentam trilhas distintas.
+- Grau I: nível 12, maestria 8, técnica 2 e 100 golpes ou 20 técnicas. Grau II: nível 25, maestria 18, técnica 4 e 350 golpes ou 60 técnicas. Técnicas avançadas também contam. Sem gasto de XP, ouro ou pontos; ações frustradas não contam.
+- Escolha uma única postura em Habilidades: golpes básicos (+4%/+8% de dano básico, −5%/−10% de dano direto de técnicas e maior custo), ou técnicas (−6%/−12% de dano básico, +2,5%/+5% de dano direto de técnicas, recarga −5%/−10% e custo +5%/+10%). Postura neutra mantém o combate antigo; troca fora de combate, somente com equipamento compatível. Runas e cura não recebem bônus de dano.
+- Painel de habilidades mostra progresso, requisitos, vantagens e desvantagens. Saves v14 mantêm nível, maestrias, equipamentos e técnicas; contadores novos começam em zero. Mapas, gráficos, inimigos e curva de XP preservados.
 
 ## Novidades 1.20.0 — Profundezas
 

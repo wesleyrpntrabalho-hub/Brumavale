@@ -2,6 +2,7 @@ extends RefCounted
 ## Simulação do RPG em quadrículas. A interface cuida dos controles e dos arquivos de save.
 
 const Content = preload("res://game/content.gd")
+const Discipline = preload("res://game/mastery_rules.gd")
 const Rules = preload("res://game/combat_rules.gd")
 const Mysteries = preload("res://game/mystery_rules.gd")
 const Factions = preload("res://game/faction_rules.gd")
@@ -233,11 +234,11 @@ func skill_data(branch: String) -> Dictionary:
 		var weapon: String = _weapon_branch()
 		var branch_spec: Dictionary = Content.BRANCHES[weapon]
 		var combat: Dictionary = Content.CLASSES[_player.combatClass]
-		return {"name":combat.skillName,"short":{"sword":"Escudo","bow":"Tiro","staff":"Pulso"}.get(weapon,branch_spec.short),"description":combat.skillDescription,"branch":weapon,"cost":combat.skillCost,"delay":combat.skillDelay,"reach":1 if _player.range==1 else 5,"rank":0}
+		return _discipline_skill({"name":combat.skillName,"short":{"sword":"Escudo","bow":"Tiro","staff":"Pulso"}.get(weapon,branch_spec.short),"description":combat.skillDescription,"branch":weapon,"cost":combat.skillCost,"delay":combat.skillDelay,"reach":1 if _player.range==1 else 5,"rank":0})
 	if not _skill_compatible(branch) or int(_player.skills.get(branch,0))<1:
 		return {}
 	var spec: Dictionary = Content.BRANCHES[branch]
-	return {"name":spec.skill,"short":spec.short,"description":spec.description,"branch":branch,"cost":spec.cost,"delay":spec.delay,"reach":spec.reach,"rank":int(_player.skills[branch])}
+	return _discipline_skill({"name":spec.skill,"short":spec.short,"description":spec.description,"branch":branch,"cost":spec.cost,"delay":spec.delay,"reach":spec.reach,"rank":int(_player.skills[branch])})
 
 
 func cast_skill(branch: String) -> bool:
@@ -269,6 +270,8 @@ func cast_skill(branch: String) -> bool:
 		enemy.slow = 6.0
 	elif _player.element in ["fire", "lightning", "shadow"]:
 		damage += _player.attack / 2
+	var skill_factor:float=Discipline.modifiers(_player).skill
+	damage=roundi(damage*skill_factor)
 	match ability.branch:
 		"sword", "shield", "axe", "greatsword":
 			_stun_enemy(enemy,2.0 + rank * 0.12)
@@ -279,12 +282,14 @@ func cast_skill(branch: String) -> bool:
 	if ability.branch in ["staff", "greatsword", "axe"] or (ability.branch in ["bow", "crossbow", "dagger"] and rank > 0):
 		for other in state.enemies:
 			if other.id != enemy.id and other.alive and not Biomes.neutral(other) and _within_range(_point(enemy), _point(other), 2):
-				_element_hit(other, _player.attack + 4 + rank * 2, "skill", Rules.weapon_element(_player.element), false)
+				_element_hit(other, roundi((_player.attack + 4 + rank * 2)*skill_factor), "skill", Rules.weapon_element(_player.element), false)
 	_strike_effect(enemy, "ability")
-	_element_hit(enemy, damage, "skill", Rules.weapon_element(_player.element), true)
+	var dealt:int=_element_hit(enemy, damage, "skill", Rules.weapon_element(_player.element), true)
 	_practice_weapon_hit(str(ability.branch),3)
 	if ability.branch!="staff": _practice_passive("arcane")
-	if branch!="basic": _practice_technique(branch)
+	if branch!="basic":
+		_practice_technique(branch)
+		if dealt>0: _practice_discipline(branch,"technique")
 	if enemy.alive:
 		_target_enemy(enemy)
 	return true
@@ -362,6 +367,43 @@ func _practice_weapon_hit(branch: String, amount: int = 1) -> void:
 		_practice_passive("precision")
 	elif branch!="shield":
 		_practice_passive("ferocity")
+
+
+# A single active discipline across the entire character. Switching is a
+# preparation decision, never a way to alternate advantages during combat.
+func _discipline_skill(data:Dictionary)->Dictionary:
+	var mods:Dictionary=Discipline.modifiers(_player)
+	data.cost=ceili(float(data.cost)*float(mods.cost))
+	data.delay=float(data.delay)*float(mods.delay)
+	return data
+
+func can_select_discipline()->bool:
+	if state.is_empty(): return false
+	return _nearest_enemy(5).is_empty() and state.cooldowns.combat<=0 and state.cooldowns.attack<=0 and state.cooldowns.skill<=0 and state.cooldowns.advanced<=0
+
+func select_discipline(branch:String,path:String)->bool:
+	if not can_select_discipline():
+		_record("Mude sua especialização longe dos inimigos, após a recarga.","info")
+		return false
+	if branch.is_empty() and path.is_empty():
+		_player.discipline={}
+	elif not _skill_compatible(branch) or Discipline.rank(_player,branch,path)<=0:
+		return false
+	else:
+		_player.discipline={"branch":branch,"path":path}
+	_update_stats()
+	return true
+
+func _practice_discipline(branch:String,path:String)->void:
+	if not Discipline.eligible(_player,branch): return
+	var before:int=Discipline.rank(_player,branch,path)
+	var data:Dictionary=_player.disciplines[branch]
+	if int(data[path])>=Discipline.limit(path): return
+	data[path]+=1
+	var after:int=Discipline.rank(_player,branch,path)
+	if after>before:
+		_record("Especialização: %s · grau %d." % [Discipline.name_of(branch,path),after],"reward")
+		_update_stats()
 
 
 func select_skill(branch: String) -> bool:
@@ -581,6 +623,7 @@ func _load_state(saved: Dictionary) -> void:
 	_terrain = Content.MAPS[saved.mapId]
 	_player = saved.player
 	_prepare_player(_player)
+	Discipline.normalize(_player)
 	for map_id in _worlds:
 		for enemy in _worlds[map_id].enemies:
 			_prepare_enemy_combat(enemy)
@@ -742,6 +785,7 @@ func _strike_effect(enemy: Dictionary, kind: String) -> void:
 func _update_stats() -> void:
 	var spec: Dictionary = Content.CLASSES[_player.avatar.classId]
 	var branch: String = _weapon_branch()
+	if not _player.discipline.is_empty() and not _skill_compatible(_player.discipline.branch): _player.discipline={}
 	var mastery: int = int(_player.mastery[branch])
 	var weapon: Dictionary = Content.ITEMS[_player.equipment.weapon]
 	var branch_spec: Dictionary = Content.BRANCHES[branch]
@@ -790,20 +834,12 @@ func _update_stats() -> void:
 	if not _skill_compatible(advanced_branch) or int(_player.advancedRanks.get(advanced_branch,0)) <= 0:
 		advanced_branch = branch
 		_player.advancedBranch = branch
-	_player.advancedAbility = {}
-	if int(_player.advancedRanks.get(advanced_branch,0)) > 0:
-		_player.advancedAbility = Content.ADVANCED[advanced_branch].duplicate()
-		_player.advancedAbility.rank = int(_player.advancedRanks[advanced_branch])
-		_player.advancedAbility.branch = advanced_branch
+	_player.advancedAbility = advanced_data(advanced_branch)
 	var selected: String = _player.selectedSkill
 	if selected != "basic" and (not _skill_compatible(selected) or int(_player.skills.get(selected, 0)) < 1):
 		selected = "basic"
 		_player.selectedSkill = selected
-	if selected == "basic":
-		_player.ability = {"name":combat.skillName,"short":{"sword":"Escudo","bow":"Tiro","staff":"Pulso"}.get(branch,branch_spec.short),"description":combat.skillDescription,"branch":branch,"cost":combat.skillCost,"delay":combat.skillDelay,"reach":1 if _player.range == 1 else 5,"rank":0}
-	else:
-		var ability: Dictionary = Content.BRANCHES[selected]
-		_player.ability = {"name":ability.skill,"short":ability.short,"description":ability.description,"branch":selected,"cost":ability.cost,"delay":ability.delay,"reach":ability.reach,"rank":int(_player.skills[selected])}
+	_player.ability = skill_data(selected)
 	_player.hotbar = {"basic":skill_data("basic"),"weapon":skill_data(branch),"advanced":advanced_data(branch),"branch":branch,"shield":skill_data("shield"),"shieldAdvanced":advanced_data("shield")}
 
 
@@ -1300,8 +1336,10 @@ func _basic_attack(enemy: Dictionary) -> void:
 	var damage: int = _player.attack + randi_range(0, 3)
 	if randf() < minf(0.50,0.05 + int(_player.passives.get("precision",0)) * 0.03 + float(_player.get("critBonus",0.0))):
 		damage *= 2
+	damage=roundi(damage*float(Discipline.modifiers(_player).basic))
 	var dealt: int = _element_hit(enemy,damage,"damage",Rules.weapon_element(_player.element),true)
 	_practice_weapon_hit(_weapon_branch())
+	if dealt>0: _practice_discipline(_weapon_branch(),"strike")
 	if dealt>0 and _player.element=="shadow":
 		_player.hp = mini(_player.maxHp,_player.hp+maxi(1,int(dealt*0.08)))
 	elif dealt>0 and _player.element=="heal":
@@ -2052,7 +2090,7 @@ func advanced_data(branch: String) -> Dictionary:
 	var data: Dictionary = Content.ADVANCED[branch].duplicate()
 	data.rank = int(_player.advancedRanks[branch])
 	data.branch = branch
-	return data
+	return _discipline_skill(data)
 
 
 func advanced() -> bool:
@@ -2083,10 +2121,11 @@ func cast_advanced(branch: String) -> bool:
 			_practice_mastery(branch,3)
 			_practice_passive("arcane")
 			_practice_technique(branch,true)
+			_practice_discipline(branch,"technique")
 		return true
 	_face(_player,_point(enemy))
 	_strike_effect(enemy,"ability")
-	var damage: int = roundi(_player.attack*2.5) + 12 + rank*7
+	var damage: int = roundi((roundi(_player.attack*2.5) + 12 + rank*7)*float(Discipline.modifiers(_player).skill))
 	if skill_data.style in ["guard","burn","stun"] or skill_data.branch == "crossbow":
 		for other in state.enemies:
 			if other.id != enemy.id and other.alive and not Biomes.neutral(other) and _within_range(_point(enemy),_point(other),2):
@@ -2102,7 +2141,8 @@ func cast_advanced(branch: String) -> bool:
 		"burn": _apply_enemy_affliction(enemy,"burn",4.0,8+rank*4+int(damage*0.12))
 		"stun": _stun_enemy(enemy,2.0)
 		"slow": enemy.slow = 5.0
-	_element_hit(enemy,damage,"skill",Rules.weapon_element(_player.element),true)
+	var dealt:int=_element_hit(enemy,damage,"skill",Rules.weapon_element(_player.element),true)
+	if dealt>0: _practice_discipline(branch,"technique")
 	_practice_weapon_hit(branch,3)
 	if branch!="staff": _practice_passive("arcane")
 	_practice_technique(branch,true)
@@ -2660,6 +2700,7 @@ func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false) -> void:
 	var avoided: bool = state.cooldowns.evade>0
 	var map_before: String = state.mapId
 	_hurt(damage,false,element)
+	if not avoided and state.mapId==map_before and state.notice==null and _skill_compatible("shield"): _practice_discipline("shield","strike")
 	if avoided or state.mapId!=map_before or state.notice!=null or element=="physical": return
 	enemy.elementHits = int(enemy.get("elementHits",0))+1
 	# Repeated contact or a special attack creates a predictable threat.

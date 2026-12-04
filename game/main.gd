@@ -267,6 +267,11 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"end_hunt":
 			model.end_hunt()
 			_save_game()
+		"select_discipline":
+			if model.select_discipline(str(payload.get("branch","")),str(payload.get("path",""))):
+				_save_game()
+			else:
+				ui.show_toast("Especialização bloqueada, incompatível ou em combate.")
 		"select_skill":
 			model.select_skill(payload)
 			_save_game()

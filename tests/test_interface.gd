@@ -99,6 +99,14 @@ func _run() -> void:
 	while p.mastery.sword<5:
 		model._practice_mastery("sword",model.mastery_required(p.mastery.sword))
 	check(p.skills.sword>=1,"unlock sword technique")
+	ui.toggle_panel("skills")
+	var choices:int=0
+	for button in ui._panel_body.find_children("*","Button",true,false):
+		if button.text=="Adotar especialização":
+			choices+=1
+			check(button.disabled,"locked specialization disabled")
+	check(choices==18,"all 18 disciplines rendered")
+	ui._close_panel()
 	p.mana=p.maxMana
 	main._process(0.12)
 	check(not ui._hotbar.weapon.disabled,"equipped sword skill available on bottom bar")

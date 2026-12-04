@@ -1323,7 +1323,23 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
 			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
 			_panel_body.add_child(_button("Salvar e voltar ao início", _command.bind("return_menu")))
+	if _active_panel in ["journal","map"]:
+		_fit_planner_width(_panel_body)
+		_layout.call_deferred()
 	_panel_scroll.set_deferred("scroll_vertical", scroll)
+
+
+func _fit_planner_width(parent:Node)->void:
+	# Display long place names and headings on multiple lines. Buttons keep a
+	# compact minimum width regardless of the system font or Android safe area.
+	for child in parent.get_children():
+		if child is Label:
+			child.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		elif child is Button:
+			child.clip_text=true
+			child.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+			child.tooltip_text=child.text
+		_fit_planner_width(child)
 
 
 func _practice_bar(parent: Container, amount: int, required: int, label: String, complete: bool = false) -> void:
@@ -1432,7 +1448,7 @@ func _render_tracking_card(parent:Container)->void:
 		if not next.is_empty():
 			var point:Vector2i=next.point
 			card.add_child(_wrap("%s · %d, %d" % [next.name,point.x+1,point.y+1],13,QUIET))
-			var follow:=_button("Caminhar até a próxima passagem" if next.kind in ["gate","passage"] else "Caminhar até o objetivo",_follow_tracked,42,"GoldButton")
+			var follow:=_button("Ir à próxima passagem" if next.kind in ["gate","passage"] else "Ir ao objetivo",_follow_tracked,42,"GoldButton")
 			follow.disabled=not str(next.block).is_empty() or _state.get("network",{}).get("mode","offline")=="client"
 			card.add_child(follow)
 			card.add_child(_wrap("Sem teleporte ou combate automático. Toque no objetivo para interagir.",12,QUIET))
@@ -1495,7 +1511,7 @@ func _render_map(player: Dictionary) -> void:
 		route_map.setup(_state,true)
 		_panel_body.add_child(route_map)
 	_panel_body.add_child(_wrap(current_map.history,14,QUIET))
-	_panel_body.add_child(_button("História e desafios opcionais",toggle_panel.bind("chronicles"),40))
+	_panel_body.add_child(_button("História e desafios",toggle_panel.bind("chronicles"),40))
 	_panel_body.add_child(_wrap("%d × %d quadrículas · %d setores novos" % [current_map.width,current_map.height,current_map.zones.size()],13,QUIET))
 	_panel_body.add_child(_label("Mapa geral",15,GOLD,true))
 	var local := MapView.new()

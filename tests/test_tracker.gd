@@ -159,13 +159,17 @@ func _run()->void:
 	var before_time:float=main.model.state.time
 	main._process(.12)
 	check(main.model.state.paused and main.model.state.time==before_time,"solo journey planning pauses play")
+	# Simulate the logical safe area independently of the host display's
+	# asynchronous root-window resizing and font metrics.
+	ui.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	for dims in [Vector2(360,640),Vector2(640,360),Vector2(1152,720)]:
 		ui.size=dims
 		ui._layout()
-		await process_frame
-		await process_frame
-		await process_frame
+		for frame in range(6): await process_frame
+		print("TRACKER LAYOUT ",dims," ui=",ui.size," atlas=",ui._panel.get_rect()," min=",ui._panel.get_combined_minimum_size()," body=",ui._panel_body.get_combined_minimum_size()," scroll=",ui._panel_scroll.size)
+		check(ui.size.is_equal_approx(dims),"simulated safe area "+str(dims))
 		check(ui._panel.get_rect().end.x<=dims.x+1 and ui._panel.get_rect().end.y<=dims.y+1,"tracked atlas fits "+str(dims))
+		check(ui._panel_body.size.x<=ui._panel_scroll.size.x+1 and ui._panel_scroll.size.y>100,"atlas scroll area fits "+str(dims))
 	ui._follow_tracked()
 	check(ui._active_panel=="" and not main.model._action.is_empty(),"explicit follow closes panel and walks")
 	main.handle_action("track_quest","")

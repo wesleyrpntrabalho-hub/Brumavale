@@ -1,6 +1,12 @@
-# BRUMAVALE — 1.9.3: Luz da Tocha
+# BRUMAVALE — 1.9.4: Luz e Sombra
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Correção 1.9.4 — Luz e Sombra
+
+- Restauração das cores ambiente de 1.9.2, de dia, à noite e nas cavernas. Sem elevar o brilho global. A tocha clareia apenas o entorno imediato da chama com luz âmbar contida; transição suave em cerca de sete quadrículas, preservando a saturação e as texturas originais. Bordas escuras em cavernas e noites, sem vinheta extra durante o dia.
+- Preservadas as regras de combustível, interações, saves v10, mapas e atualização automática. A luz portátil mantém bordas suaves no perfil móvel.
+- O teste gráfico compara a luminosidade do centro e da periferia, limita a proporção de pixels brancos e verifica a volta à atmosfera original ao apagar ou esgotar a tocha. Teste físico em Android continua pendente.
 
 ## Correção 1.9.3 — Luz da Tocha
 

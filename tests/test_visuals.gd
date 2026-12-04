@@ -73,9 +73,11 @@ func _run() -> void:
 	check(model.toggle_torch(),"real action lights a torch")
 	world.update_world(model,0.1)
 	await process_frame
-	check(world._hero_light.enabled and world._hero_light.texture_scale>=2.4 and world._hero_light.energy>1.5,"bright, wide flame")
+	check(world._hero_light.enabled and world._hero_light.texture_scale>=1.8 and world._hero_light.energy>=1.05 and world._hero_light.energy<=1.22,"controlled warm flame")
 	check(world._fog_material.get_shader_parameter("torchlit")==true,"torch clears fog")
-	check(is_equal_approx(float(world._fog_material.get_shader_parameter("torch_radius")),144.0),"nine tile visibility radius")
+	check(world._ambient.color.is_equal_approx(Color("#7184a5")),"original 1.9.2 cave palette even with torch")
+	check(world._fog_material.get_shader_parameter("torch_edge_strength")==1.0,"dark cave perimeter")
+	check(is_equal_approx(float(world._fog_material.get_shader_parameter("torch_radius")),112.0),"seven tile visibility radius")
 	check(world._fog_material.get_shader_parameter("torch_origin").is_equal_approx(world._hero_light.position-world._camera),"torch origin aligns with flame")
 	check(world._fog_material.get_shader_parameter("sky_strength")==0.0,"no sunlight shafts inside mine")
 	check(world._fog_material.get_shader_parameter("cloud_pattern") is NoiseTexture2D,"cached cloud texture")
@@ -84,6 +86,7 @@ func _run() -> void:
 	check(model.toggle_torch() and p.torchTime==fuel,"extinguishing preserves fuel")
 	world.update_world(model,0.0)
 	check(world._fog_material.get_shader_parameter("torchlit")==false and world._hero_light.texture_scale<1.0,"extinguish restores dim atmosphere")
+	check(world._ambient.color.is_equal_approx(Color("#7184a5")) and is_equal_approx(world._hero_light.energy,0.44),"exact original unlit cave lighting")
 	check(model.toggle_torch() and p.torchTime==fuel,"relight uses remaining fuel")
 	p.torchTime=0.05
 	model.tick(0.1)
@@ -116,6 +119,10 @@ func _run() -> void:
 	check(mobile._hero_light.position.distance_to(old_origin)>1.0,"torch travels with hero")
 	check(mobile._fog_material.get_shader_parameter("torch_origin").is_equal_approx(mobile._hero_light.position-mobile._camera),"fog clearing follows hero")
 
+	model._destination("village",C.MAPS.village.start)
+	p.worldMinutes=720.0
+	mobile.update_world(model,0.0)
+	check(is_zero_approx(float(mobile._fog_material.get_shader_parameter("torch_edge_strength"))),"torch never darkens the daytime perimeter")
 	mobile.queue_free()
 	world.queue_free()
 	await process_frame

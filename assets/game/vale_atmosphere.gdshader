@@ -14,8 +14,9 @@ uniform float elapsed;
 uniform bool fine_wisps = true;
 uniform bool torchlit;
 uniform vec2 torch_origin;
-uniform float torch_radius = 144.0;
+uniform float torch_radius = 112.0;
 uniform float torch_strength = 1.0;
+uniform float torch_edge_strength = 1.0;
 uniform float sky_strength;
 uniform float daylight;
 
@@ -36,14 +37,17 @@ void fragment() {
 	float distance_to_traveler = length((land - traveler) * vec2(1.0, 1.2));
 	float clearing = smoothstep(17.0, 95.0, distance_to_traveler);
 	float fire_distance = length((land - torch_origin) * vec2(1.0, 1.08));
-	float illumination = torchlit ? (1.0 - smoothstep(torch_radius * 0.38, torch_radius, fire_distance)) * torch_strength : 0.0;
+	// A small lit core fades smoothly into the surrounding original palette.
+	float halo = 1.0 - smoothstep(torch_radius * 0.20, torch_radius, fire_distance);
+	float illumination = torchlit ? halo * torch_strength : 0.0;
+	float perimeter = torchlit ? smoothstep(torch_radius * 0.52, torch_radius * 1.18, fire_distance) * torch_edge_strength : 0.0;
 	float air = haze * (banks * 0.62 + drift * 0.38) * mix(0.38, 1.0, clearing);
 	// Clear the fog locally instead of placing a dark veil over the flame.
-	air *= mix(1.0, 0.10, illumination);
+	air *= mix(1.0, 0.42, illumination);
 	float edge = length((uv - 0.5) * vec2(1.36, 1.04));
-	float shade = smoothstep(0.23, 0.80, edge) * (0.21 + 0.10 * tunnel) * mix(1.0, 0.10, illumination);
+	float shade = smoothstep(0.23, 0.80, edge) * (0.21 + 0.10 * tunnel) * mix(1.0, 0.58, illumination);
 	vec3 edge_color = vec3(0.025, 0.038, 0.062);
-	float lit_dust = illumination * banks * 0.035;
+	float lit_dust = illumination * banks * 0.025;
 	float shaft = 0.0;
 	if (sky_strength > 0.0) {
 		float angle = dot(land + camera_origin * 0.83, vec2(0.091, -0.052));
@@ -53,10 +57,14 @@ void fragment() {
 	vec3 sky_tint = mix(vec3(0.47, 0.60, 0.82), vec3(0.90, 0.79, 0.58), daylight);
 	float alpha = air + shade + lit_dust + shaft;
 	vec3 tint = edge_color * shade + fog_color.rgb * air + vec3(0.92, 0.62, 0.34) * lit_dust + sky_tint * shaft;
-	// Lift actual ground/sprite midtones as well as the PointLight2D. The smooth
-	// radius and restrained warm tint preserve the pixel detail and distant dark.
-	vec3 scene = texture(scene_texture, SCREEN_UV).rgb;
-	vec3 exposed = pow(clamp(scene, vec3(0.0), vec3(1.0)), vec3(1.0 - 0.44 * illumination));
-	exposed *= mix(vec3(1.0), vec3(1.07, 1.025, 0.97), illumination);
-	COLOR = vec4(mix(clamp(exposed, vec3(0.0), vec3(1.0)), tint / max(alpha, 0.001), clamp(alpha, 0.0, 1.0)), 1.0);
+	// No global exposure boost or gamma lift: retain the 1.9.2 colours.
+	// Add a little warm midtone contrast only near the actual flame. Highlights
+	// naturally receive less boost, avoiding a pale, washed-out white circle.
+	vec3 scene = clamp(texture(scene_texture, SCREEN_UV).rgb, vec3(0.0), vec3(1.0));
+	vec3 exposed = scene + scene * (1.0 - scene) * vec3(0.34, 0.23, 0.12) * illumination;
+	vec3 composite = mix(exposed, tint / max(alpha, 0.001), clamp(alpha, 0.0, 1.0));
+	// In dark areas, retain contrast at the edge of the torch's reach. Daylight
+	// has no additional vignette, and extinguishing restores exactly the base.
+	composite *= 1.0 - 0.19 * perimeter;
+	COLOR = vec4(clamp(composite, vec3(0.0), vec3(1.0)), 1.0);
 }

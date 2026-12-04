@@ -23,7 +23,7 @@ func _capture() -> Image:
 		await RenderingServer.frame_post_draw
 	return root.get_texture().get_image()
 
-func _terrain_luminance(image: Image) -> float:
+func _terrain_stats(image: Image, inner: float, outer: float) -> Dictionary:
 	var world = main.world
 	var p: Dictionary=main.model.state.player
 	var flame: Vector2=world._foot(Vector2(p.x,p.y))+World.TORCH_OFFSET
@@ -31,21 +31,23 @@ func _terrain_luminance(image: Image) -> float:
 	var viewport:Rect2=root.get_visible_rect()
 	var total:=0.0
 	var count:=0
+	var white:=0
 	# Exclude character/flame, UI and edge pixels; evaluate terrain in a
 	# sizeable ring around the hero, not just the bright torch sprite.
-	for y in range(-96,97,8):
-		for x in range(-96,97,8):
+	for y in range(-192,193,8):
+		for x in range(-192,193,8):
 			var delta:=Vector2(x,y)
-			if delta.length()<32.0 or delta.length()>96.0: continue
+			if delta.length()<inner or delta.length()>outer: continue
 			var pos:Vector2=world._overlay.to_global(flame+delta)
 			if not area.grow(-8).has_point(pos) or pos.y<area.position.y+116.0: continue
 			var pixel:=Vector2i((pos-viewport.position)/viewport.size*Vector2(image.get_size()))
 			if pixel.x<0 or pixel.y<0 or pixel.x>=image.get_width() or pixel.y>=image.get_height(): continue
 			var color:=image.get_pixelv(pixel)
 			total+=color.r*0.2126+color.g*0.7152+color.b*0.0722
+			if minf(color.r,minf(color.g,color.b))>0.90: white+=1
 			count+=1
 	check(count>=20,"enough unobstructed terrain samples")
-	return total/maxi(count,1)
+	return {"lum":total/maxi(count,1),"white":float(white)/maxi(count,1),"count":count}
 
 func _render_profile(mobile:bool) -> void:
 	root.size = Vector2i(420,800) if mobile else Vector2i(1152,720)
@@ -68,13 +70,17 @@ func _render_profile(mobile:bool) -> void:
 		main.queue_free()
 		await process_frame
 		return
-	var before:=_terrain_luminance(off)
+	var before:Dictionary=_terrain_stats(off,24.0,72.0)
+	var edge_before:Dictionary=_terrain_stats(off,116.0,190.0)
 	check(main.model.toggle_torch(),"turn torch on through gameplay")
 	var on:Image=await _capture()
-	var after:=_terrain_luminance(on)
-	print("TORCH ", "mobile" if mobile else "desktop"," terrain luminance off=",before," on=",after," +",100.0*(after-before)/maxf(before,0.001),"%")
-	check(after>=before*1.23 and after-before>=0.055,"torch must noticeably brighten actual terrain across the surrounding area")
-	check(after<0.94,"terrain is not washed out white")
+	var after:Dictionary=_terrain_stats(on,24.0,72.0)
+	var edge_after:Dictionary=_terrain_stats(on,116.0,190.0)
+	var gain:float=after.lum-before.lum
+	print("TORCH ", "mobile" if mobile else "desktop"," center off=",before.lum," on=",after.lum," edge off=",edge_before.lum," on=",edge_after.lum," white=",after.white)
+	check(gain>=0.035 and after.lum>=before.lum*1.18,"torch noticeably lights the local path")
+	check(after.lum<=0.52 and after.white<=0.045,"local light must not wash out terrain or turn it white")
+	check(edge_after.lum<=edge_before.lum+0.015 and edge_after.lum<after.lum*0.80,"dark edges, no global brightening")
 	var colors := {}
 	for y in range(0,on.get_height(),8):
 		for x in range(0,on.get_width(),8):
@@ -87,12 +93,12 @@ func _render_profile(mobile:bool) -> void:
 		check(on.save_png("res://dist/Brumavale-Tocha-Mobile.png")==OK,"save mobile preview")
 	check(main.model.toggle_torch(),"turn torch off through gameplay")
 	var relit_off:Image=await _capture()
-	check(absf(_terrain_luminance(relit_off)-before)<0.025,"darkness returns when extinguished")
+	check(absf(float(_terrain_stats(relit_off,24.0,72.0).lum)-float(before.lum))<0.025,"darkness returns when extinguished")
 	check(main.model.toggle_torch(),"relight torch")
 	p.torchTime=0.05
 	main.model.tick(0.1)
 	var expired:Image=await _capture()
-	check(not p.torchLit and absf(_terrain_luminance(expired)-before)<0.025,"darkness returns when fuel expires")
+	check(not p.torchLit and absf(float(_terrain_stats(expired,24.0,72.0).lum)-float(before.lum))<0.025,"darkness returns when fuel expires")
 	DirAccess.remove_absolute(main.save_path)
 	main.queue_free()
 	await process_frame

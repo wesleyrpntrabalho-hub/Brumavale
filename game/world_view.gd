@@ -1,7 +1,7 @@
 extends Node2D
 
 const TILE := 16
-const TORCH_RADIUS := 9.0 * TILE
+const TORCH_RADIUS := 7.0 * TILE
 const TORCH_OFFSET := Vector2(-8, -20)
 const CHUNK := 24
 const MAX_CACHED_CHUNKS := 16
@@ -97,10 +97,6 @@ func _ready() -> void:
 	_lamp_halo = _radial_texture(64, PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.28), Color(1, 1, 1, 0)]))
 	_create_fog()
 	_hero_light = _new_light(140, Color("#ffe3b0"))
-	# The portable flame has a wider, brighter falloff than fixed lamps.
-	_hero_light.texture = _radial_texture(140, PackedColorArray([
-		Color(1, 1, 1, 1.0), Color(1, 1, 1, 0.70), Color(1, 1, 1, 0.0),
-	]))
 	_configure_light_shadow(_hero_light)
 	for i in (2 if _mobile_rendering else 4):
 		_gate_lights.append(_new_light(92, Color("#ffcb7a")))
@@ -839,7 +835,9 @@ func _update_fog(foot: Vector2, weather: String) -> void:
 	_fog_material.set_shader_parameter("torchlit", lit)
 	_fog_material.set_shader_parameter("torch_origin", foot + TORCH_OFFSET - _camera)
 	_fog_material.set_shader_parameter("torch_radius", TORCH_RADIUS)
-	_fog_material.set_shader_parameter("torch_strength", 1.0 if weather in ["cave", "ash", "storm"] else lerpf(1.0, 0.32, _daylight))
+	var darkness := 1.0 if weather in ["cave", "ash", "storm"] else 1.0 - _daylight
+	_fog_material.set_shader_parameter("torch_strength", lerpf(0.22, 1.0, darkness))
+	_fog_material.set_shader_parameter("torch_edge_strength", darkness)
 	var sky_strength := 0.76 if _mobile_rendering else 1.0
 	if weather in ["ash", "cave", "sand", "storm"]:
 		sky_strength = 0.0
@@ -1251,10 +1249,10 @@ func _update_lighting(player: Dictionary, hero: Vector2, weather: String) -> voi
 	var sunlight := clampf((sin((minutes - 360.0) / 1440.0 * TAU) + 0.18) / 0.55, 0, 1)
 	_daylight = 0.3 if _menu else sunlight
 	var day := Color("#e4e8df")
-	var night := Color("#7889a7")
+	var night := Color("#657699")
 	var color := night.lerp(day, sunlight)
 	match weather:
-		"cave": color = Color("#8b9cb8")
+		"cave": color = Color("#7184a5")
 		"storm", "ash": color = color.lerp(Color("#92859d"), 0.55)
 		"mist", "rain": color = color.lerp(Color("#8ca8b4"), 0.46)
 		"snow": color = color.lerp(Color("#a6c3e3"), 0.3)
@@ -1264,14 +1262,15 @@ func _update_lighting(player: Dictionary, hero: Vector2, weather: String) -> voi
 	_ambient.color = color
 	var lit := not _menu and _torch_active(player)
 	var dark: bool = sunlight < 0.65 or weather in ["cave", "ash", "storm"]
+	var torch_gain := 1.0 if weather in ["cave", "ash", "storm"] else lerpf(1.0, 0.18, sunlight)
 	_hero_light.enabled = not _menu and (dark or lit)
 	# Mobile's hard shadow filter used to obscure the illuminated path.
 	# Keep desktop shadows, but use a soft portable light on mobile.
-	_hero_light.shadow_enabled = _hero_light.enabled and not _mobile_rendering
+	_hero_light.shadow_enabled = _hero_light.enabled and (not _mobile_rendering or not lit)
 	_hero_light.position = _foot(hero) + (TORCH_OFFSET if lit else Vector2(0, -12))
-	_hero_light.texture_scale = 2.45 if lit else 0.65
-	_hero_light.energy = (1.62 + sin(_time * 10.0) * 0.045 + sin(_time * 7.7) * 0.045) if lit else 0.38
-	_hero_light.color = Color("#ffe1b4") if lit else Color("#a8bdd9")
+	_hero_light.texture_scale = 1.86 if lit else 0.65
+	_hero_light.energy = (1.14 + sin(_time * 10.0) * 0.035 + sin(_time * 7.7) * 0.035) * torch_gain if lit else 0.44
+	_hero_light.color = Color("#ffd09a") if lit else Color("#a8bdd9")
 	for i in _gate_lights.size():
 		var light: PointLight2D = _gate_lights[i]
 		var gates: Array = CONTENT.MAPS[_map_id].exits

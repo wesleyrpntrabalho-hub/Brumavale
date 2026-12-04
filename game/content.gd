@@ -1,6 +1,7 @@
 extends RefCounted
 
-## BRUMAVALE — conteúdo do universo original (1.0.0).
+## BRUMAVALE — conteúdo do universo original.
+const CONTENT_VERSION = "1.10.1"
 
 const BASE_MAPS = {
 	"village": {

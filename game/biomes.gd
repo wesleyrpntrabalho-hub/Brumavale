@@ -50,7 +50,45 @@ const BLOCKED = "~T^HWD#Fbocx"
 const STEPS = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT]
 
 static func base_hp(map: Dictionary) -> int:
+	# A fixed regional curve (no scaling to the player's experience).
+	var depth: int = maxi(0,int(map.min_level)-2)
+	return 400 + 32*depth + roundi(0.55*depth*depth)
+
+# Stored v11 limits are part of the migration contract.
+static func v11_base_hp(map: Dictionary) -> int:
 	return 200 + maxi(0,int(map.min_level)-4)*18
+
+static func spawn_rank(spawn: Dictionary, spec: Dictionary) -> String:
+	return str(spawn.get("rank","watch" if spawn.get("elite",false) else ("story" if legacy_boss(spawn.type,spec) else "pawn")))
+
+static func spawn_hp(map: Dictionary, spawn: Dictionary, spec: Dictionary) -> int:
+	var rank: String = spawn_rank(spawn,spec)
+	var base: int = int(map.pawn_hp)
+	if spawn.get("optional_encounter",false): return base*int(RANKS[rank].hp)
+	match rank:
+		"watch": return maxi(base*int(RANKS.commander.hp),roundi(float(spec.hp)*3.0))
+		"story": return maxi(base*3,roundi(float(spec.hp)*2.0))
+		_: return maxi(base,roundi(float(spec.hp)*1.8))
+
+static func v11_spawn_hp(map: Dictionary, spawn: Dictionary, spec: Dictionary) -> int:
+	var rank: String = spawn_rank(spawn,spec)
+	var base: int = v11_base_hp(map)
+	if spawn.get("optional_encounter",false): return base*int(RANKS[rank].hp)
+	if rank=="watch": return roundi(float(spec.hp)*1.65)
+	if rank=="story": return int(spec.hp)
+	return maxi(int(spec.hp),base)
+
+# Repeated species have a minimum regional attack; keep their individual
+# elemental affinities, stronger base attacks and relative skill multipliers.
+static func regional_damage(map: Dictionary, spec: Dictionary, raw: int) -> int:
+	var floor_damage: int = 7 + roundi(maxi(0,int(map.min_level)-2)*1.15)
+	return roundi(float(raw)*maxf(1.0,float(floor_damage)/maxf(1.0,float(spec.damage))))
+
+static func rank_damage(enemy: Dictionary) -> float:
+	if challenge(enemy): return float(RANKS[enemy.rank].damage)
+	if enemy.get("rank","")=="watch": return float(RANKS.commander.damage)
+	if enemy.get("rare",false): return 1.35
+	return 1.0
 
 static func legacy_boss(id: String, spec: Dictionary) -> bool:
 	return spec.get("boss",id in ["warden","treant","colossus","eclipse_lord"])
@@ -58,16 +96,20 @@ static func legacy_boss(id: String, spec: Dictionary) -> bool:
 static func challenge(enemy: Dictionary) -> bool:
 	return enemy.get("optional_encounter",false) and enemy.get("rank","pawn")!="pawn"
 
+# New ranks and the old optional frontier watches only fight when provoked.
+static func opt_in(enemy: Dictionary) -> bool:
+	return challenge(enemy) or enemy.get("rank","")=="watch"
+
 static func neutral(enemy: Dictionary) -> bool:
-	return challenge(enemy) and enemy.hp==enemy.maxHp
+	return opt_in(enemy) and enemy.alive and enemy.hp==enemy.maxHp
 
 static func rank_name(enemy: Dictionary) -> String:
 	var rank: String = str(enemy.get("rank","pawn"))
 	if RANKS.has(rank): return RANKS[rank].name
-	return "Vigia" if rank=="watch" else "Guardião da história"
+	return "Vigia · Comandante" if rank=="watch" else "Guardião da história"
 
 static func color(enemy: Dictionary) -> Color:
-	return Color(RANKS.get(enemy.get("rank","pawn"),RANKS.pawn).color)
+	return Color(RANKS.get("commander" if enemy.get("rank","")=="watch" else enemy.get("rank","pawn"),RANKS.pawn).color)
 
 static func point(entity: Dictionary) -> Vector2i:
 	return Vector2i(int(entity.x),int(entity.y))

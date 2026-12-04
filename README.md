@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.10.0: A Era dos Nove Selos
+# BRUMAVALE — 1.10.1: Dificuldade real
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Correção 1.10.1 — Dificuldade real
+
+- Peão inicial de 200 para 400 PV e curva fixa crescente por região: 400 + 32n + arred(0,55n²), n = max(0, nível mínimo da região − 2). Inimigos comuns antigos também recebem reforço proporcional ao PV original. Generais, comandantes, chefes e elites mantêm 4×, 16×, 40× e 400× a base local.
+- Vigias antigos (antes até menos resistentes que peões) têm pelo menos 16× a base e são opcionais até serem provocados. Guardiões de missão têm pelo menos 3× a base ou o dobro dos PV originais, sem exigir o combate com um novo chefe/elite. Espécies repetidas têm dano mínimo regional, e ameaças de aventuras emergentes usam os mesmos PV locais.
+- O save v12 migra v11 e anteriores, mantendo a saúde percentual de inimigos feridos, derrotas, campanha e personagem. O menu identifica a versão de conteúdo efetivamente carregada. APKs novos recebem a revisão embarcada para evitar que um cache anterior sobreponha seu conteúdo.
+- Testes de dificuldade utilizam ataques reais nas três classes e uma luta inicial, além de validar todos os atributos e a migração. A experiência de jogo em um aparelho físico continua pendente.
+
 
 ## Novidades 1.10.0 — A Era dos Nove Selos
 

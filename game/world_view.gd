@@ -750,7 +750,7 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var row: int = Visuals.monster_row(str(enemy.get("art_type",enemy_kind)))
 	if row>=0:
 		_shadow(foot,10.0 if boss else 7.0)
-		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),Color("#dcb3ff") if rare else (Color("#f6d48f") if elite else (Color.WHITE.lerp(Biomes.color(enemy),0.28) if challenge else Color.WHITE)))
+		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),Color("#dcb3ff") if rare else (Color("#d2a3ef") if elite else (Color.WHITE.lerp(Biomes.color(enemy),0.28) if challenge else Color.WHITE)))
 	else:
 		var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
 		_draw_new_monster(foot,spec,boss,frame)
@@ -766,8 +766,8 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 		var tag: String=Biomes.rank_name(enemy).to_upper()
 		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-40,-39),tag,HORIZONTAL_ALIGNMENT_CENTER,80,8,hue)
 	elif elite:
-		_overlay.draw_arc(foot-Vector2(0,4),10,0,TAU,20,Color("#e3b86b"),1.3)
-		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-10,-38),"VIGIA",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#fce19e"))
+		_overlay.draw_arc(foot-Vector2(0,4),10,0,TAU,20,Color("#d2a3ef"),1.3)
+		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-10,-38),"VIGIA",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#d2a3ef"))
 	if enemy.get("enraged",false):
 		_overlay.draw_arc(foot+Vector2(0,-10),14,0,TAU,20,Color("#e7564b9c"),1.3)
 		for i in 4:

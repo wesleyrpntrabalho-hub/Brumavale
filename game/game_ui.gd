@@ -493,6 +493,7 @@ func _build_menu() -> void:
 	title_block.add_child(_label("UMA AVENTURA EM", 12, GOLD))
 	_menu_title = _label("Brumavale", 68, PAPER, true)
 	title_block.add_child(_menu_title)
+	title_block.add_child(_label("CONTEÚDO "+Content.CONTENT_VERSION+" · DIFICULDADE",12,GOLD))
 	title_block.add_child(_wrap("A mina voltou a brilhar. A vila precisa de alguém que descubra por quê.", 15, QUIET))
 	var saved := _box_row(6)
 	saved.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1183,6 +1184,7 @@ func _refresh_panel() -> void:
 		"identity":
 			_render_identity(player)
 		"settings":
+			_panel_body.add_child(_label("Versão de conteúdo "+Content.CONTENT_VERSION,15,GOLD,true))
 			_panel_body.add_child(_button("◇ Crônicas de aventura",toggle_panel.bind("adventures")))
 			_panel_body.add_child(_button("✦ Crônicas dos Nove Selos",toggle_panel.bind("chronicles")))
 			_panel_body.add_child(_button("✧ Ficha do personagem",toggle_panel.bind("identity")))
@@ -1720,7 +1722,7 @@ func _render_hunt(player: Dictionary) -> void:
 func _render_chronicles(p: Dictionary) -> void:
 	_panel_body.add_child(_label("A Era dos Nove Selos",21,GOLD,true))
 	_panel_body.add_child(_wrap(Biomes.WORLD_STORY,15))
-	_panel_body.add_child(_wrap("Toque diretamente na criatura para desafiá-la. Os encontros especiais não atacam antes de sofrer dano; você pode evitá-los ou fugir.",14,QUIET))
+	_panel_body.add_child(_wrap("Toque diretamente na criatura para desafiá-la. Os encontros especiais e os vigias opcionais não atacam antes de sofrer dano; você pode evitá-los ou fugir.",14,QUIET))
 	_panel_body.add_child(_label("Hierarquia",18,GOLD,true))
 	var current: Dictionary=Content.MAPS[_state.mapId]
 	for rank in Biomes.RANKS:
@@ -1729,6 +1731,11 @@ func _render_chronicles(p: Dictionary) -> void:
 	_panel_body.add_child(_label("Seu local • "+current.name,18,GOLD,true))
 	_panel_body.add_child(_wrap(current.history,14,PAPER))
 	var flags: Dictionary=p.get("exploration",{}).get("flags",{})
+	for spawn in current.enemies:
+		if not spawn.get("elite",false): continue
+		var entry:=_entry_body(_panel_body,Color("#d2a3ef"))
+		entry.add_child(_wrap("Vigia da fronteira · resistência de comandante",15,Color("#d2a3ef")))
+		entry.add_child(_wrap("%s · %d PV · %s"%[spawn.elite_name,Biomes.spawn_hp(current,spawn,Content.ENEMY_TYPES[spawn.type]),"Derrotado" if flags.get("defeat:"+spawn.id,false) else "Opcional"],13,QUIET))
 	for e in current.encounters:
 		var entry:=_entry_body(_panel_body,Biomes.color(e))
 		entry.add_child(_wrap(Biomes.rank_name(e)+" · "+e.encounter_name,15,Biomes.color(e)))
@@ -1791,7 +1798,7 @@ func _render_bestiary(p: Dictionary) -> void:
 		var spec: Dictionary = Content.ENEMY_TYPES[id]
 		if bestiary.has(id):
 			var entry:=_entry_body(_panel_body)
-			entry.add_child(_wrap("%s · %d derrotado(s) · %d+ PV base · %d XP base" % [spec.name,bestiary[id],spec.hp if Biomes.legacy_boss(id,spec) else maxi(200,int(spec.hp)),spec.xp],14,GOLD if spec.get("boss",false) else PAPER))
+			entry.add_child(_wrap("%s · %d derrotado(s) · %d+ PV base · %d XP base" % [spec.name,bestiary[id],maxi(400,roundi(float(spec.hp)*2.0)) if Biomes.legacy_boss(id,spec) else maxi(400,roundi(float(spec.hp)*1.8)),spec.xp],14,GOLD if spec.get("boss",false) else PAPER))
 			entry.add_child(_wrap("Fraquezas: "+Rules.affinity_text(id,true),13,Color("#afe0a3")))
 			entry.add_child(_wrap("Resistências: "+Rules.affinity_text(id,false),13,Color("#b7c4d9")))
 			entry.add_child(_wrap("Ataque: "+Rules.element_name(Rules.attack_element(id))+(" · À distância (%d passos)" % Rules.reach(id) if Rules.reach(id)>1 else " · Corpo a corpo"),12,QUIET))

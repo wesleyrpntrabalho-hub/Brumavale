@@ -50,6 +50,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_adventures.gd
           timeout 90 godot --headless --script tests/test_playfield.gd
           timeout 90 godot --headless --script tests/test_biomes.gd
+          timeout 90 godot --headless --script tests/test_difficulty.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -116,6 +117,7 @@ jobs:
       - name: Export Android installer
         run: |
           sed -i "s/^version\/code=.*/version\/code=$REVISION/" export_presets.cfg
+          sed -i "s/^const BASE_REVISION := .*/const BASE_REVISION := $REVISION/" boot/launcher.gd
           godot --headless "--export-$APK_MODE" Android dist/Brumavale.apk
           test -s dist/Brumavale.apk
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify dist/Brumavale.apk
@@ -127,4 +129,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.10.0 • A Era dos Nove Selos • conteúdo $REVISION" --notes "20 novas espécies em 9 biomas, 138 novos peões, 25 generais, 9 comandantes, 9 chefes e 9 elites opcionais. Peões partem de 200 PV; desafios têm 4x, 16x, 40x e 400x a base regional. Lore, crônicas, atlas, relíquias únicas e saque de equipamento. Os novos desafios não atacam sem provocação e não bloqueiam a campanha. Migração segura dos saves anteriores para v11. Preservadas a iluminação da tocha, a interface e a atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.10.1 • Dificuldade real • conteúdo $REVISION" --notes "Peões partem de 400 PV e aumentam conforme a região; generais 4x, comandantes 16x, chefes 40x e elites 400x. Vigias antigos agora têm resistência de comandantes e são opcionais; chefes da história ganham pelo menos 3x a vida-base. Ameaças emergentes e espécies de cavernas profundas também recebem atributos regionais. Testes com ataques reais, migração de saves v11 para v12, identificação da versão do conteúdo no menu e proteção contra carregar cache mais antigo que o APK. Arte e progresso preservados." --latest

@@ -9,7 +9,7 @@ const Adventure = preload("res://game/adventure_director.gd")
 const DIRECTIONS = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT]
 const NO_TILE = Vector2i(-1, -1)
 const Biomes = preload("res://game/biomes.gd")
-const SAVE_VERSION = 11
+const SAVE_VERSION = 12
 const MASTERY_CAP = 60
 const TECHNIQUE_CAP = 10
 const ADVANCED_CAP = 5
@@ -443,7 +443,7 @@ func restore(value: Variant) -> bool:
 		if json.parse(value) != OK:
 			return false
 		saved = json.data
-	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == 6 or saved.get("version") == 7 or saved.get("version") == 8 or saved.get("version") == 9 or saved.get("version") == 10 or saved.get("version") == SAVE_VERSION):
+	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == 6 or saved.get("version") == 7 or saved.get("version") == 8 or saved.get("version") == 9 or saved.get("version") == 10 or saved.get("version") == 11 or saved.get("version") == SAVE_VERSION):
 		return false
 	saved = saved.duplicate(true)
 	var old_version: int = int(saved.version)
@@ -474,7 +474,7 @@ func restore(value: Variant) -> bool:
 			elif old_version < 8 and saved.worlds[id] is Dictionary and saved.worlds[id].get("enemies") is Array and saved.worlds[id].enemies.size() == int(map.base_enemy_count):
 				# Append stable spawns; never reset/reorder the originals.
 				saved.worlds[id].enemies.append_array(_map_spawns(map).slice(int(map.base_enemy_count)))
-			if old_version < 11 and not _migrate_biomes(map,saved.worlds[id]):
+			if old_version < 12 and not _migrate_biomes(map,saved.worlds[id],old_version):
 				return false
 		saved.version = SAVE_VERSION
 	var map_id = saved.get("mapId")
@@ -569,12 +569,8 @@ func _map_spawns(map: Dictionary) -> Array:
 	for spawn in map.enemies:
 		var spec: Dictionary = Content.ENEMY_TYPES[spawn.type]
 		var elite: bool = spawn.get("elite",false)
-		var rank: String = str(spawn.get("rank","watch" if elite else ("story" if Biomes.legacy_boss(spawn.type,spec) else "pawn")))
-		var hp: int = roundi(float(spec.hp)*1.65) if elite else int(spec.hp)
-		if spawn.get("optional_encounter",false):
-			hp = int(map.pawn_hp)*int(Biomes.RANKS[rank].hp)
-		elif rank=="pawn":
-			hp = maxi(int(spec.hp),int(map.pawn_hp))
+		var rank: String = Biomes.spawn_rank(spawn,spec)
+		var hp: int = Biomes.spawn_hp(map,spawn,spec)
 		var enemy := {
 			"id": spawn.id, "type": spawn.type, "x": spawn.x, "y": spawn.y, "homeX": spawn.x, "homeY": spawn.y,
 			"hp": hp, "maxHp": hp, "alive": true, "facing": "down","rank":rank,
@@ -590,13 +586,13 @@ func _map_spawns(map: Dictionary) -> Array:
 	return enemies
 
 
-# v10 and earlier retain their original ordered records. Scale the old health
+# v11 and earlier retain their original ordered records. Scale the old health
 # fraction rather than healing wounded creatures or reviving quest guardians.
-func _migrate_biomes(map: Dictionary, world: Variant) -> bool:
+func _migrate_biomes(map: Dictionary, world: Variant, old_version: int) -> bool:
 	if not world is Dictionary or not world.get("enemies") is Array: return false
 	var canonical: Array = _map_spawns(map)
 	var old: Array = world.enemies
-	if old.size()!=int(map.legacy_enemy_count) and old.size()!=canonical.size(): return false
+	if old.size()!=canonical.size() and (old_version==11 or old.size()!=int(map.legacy_enemy_count)): return false
 	for i in old.size():
 		var e = old[i]
 		var spawn: Dictionary = canonical[i]
@@ -605,8 +601,13 @@ func _migrate_biomes(map: Dictionary, world: Variant) -> bool:
 			if e.get(key)!=spawn.get(key): return false
 		var spec: Dictionary=Content.ENEMY_TYPES[spawn.type]
 		var former_hp: int=roundi(float(spec.hp)*1.65) if spawn.get("elite",false) else int(spec.hp)
+		var v11_hp: int=Biomes.v11_spawn_hp(map,map.enemies[i],spec)
 		if not _nonnegative_integer(e.get("hp")) or not _nonnegative_integer(e.get("maxHp")) or e.maxHp<=0 or e.hp>e.maxHp or e.get("alive")!=(e.hp>0): return false
-		if e.maxHp!=former_hp and e.maxHp!=spawn.maxHp: return false
+		if old_version==11:
+			if e.maxHp!=v11_hp: return false
+			for key in ["rank","optional_encounter","encounter_name","encounter_lore","trophy","art_type"]:
+				if e.get(key)!=spawn.get(key): return false
+		elif e.maxHp!=former_hp and e.maxHp!=v11_hp and e.maxHp!=spawn.maxHp: return false
 		if e.maxHp!=spawn.maxHp:
 			e.hp=clampi(roundi(float(e.hp)/float(e.maxHp)*spawn.maxHp),1,spawn.maxHp) if e.alive else 0
 			e.maxHp=spawn.maxHp
@@ -1131,7 +1132,7 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 	state.loot.append({"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "rolls":rolls, "affixes":affixes,"rareCorpse":rare, "corpseType":enemy.type,"gold": roundi(float(spec.gold)*(float(Biomes.RANKS[rank].xp) if challenge else 1.0)*(1.15 if _player.faction=="traders" and _player.reputation>=100 else 1.0))})
 	_next_loot_id += 1
 	var overlevel: int = maxi(0,int(_player.level)-int(_terrain.get("max_level",_player.level))-3)
-	var xp_earned: int = maxi(1,roundi(float(spec.xp)*(float(Biomes.RANKS[rank].xp) if challenge else (1.7 if rare else (1.5 if enemy.get("elite",false) else (1.35 if rank=="pawn" and spec.hp<200 else 1.0))))*maxf(0.2,1.0-overlevel*0.055)*(1.1 if _player.pet=="owl" else 1.0)))
+	var xp_earned: int = maxi(1,roundi(float(spec.xp)*(float(Biomes.RANKS[rank].xp) if challenge else (1.7 if rare else (3.0 if enemy.get("elite",false) else (1.6 if rank=="pawn" and spec.hp<400 else (1.3 if rank=="story" else 1.15)))))*maxf(0.2,1.0-overlevel*0.055)*(1.1 if _player.pet=="owl" else 1.0)))
 	if _player.huntReport.active:
 		_player.huntReport.kills+=1
 		_player.huntReport.xp+=xp_earned
@@ -1337,7 +1338,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			enemy.warning = 0.0
 			enemy.specialWait = 5.0
 		return
-	if Biomes.challenge(enemy):
+	if Biomes.opt_in(enemy):
 		if Biomes.neutral(enemy):
 			return
 		if _distance(origin,player_pos)>maxi(12,int(spec.radius)+5):
@@ -2300,7 +2301,9 @@ func _tick_player_afflictions(dt: float) -> void:
 func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false) -> void:
 	var element: String = Rules.attack_element(enemy.type)
 	var resist: float = Rules.resistance(_player,element,Content.ITEMS)
-	var damage: int = maxi(1,roundi(_mitigated_damage(roundi(raw*(float(Biomes.RANKS[enemy.rank].damage) if Biomes.challenge(enemy) else (1.35 if enemy.get("rare",false) else (1.2 if enemy.get("elite",false) else 1.0)))),boss)*(1.0-resist)))
+	var spec: Dictionary = Content.ENEMY_TYPES[enemy.type]
+	var scaled: int = Biomes.regional_damage(_terrain,spec,raw)
+	var damage: int = maxi(1,roundi(_mitigated_damage(roundi(scaled*Biomes.rank_damage(enemy)),boss)*(1.0-resist)))
 	var avoided: bool = state.cooldowns.evade>0
 	var map_before: String = state.mapId
 	_hurt(damage,false,element)
@@ -2611,7 +2614,9 @@ func _prepare_adventure(player: Dictionary) -> void:
 					var enemy: Dictionary=_adventure_enemy(active,Vector2i(int(foe.homeX),int(foe.homeY)))
 					enemy.x=int(foe.x)
 					enemy.y=int(foe.y)
-					enemy.hp=Adventure.bounded(foe.get("hp",enemy.maxHp),1,enemy.maxHp)
+					var prior_max: int=Adventure.bounded(foe.get("maxHp",enemy.maxHp),1,1000000)
+					var prior_hp: int=Adventure.bounded(foe.get("hp",prior_max),1,prior_max)
+					enemy.hp=clampi(roundi(float(prior_hp)/prior_max*enemy.maxHp),1,enemy.maxHp)
 					enemy.facing=_valid_facing(foe.get("facing"))
 					enemy.afflictions=_normalized_status(foe.get("afflictions",{}))
 					active.enemy=enemy
@@ -2740,7 +2745,7 @@ func _generate_adventure() -> bool:
 
 func _adventure_enemy(a: Dictionary, point: Vector2i) -> Dictionary:
 	var spec: Dictionary=Content.ENEMY_TYPES[a.threat]
-	var hp: int=maxi(1,roundi(float(spec.hp)*1.15))
+	var hp: int=roundi(maxf(float(Content.MAPS[a.map].pawn_hp),float(spec.hp)*1.8)*1.15)
 	return {"id":"adventure-foe-%d" % a.id,"type":a.threat,"eventEnemy":true,"x":point.x,"y":point.y,"homeX":point.x,"homeY":point.y,"hp":hp,"maxHp":hp,"alive":true,"facing":"down","moveWait":0.4,"attackWait":1.2,"stun":0.0,"slow":0.0,"respawn":0.0,"afflictions":{},"shotTimer":0.0,"elementHits":0,"warning":0.0}
 
 

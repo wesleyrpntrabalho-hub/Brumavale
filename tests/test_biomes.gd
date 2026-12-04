@@ -22,7 +22,7 @@ func _run() -> void:
 	var elite_families: Dictionary={}
 	var saved: Dictionary=model.save()
 	check(C.ENEMY_TYPES.size()==73 and B.NEW_SPECIES.size()==20 and B.FAMILIES.size()==9 and B.REGIONS.size()==29,"20 species, 9 families, 29 maps")
-	check(C.MAPS.cave.pawn_hp==200,"starting pawn PV")
+	check(C.MAPS.cave.pawn_hp==400,"starting pawn PV")
 	for id in C.MAPS:
 		var map: Dictionary=C.MAPS[id]
 		var spawns: Array=saved.worlds[id].enemies
@@ -48,7 +48,7 @@ func _run() -> void:
 				check(not elite_families.has(map.biome) and C.ITEMS.has(e.trophy),"one unique elite in every biome")
 				elite_families[map.biome]=true
 		for e in spawns:
-			if e.rank=="pawn": check(e.maxHp>=200,"all common enemies at least 200 PV")
+			if e.rank=="pawn": check(e.maxHp>=400,"all common enemies at least 400 PV")
 		check(map.encounters.size()==(4 if id==B.FAMILIES[map.biome].host else 1),"full rank encounter coverage "+id)
 	# Mandatory routes remain available without entering any of the new arenas.
 	for id in C.MAPS:
@@ -92,7 +92,7 @@ func _run() -> void:
 	former.player.exploration.flags["test-old-flag"]=true
 	check(model.restore(JSON.stringify(former)),"migrate actual old shape")
 	var migrated: Dictionary=model.save()
-	check(migrated.version==11 and migrated.player.gold==883 and migrated.player.mastery.sword==7 and migrated.player.exploration.flags.has("test-old-flag"),"preserve character and flags")
+	check(migrated.version==12 and migrated.player.gold==883 and migrated.player.mastery.sword==7 and migrated.player.exploration.flags.has("test-old-flag"),"preserve character and flags")
 	var wounded: Dictionary=migrated.worlds.cave.enemies[0]
 	check(wounded.hp==roundi(5.0/float(former.worlds.cave.enemies[0].maxHp)*wounded.maxHp),"old fractional health")
 	check(not migrated.worlds.cave.enemies[C.MAPS.cave.base_enemy_count-1].alive and migrated.quest.bossDefeated,"old story defeat preserved")
@@ -137,7 +137,7 @@ func _run() -> void:
 		e.alive=true;e.hp=e.maxHp
 		model._damage_enemy(e,e.hp,"damage")
 		check(not model.state.loot.back().items.has(e.trophy),"unique trophy cannot be farmed")
-	check(model.restore(JSON.stringify(model.save())),"v11 round trip with elite victories")
+	check(model.restore(JSON.stringify(model.save())),"v12 round trip with elite victories")
 	# Verify the new scrollable panel actually builds in game.
 	var main=Main.new()
 	main.save_path="user://brumavale-biomes-test.json"

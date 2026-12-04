@@ -127,7 +127,8 @@ func tick(model, dt: float) -> void:
 			for enemy in model.state.enemies:
 				if enemy.alive and not B.neutral(enemy) and model._distance(model._point(enemy),model._point(guest.hero)) <= 1:
 					var spec: Dictionary = C.ENEMY_TYPES[enemy.type]
-					guest.hero.hp = maxi(0,guest.hero.hp-maxi(2,spec.damage-guest.hero.defense))
+					var damage: int=roundi(B.regional_damage(C.MAPS[model.state.mapId],spec,spec.damage)*B.rank_damage(enemy))
+					guest.hero.hp = maxi(0,guest.hero.hp-maxi(2,damage-guest.hero.defense))
 					guest.hurt = 1.2
 					if guest.hero.hp == 0:
 						guest.hero.hp = guest.hero.maxHp

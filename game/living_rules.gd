@@ -1,5 +1,6 @@
 extends RefCounted
 const Data=preload("res://game/living_world.gd")
+const City=preload("res://game/city.gd")
 const CHECKS={"presence":"Presença","lore":"Saber","survival":"Sobrevivência"}
 
 static func race_id(avatar: Dictionary) -> String:
@@ -14,14 +15,18 @@ static func check_bonus(player: Dictionary,skill: String) -> int:
 	# Character progression contributes up to +4; no XP purchase.
 	return racial+mini(4,floori(float(int(player.get("level",1)))/10))
 
+static func shop_profile(merchant: String) -> Dictionary:
+	return City.SHOPS.get(merchant,Data.SHOPS.get(merchant,{}))
+
 static func shop_items(merchant: String,base: Array) -> Array:
+	if City.SHOPS.has(merchant): return City.SHOPS[merchant].stock.duplicate()
 	return base+Data.SHOPS.get(merchant,{}).get("stock",[])
 
 static func buy_price(merchant: String,id: String,item: Dictionary,player: Dictionary) -> int:
-	var shop: Dictionary=Data.SHOPS.get(merchant,{})
+	var shop: Dictionary=shop_profile(merchant)
 	var base: int=int(item.get("buy",0))
 	if base<=0: return 0
-	var factor: float=float(shop.get("factor",1.0)) if id in shop.get("specialty",[]) else 1.0
+	var factor: float=float(shop.get("factor",1.0)) if id in shop.get("specialty",shop.get("stock",[])) else 1.0
 	var rep: int=int(player.get("localReputation",{}).get(shop.get("region",""),0))
 	var trust: int=int(player.get("adventure",{}).get("regions",{}).get(shop.get("region",""),{}).get("trust",0))
 	var discount: float=minf(0.15,floori(float(rep)/5)*0.03) + minf(0.05,maxi(0,trust)/4*0.01)

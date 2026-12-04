@@ -51,6 +51,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_playfield.gd
           timeout 90 godot --headless --script tests/test_biomes.gd
           timeout 90 godot --headless --script tests/test_difficulty.gd
+          timeout 90 godot --headless --script tests/test_city.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -129,4 +130,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.10.1 • Dificuldade real • conteúdo $REVISION" --notes "Peões partem de 400 PV e aumentam conforme a região; generais 4x, comandantes 16x, chefes 40x e elites 400x. Vigias antigos agora têm resistência de comandantes e são opcionais; chefes da história ganham pelo menos 3x a vida-base. Ameaças emergentes e espécies de cavernas profundas também recebem atributos regionais. Testes com ataques reais, migração de saves v11 para v12, identificação da versão do conteúdo no menu e proteção contra carregar cache mais antigo que o APK. Arte e progresso preservados." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.11.0 • Cidade do Vale • conteúdo $REVISION" --notes "O centro antigo agora faz parte de uma cidade de artesãos: oito lojas especializadas, guarda, ruas, casas e praça. Compre, venda, fabrique e refine nos estabelecimentos, encontre sete equipamentos novos e dois consumíveis, descanse na estalagem e navegue pelo Guia da Cidade no Atlas. Progressão, dificuldade, missões e equipamentos antigos preservados. Saves v13 migram posições afetadas pelas construções." --latest

@@ -303,6 +303,11 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"harvest":
 			model.harvest(int(payload))
 			_save_game()
+		"city_visit":
+			if model.state.mapId=="village": model.talk(str(payload))
+		"city_rest":
+			model.rest_at_inn()
+			_save_game()
 		"craft":
 			model.craft(payload)
 			_save_game()

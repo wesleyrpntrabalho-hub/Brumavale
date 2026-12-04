@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## BRUMAVALE — conteúdo do universo original.
-const CONTENT_VERSION = "1.10.1"
+const CONTENT_VERSION = "1.11.0"
 
 const BASE_MAPS = {
 	"village": {
@@ -7309,6 +7309,7 @@ const BASE_MAPS = {
 
 const FRONTIER = preload("res://game/expanded_world.gd")
 const LORE = preload("res://game/living_world.gd")
+const CITY = preload("res://game/city.gd")
 const BIOMES = preload("res://game/biomes.gd")
 static var MAPS: Dictionary = _expanded_maps()
 
@@ -7330,6 +7331,7 @@ static func _expanded_maps() -> Dictionary:
 		map["survey"] = extra.survey
 		map.npcs.append_array(LORE.NPCS.get(id,[]))
 		map.features.append(LORE.SECRETS[id])
+	CITY.decorate(result.village)
 	BIOMES.decorate(result)
 	return result
 
@@ -7386,6 +7388,15 @@ const CLASSES = {
 }
 
 const ITEMS = {
+	"city_forge_blade": {"name": "Espada do Martelo","kind": "equipment","slot": "weapon","buy": 66,"sell": 30,"level": 5,"icon": "sword","rarity": "Incomum","description": "Forjada por Garrik com cobre do Vale.","branch": "sword","attack": 12,"mastery": 1},
+	"city_guard_mail": {"name": "Cota da Vigília","kind": "equipment","slot": "armor","buy": 65,"sell": 30,"level": 5,"icon": "armor","rarity": "Incomum","description": "Elos reforçados nas oficinas de Elara.","defense": 5},
+	"city_guard_shield": {"name": "Escudo do Vale","kind": "equipment","slot": "shield","buy": 54,"sell": 25,"level": 4,"icon": "armor","rarity": "Incomum","description": "Carvalho revestido de cobre.","branch": "shield","defense": 4},
+	"city_ash_bow": {"name": "Arco do Freixo","kind": "equipment","slot": "weapon","buy": 66,"sell": 30,"level": 5,"icon": "bow","rarity": "Incomum","description": "Arco artesanal de Rowan.","branch": "bow","attack": 12,"mastery": 1},
+	"city_ember_staff": {"name": "Cajado da Brasa","kind": "equipment","slot": "weapon","buy": 84,"sell": 38,"level": 6,"icon": "staff","rarity": "Incomum","description": "Cristal encantado por Miriel.","branch": "staff","attack": 12,"mastery": 1,"element": "fire"},
+	"city_ward_amulet": {"name": "Amuleto da Lanterna","kind": "equipment","slot": "accessory","buy": 56,"sell": 25,"level": 5,"icon": "gem","rarity": "Incomum","description": "Proteção discreta contra sombras.","defense": 1,"resists": {"shadow": 0.08}},
+	"city_moon_ring": {"name": "Anel de Prata Lunar","kind": "equipment","slot": "ring","buy": 52,"sell": 24,"level": 5,"icon": "gem","rarity": "Incomum","description": "Pequeno anel gravado por Selen.","attack": 2,"defense": 1},
+	"travel_stew": {"name": "Ensopado do viajante","kind": "consumable","heal": 35,"buy": 8,"sell": 3,"icon": "health","description": "Prato quente da estalagem. Recupera 35 PV."},
+	"herbal_tea": {"name": "Chá de ervas","kind": "consumable","mana": 28,"buy": 7,"sell": 3,"icon": "mana","description": "Infusão da estalagem. Recupera 28 mana."},
 	"seal_caverns": {"name": "Âncora da Rocha","kind": "material","icon": "material","rarity": "Lendário","description": "Nó de cristal pulsante. Relíquia única de Nharok, Coração da Rocha. A sentinela de pedra fundiu-se à raiz ancestral quando o selo rachou. A água conduz seus pulsos e mantém adormecida a Bruma abaixo."},
 	"seal_forest": {"name": "Semente de Vyrna","kind": "material","icon": "material","rarity": "Lendário","description": "Semente de prata. Relíquia única de Vyrna, Matriarca dos Espinhos. Vyrna foi uma árvore guardiã. Seus espinhos preservam os nomes dos druidas mortos, e sua fúria nasce do medo de perder a última semente."},
 	"seal_marsh": {"name": "Sino dos Afogados","kind": "material","icon": "material","rarity": "Lendário","description": "Fragmento de sino submerso. Relíquia única de Devorador das Águas Mortas. O monstro guarda o sino da cidade afundada. Suas cabeças repetem os avisos que ninguém ouviu naquela noite."},
@@ -8085,6 +8096,7 @@ const ITEMS = {
 		"description": "Troféu de missão. Guarde até entregar ao guia de Cripta do Inverno."
 	},
 	"copper": {
+		"buy": 14,
 		"name": "Minério de cobre",
 		"kind": "material",
 		"icon": "gem",
@@ -8113,6 +8125,7 @@ const ITEMS = {
 		"description": "Mineração · grau 4"
 	},
 	"wood": {
+		"buy": 14,
 		"name": "Madeira comum",
 		"kind": "material",
 		"icon": "gem",
@@ -8141,6 +8154,7 @@ const ITEMS = {
 		"description": "Lenhador · grau 4"
 	},
 	"fish": {
+		"buy": 12,
 		"name": "Peixe comum",
 		"kind": "material",
 		"icon": "gem",
@@ -8169,6 +8183,7 @@ const ITEMS = {
 		"description": "Pesca · grau 4"
 	},
 	"herb": {
+		"buy": 12,
 		"name": "Erva medicinal",
 		"kind": "material",
 		"icon": "gem",
@@ -10713,6 +10728,13 @@ const PROFESSIONS = {
 }
 
 const RECIPES = {
+	"city_forge_blade": {"item": "city_forge_blade","quantity": 1,"profession": "smithing","level": 2,"materials": {"copper": 4,"wood": 2},"gold": 12},
+	"city_guard_mail": {"item": "city_guard_mail","quantity": 1,"profession": "smithing","level": 2,"materials": {"copper": 5,"wood": 1},"gold": 12},
+	"city_guard_shield": {"item": "city_guard_shield","quantity": 1,"profession": "smithing","level": 2,"materials": {"wood": 4,"copper": 2},"gold": 10},
+	"city_ash_bow": {"item": "city_ash_bow","quantity": 1,"profession": "smithing","level": 2,"materials": {"wood": 5,"copper": 1},"gold": 12},
+	"city_ember_staff": {"item": "city_ember_staff","quantity": 1,"profession": "smithing","level": 2,"materials": {"wood": 4,"copper": 2,"rune_fragment": 1},"gold": 15},
+	"city_ward_amulet": {"item": "city_ward_amulet","quantity": 1,"profession": "smithing","level": 2,"materials": {"copper": 4,"rune_fragment": 1},"gold": 12},
+	"city_moon_ring": {"item": "city_moon_ring","quantity": 1,"profession": "smithing","level": 2,"materials": {"copper": 4,"rune_fragment": 1},"gold": 10},
 	"health": {
 		"item": "health",
 		"quantity": 2,

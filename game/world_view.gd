@@ -658,7 +658,18 @@ func _draw_npc(foot: Vector2, npc: Dictionary) -> void:
 		appearance=ELDER.duplicate()
 		appearance.race=Living.QUESTS[npc.id].race
 		appearance.tunic=Living.RACES[appearance.race].color
+	if npc.has("city_role"):
+		appearance=MERCHANT.duplicate()
+		appearance.tunic=npc.color
+		if npc.id in ["vale_guard","vale_armorer","vale_smith"]: appearance.classId="guardian"
+		elif npc.id=="vale_bowyer": appearance.classId="scout"
 	_draw_hero(foot, appearance, "down", 0)
+	if npc.has("city_role"):
+		var badge:=foot-Vector2(0,31)
+		_overlay.draw_rect(Rect2(badge-Vector2(7,7),Vector2(14,12)),Color("#151e24ed"))
+		_overlay.draw_rect(Rect2(badge-Vector2(7,7),Vector2(14,12)),Color(npc.color),false,1)
+		_overlay.draw_string(ThemeDB.fallback_font,badge+Vector2(-3,2),"$" if merchant else "i",HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color(npc.color))
+		return
 	var stage: String = _state.get("quest", {}).get("stage", "available")
 	if npc.id == "elder" and stage == "complete":
 		return

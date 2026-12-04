@@ -9,7 +9,7 @@ const Adventure = preload("res://game/adventure_director.gd")
 const DIRECTIONS = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT]
 const NO_TILE = Vector2i(-1, -1)
 const Biomes = preload("res://game/biomes.gd")
-const SAVE_VERSION = 12
+const SAVE_VERSION = 13
 const MASTERY_CAP = 60
 const TECHNIQUE_CAP = 10
 const ADVANCED_CAP = 5
@@ -413,6 +413,7 @@ func sell(id: String) -> bool:
 	if state.is_empty() or state.notice == null or state.notice.kind != "shop" or not _player.inventory.has(id):
 		return false
 	var item: Dictionary = Content.ITEMS[id]
+	if not Content.CITY.matches(str(state.notice.get("merchant","")),id,item): return false
 	if not item.has("sell") or (id in _player.equipment.values() and _player.inventory[id] <= 1) or _quest_item_reserved(id):
 		return false
 	var price: int=Lore.sell_price(str(state.notice.get("merchant","")),id,item)
@@ -443,7 +444,7 @@ func restore(value: Variant) -> bool:
 		if json.parse(value) != OK:
 			return false
 		saved = json.data
-	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == 6 or saved.get("version") == 7 or saved.get("version") == 8 or saved.get("version") == 9 or saved.get("version") == 10 or saved.get("version") == 11 or saved.get("version") == SAVE_VERSION):
+	if not saved is Dictionary or not (saved.get("version") == 1 or saved.get("version") == 2 or saved.get("version") == 3 or saved.get("version") == 4 or saved.get("version") == 5 or saved.get("version") == 6 or saved.get("version") == 7 or saved.get("version") == 8 or saved.get("version") == 9 or saved.get("version") == 10 or saved.get("version") == 11 or saved.get("version") == 12 or saved.get("version") == SAVE_VERSION):
 		return false
 	saved = saved.duplicate(true)
 	var old_version: int = int(saved.version)
@@ -460,6 +461,7 @@ func restore(value: Variant) -> bool:
 				saved.worlds[id] = {"enemies": _map_spawns(Content.MAPS[id]), "loot": []}
 		saved.version = SAVE_VERSION
 	if saved.get("player") is Dictionary and saved.get("worlds") is Dictionary:
+		if old_version<13: _migrate_city_positions(saved)
 		_prepare_player(saved.player)
 		var player: Dictionary = saved.player
 		if _nonnegative_integer(player.get("level")) and player.level>=1 and _nonnegative_integer(player.get("xp")) and _nonnegative_integer(player.get("nextXp")):
@@ -849,8 +851,8 @@ func _open_npc(npc: Dictionary) -> void:
 		_open_story(npc.id)
 		return
 	if npc.id == "merchant" or npc.get("kind") == "merchant":
-		var shop: Dictionary=Living.SHOPS.get(npc.id,{})
-		_open_notice("shop",npc.name,str(shop.get("title","Comércio"))+" · Estoque regional e preços informados. A confiança na região pode conceder desconto.")
+		var shop: Dictionary=Lore.shop_profile(npc.id)
+		_open_notice("shop",npc.name,str(shop.get("title","Comércio"))+" · "+str(shop.get("description","Estoque regional e preços informados. A confiança na região pode conceder desconto.")))
 		state.notice["merchant"]=npc.id
 		var memory: Dictionary=Adventure.region(_player.adventure,_terrain.get("root_region",state.mapId))
 		if memory.trust>=4: state.notice.text+="\nReconheço suas boas ações. Posso oferecer preços melhores."
@@ -1672,6 +1674,8 @@ func craft(id: String) -> bool:
 	if not Content.RECIPES.has(id) or not _terrain.get("town",state.mapId=="village"):
 		_record("Fabrique em uma cidade segura.")
 		return false
+	var merchant: String = _specialist()
+	if not merchant.is_empty() and id not in Content.CITY.recipe_ids(merchant,Content.RECIPES,Content.ITEMS): return false
 	var recipe: Dictionary = Content.RECIPES[id]
 	if _player.professions[recipe.profession].level < recipe.level or _player.gold < recipe.gold:
 		return false
@@ -1838,6 +1842,52 @@ func cast_advanced(branch: String) -> bool:
 	return true
 
 
+func _specialist() -> String:
+	if state.is_empty() or state.notice==null or state.notice.kind!="shop": return ""
+	var id: String=str(state.notice.get("merchant",""))
+	return id if Content.CITY.SHOPS.has(id) else ""
+
+
+func rest_at_inn() -> bool:
+	if state.is_empty() or state.mapId!="village" or _specialist()!="vale_inn": return false
+	var inn: Dictionary=Content.CITY.SHOPS.vale_inn
+	if _distance(_point(_player),_point(inn))>1 or _player.gold<Content.CITY.REST_PRICE: return false
+	if _player.hp==_player.maxHp and _player.mana==_player.maxMana and _player.stamina>=100.0: return false
+	_player.gold-=Content.CITY.REST_PRICE
+	_player.hp=_player.maxHp
+	_player.mana=_player.maxMana
+	_player.stamina=100.0
+	_player.worldMinutes=fposmod(float(_player.worldMinutes)+120.0,1440.0)
+	_record("Você descansou na Estalagem da Lanterna. Vida, mana e vigor restaurados.","reward")
+	return true
+
+
+func _migrate_city_positions(saved: Dictionary) -> void:
+	var city: Dictionary=Content.MAPS.village
+	var old: Dictionary=Content.FRONTIER.REGIONS.village
+	if saved.get("mapId")=="village":
+		Content.CITY.relocate(city,old,saved.player)
+	var data: Variant=saved.player.get("adventure")
+	if data is Dictionary and data.get("active") is Dictionary:
+		var a: Dictionary=data.active
+		if a.get("map")=="village":
+			var used: Array=[]
+			for key in ["origin","site","detour"]:
+				Content.CITY.relocate(city,old,a.get(key),used)
+				if a.get(key) is Dictionary and a[key].has("x") and a[key].has("y"):
+					if _nonnegative_integer(a[key].x) and _nonnegative_integer(a[key].y): used.append(_point(a[key]))
+			# A wandering foe can also be standing in a future building.
+			if a.get("enemy") is Dictionary:
+				Content.CITY.relocate(city,old,a.enemy,used)
+				var home: Dictionary={"x":a.enemy.get("homeX"),"y":a.enemy.get("homeY")}
+				Content.CITY.relocate(city,old,home,used)
+				a.enemy.homeX=home.x
+				a.enemy.homeY=home.y
+	var world: Variant=saved.worlds.get("village")
+	if world is Dictionary and world.get("loot") is Array:
+		for loot in world.loot: Content.CITY.relocate(city,old,loot)
+
+
 func _town() -> bool:
 	return _terrain.get("town",state.mapId=="village")
 
@@ -1845,6 +1895,7 @@ func _town() -> bool:
 func refine(id: String) -> bool:
 	if not _town() or not _player.inventory.has(id) or Content.ITEMS[id].kind != "equipment":
 		return false
+	if not Content.CITY.can_refine(_specialist(),id,Content.ITEMS[id]): return false
 	var rank: int = int(_player.refinements.get(id,0))
 	var cost: int = 25*(rank+1)
 	var required: int = rank/3+1

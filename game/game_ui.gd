@@ -69,6 +69,7 @@ var _meter_labels: Dictionary = {}
 var _active_panel := ""
 var _pane_signature := ""
 var _shop_signature := ""
+var _city_shop_tab := "buy"
 var _player_portrait_key := ""
 var _notice: Dictionary = {}
 var _toast_time := 0.0
@@ -232,6 +233,7 @@ func show_notice(notice: Dictionary) -> void:
 		_notice = {}
 		_modal.hide()
 		return
+	if _notice.get("merchant","")!=notice.get("merchant",""): _city_shop_tab="buy"
 	_notice = notice.duplicate()
 	_shop_signature = ""
 	_dialog_title.text = str(notice.get("title", "Conversa"))
@@ -267,7 +269,7 @@ func update_state(state: Dictionary) -> void:
 	var data: Dictionary = Content.MAPS.get(map_id, {})
 	var mins: int = int(player.get("worldMinutes",480))
 	var zone_name: String = _floor_name(data)
-	for zone in data.get("zones",[]):
+	for zone in data.get("city_districts",[])+data.get("zones",[]):
 		var rect: Array=zone.rect
 		if Rect2i(rect[0],rect[1],rect[2],rect[3]).has_point(Vector2i(player.x,player.y)):
 			zone_name=zone.name
@@ -493,7 +495,7 @@ func _build_menu() -> void:
 	title_block.add_child(_label("UMA AVENTURA EM", 12, GOLD))
 	_menu_title = _label("Brumavale", 68, PAPER, true)
 	title_block.add_child(_menu_title)
-	title_block.add_child(_label("CONTEÚDO "+Content.CONTENT_VERSION+" · DIFICULDADE",12,GOLD))
+	title_block.add_child(_label("CONTEÚDO "+Content.CONTENT_VERSION+" · CIDADE DO VALE",12,GOLD))
 	title_block.add_child(_wrap("A mina voltou a brilhar. A vila precisa de alguém que descubra por quê.", 15, QUIET))
 	var saved := _box_row(6)
 	saved.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1188,7 +1190,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("◇ Crônicas de aventura",toggle_panel.bind("adventures")))
 			_panel_body.add_child(_button("✦ Crônicas dos Nove Selos",toggle_panel.bind("chronicles")))
 			_panel_body.add_child(_button("✧ Ficha do personagem",toggle_panel.bind("identity")))
-			_panel_body.add_child(_button("◇ Atlas e mapa local",toggle_panel.bind("map")))
+			_panel_body.add_child(_button("◇ Guia da Cidade e Atlas" if _state.mapId=="village" else "◇ Atlas e mapa local",toggle_panel.bind("map")))
 			_panel_body.add_child(_button("◆ Profissões e fabricação",toggle_panel.bind("professions")))
 			_panel_body.add_child(_button("⚑ Facções e reputação",toggle_panel.bind("factions")))
 			_panel_body.add_child(_button("◈ Banco e contratos",toggle_panel.bind("commerce")))
@@ -1288,6 +1290,15 @@ func _render_map(player: Dictionary) -> void:
 	_panel_body.add_child(_wrap("Branco: você · Dourado: passagem · Laranja: baú · Vermelho: armadilha · Verde: mecanismos · Azul: marco · Violeta: aventura · Losango colorido: desafio dos selos",12,QUIET))
 	for gate in Content.MAPS[_state.mapId].exits:
 		_panel_body.add_child(_wrap("→ %s · %d, %d" % [Content.MAPS[gate.to].name,gate.x+1,gate.y+1],13,QUIET))
+	if _state.mapId=="village":
+		_panel_body.add_child(_label("Cidade do Vale · Guia de comércio",18,GOLD,true))
+		_panel_body.add_child(_wrap("Escolha um estabelecimento para caminhar automaticamente até ele. Os pontos coloridos indicam artesãos e serviços no mapa.",13,QUIET))
+		for id in Content.CITY.SHOPS:
+			var shop: Dictionary=Content.CITY.SHOPS[id]
+			var entry:=_entry_body(_panel_body,Color(shop.color))
+			entry.add_child(_wrap(shop.title+" · "+shop.role,15,GOLD))
+			entry.add_child(_wrap("%s · %d, %d" % [shop.name,shop.x+1,shop.y+1],13,QUIET))
+			entry.add_child(_button("Ir até "+shop.name,_visit_city_shop.bind(id),40))
 	_render_exploration(player)
 	_panel_body.add_child(_label("Regiões da superfície e entradas",17,GOLD,true))
 	var atlas := MapView.new()
@@ -1307,9 +1318,14 @@ func _render_map(player: Dictionary) -> void:
 			_entry_body(_panel_body).add_child(_wrap("%s · Nv. %d–%d" % [_floor_name(m),m.min_level,m.max_level],13,GOLD if id==_state.mapId else QUIET))
 
 
+func _visit_city_shop(id: String) -> void:
+	_close_panel()
+	_command("city_visit",id)
+
+
 func _floor_name(map: Dictionary) -> String:
 	var floor: int = int(map.get("floor",0))
-	return str(map.get("name","Brumavale")) + (" · Piso %+d" % floor if floor!=0 else "")
+	return str(map.get("city_name",map.get("name","Brumavale"))) + (" · Piso %+d" % floor if floor!=0 else "")
 
 
 func _render_exploration(player: Dictionary) -> void:
@@ -1391,20 +1407,24 @@ func _render_professions(player: Dictionary) -> void:
 	if not town:
 		_panel_body.add_child(_wrap("A fabricação está disponível na Vila, no Porto ou na Vigília de Aurora.",13,QUIET))
 	for id in Content.RECIPES:
-		var recipe: Dictionary = Content.RECIPES[id]
-		var spec: Dictionary = Content.ITEMS[recipe.item]
-		var can: bool = town and player.professions[recipe.profession].level >= recipe.level and player.gold >= recipe.gold
-		var materials := PackedStringArray()
-		for material in recipe.materials:
-			var own: int = player.inventory.get(material,0)
-			materials.append("%s %d/%d" % [Content.ITEMS[material].name,own,recipe.materials[material]])
-			can = can and own >= recipe.materials[material]
-		var entry := _entry_body(_panel_body)
-		entry.add_child(_wrap("%s ×%d" % [spec.name,recipe.quantity],15,GOLD))
-		entry.add_child(_wrap("%s Nv. %d · %s · %d moedas" % [Content.PROFESSIONS[recipe.profession].name,recipe.level,", ".join(materials),recipe.gold],13,QUIET))
-		var button := _button("Fabricar",_command.bind("craft",id),36)
-		button.disabled = not can
-		entry.add_child(button)
+		_render_recipe(_panel_body,id,player,town)
+
+
+func _render_recipe(parent: Container,id: String,player: Dictionary,town: bool) -> void:
+	var recipe: Dictionary = Content.RECIPES[id]
+	var spec: Dictionary = Content.ITEMS[recipe.item]
+	var can: bool = town and player.professions[recipe.profession].level >= recipe.level and player.gold >= recipe.gold
+	var materials := PackedStringArray()
+	for material in recipe.materials:
+		var own: int = player.inventory.get(material,0)
+		materials.append("%s %d/%d" % [Content.ITEMS[material].name,own,recipe.materials[material]])
+		can = can and own >= recipe.materials[material]
+	var entry := _entry_body(parent)
+	entry.add_child(_wrap("%s ×%d" % [spec.name,recipe.quantity],15,GOLD))
+	entry.add_child(_wrap("%s Nv. %d · %s · %d moedas" % [Content.PROFESSIONS[recipe.profession].name,recipe.level,", ".join(materials),recipe.gold],13,QUIET))
+	var button := _button("Fabricar",_command.bind("craft",id),36)
+	button.disabled = not can
+	entry.add_child(button)
 
 
 func _render_factions(player: Dictionary) -> void:
@@ -1447,7 +1467,7 @@ func _refresh_dialog() -> void:
 	var shop: bool = _notice.get("kind") == "shop"
 	var signature := str(_notice)
 	if shop:
-		signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"), _state.get("quest",{}),player.get("localReputation")])
+		signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"), _state.get("quest",{}),player.get("localReputation"),_city_shop_tab,player.get("professions"),player.get("refinements"),player.get("hp"),player.get("mana"),floori(float(player.get("stamina",0)))])
 	if signature == _shop_signature:
 		return
 	_shop_signature = signature
@@ -1456,17 +1476,21 @@ func _refresh_dialog() -> void:
 	_dialog_body.add_child(_wrap(str(_notice.get("text", "")), 16))
 	if shop:
 		_dialog_body.add_child(_label("%d moedas na bolsa" % player.get("gold", 0), 13, QUIET))
-		_dialog_body.add_child(_label("Comprar", 18, GOLD, true))
-		var avatar: Dictionary = player.get("avatar", {})
-		for id in Lore.shop_items(str(_notice.get("merchant","")),Content.SHOP_ITEMS):
-			var item: Dictionary = Content.ITEMS[id]
-			if not item.has("classId") or item.classId == avatar.get("classId"):
-				_dialog_body.add_child(_item_card(id, 0, player, "buy"))
-		_dialog_body.add_child(_label("Vender", 18, GOLD, true))
-		var inventory: Dictionary = player.get("inventory", {})
-		for id in inventory:
-			if Content.ITEMS.has(id) and Content.ITEMS[id].has("sell") and int(inventory[id]) > 0:
-				_dialog_body.add_child(_item_card(id, inventory[id], player, "sell"))
+		var merchant: String=str(_notice.get("merchant",""))
+		if Content.CITY.SHOPS.has(merchant):
+			_render_city_shop(player,merchant)
+		else:
+			_dialog_body.add_child(_label("Comprar", 18, GOLD, true))
+			var avatar: Dictionary = player.get("avatar", {})
+			for id in Lore.shop_items(str(_notice.get("merchant","")),Content.SHOP_ITEMS):
+				var item: Dictionary = Content.ITEMS[id]
+				if not item.has("classId") or item.classId == avatar.get("classId"):
+					_dialog_body.add_child(_item_card(id, 0, player, "buy"))
+			_dialog_body.add_child(_label("Vender", 18, GOLD, true))
+			var inventory: Dictionary = player.get("inventory", {})
+			for id in inventory:
+				if Content.ITEMS.has(id) and Content.ITEMS[id].has("sell") and int(inventory[id]) > 0:
+					_dialog_body.add_child(_item_card(id, inventory[id], player, "sell"))
 	elif _notice.has("choices"):
 		for option in _notice.choices:
 			var entry:=_entry_body(_dialog_body,Color("#a8b5a0"))
@@ -1479,6 +1503,64 @@ func _refresh_dialog() -> void:
 		_dialog_body.add_child(_button("Continuar", _close_notice, 43, "GoldButton"))
 	_dialog_scroll.set_deferred("scroll_vertical", scroll)
 	_layout_dialog()
+
+
+func _select_city_shop_tab(tab: String) -> void:
+	_city_shop_tab=tab
+	_shop_signature=""
+	_dialog_scroll.scroll_vertical=0
+	_refresh_dialog()
+
+
+func _render_city_shop(player: Dictionary,merchant: String) -> void:
+	var shop: Dictionary=Content.CITY.SHOPS[merchant]
+	var tabs: Dictionary={"buy":"Comprar","sell":"Vender"}
+	if "craft" in shop.services: tabs["craft"]="Fabricar"
+	if "refine" in shop.services: tabs["refine"]="Refinar"
+	if not tabs.has(_city_shop_tab): _city_shop_tab="buy"
+	var row:=_box_row(5)
+	_dialog_body.add_child(row)
+	for tab in tabs:
+		var button:=_button(tabs[tab],_select_city_shop_tab.bind(tab),39,"GoldButton" if tab==_city_shop_tab else "")
+		button.add_theme_font_size_override("font_size",12)
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		row.add_child(button)
+	if "rest" in shop.services:
+		var rest:=_button("Descansar · 6 moedas",_command.bind("city_rest"),42,"GoldButton")
+		rest.disabled=player.get("gold",0)<Content.CITY.REST_PRICE or (player.get("hp")==player.get("maxHp") and player.get("mana")==player.get("maxMana") and player.get("stamina",100)>=100)
+		_dialog_body.add_child(rest)
+	var inventory: Dictionary=player.get("inventory",{})
+	var shown:=0
+	match _city_shop_tab:
+		"buy":
+			for id in shop.stock:
+				_dialog_body.add_child(_item_card(id,0,player,"buy"))
+				shown+=1
+		"sell":
+			for id in inventory:
+				if Content.ITEMS.has(id) and Content.ITEMS[id].has("sell") and Content.CITY.matches(merchant,id,Content.ITEMS[id]):
+					_dialog_body.add_child(_item_card(id,inventory[id],player,"sell"))
+					shown+=1
+		"craft":
+			for id in Content.CITY.recipe_ids(merchant,Content.RECIPES,Content.ITEMS):
+				_render_recipe(_dialog_body,id,player,true)
+				shown+=1
+		"refine":
+			for id in inventory:
+				if Content.ITEMS.has(id) and Content.CITY.can_refine(merchant,id,Content.ITEMS[id]):
+					var rank: int=int(player.get("refinements",{}).get(id,0))
+					var entry:=_entry_body(_dialog_body)
+					entry.add_child(_wrap(Content.ITEMS[id].name+" +%d" % rank,16,GOLD))
+					if rank>=10:
+						entry.add_child(_wrap("Refinamento máximo",13,QUIET))
+					else:
+						var cost: int=25*(rank+1)
+						var fragments: int=rank/3+1
+						var button:=_button("Refinar +%d · %d mo · %d runa(s)" % [rank+1,cost,fragments],_command.bind("refine",id),42)
+						button.disabled=player.get("gold",0)<cost or inventory.get("rune_fragment",0)<fragments
+						entry.add_child(button)
+					shown+=1
+	if shown==0: _dialog_body.add_child(_wrap("Nenhum item disponível nesta categoria.",14,QUIET))
 
 
 func _relayout_inventory() -> void:

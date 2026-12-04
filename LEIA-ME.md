@@ -1,6 +1,13 @@
-# BRUMAVALE — 1.10.1: Dificuldade real
+# BRUMAVALE — 1.11.0: Cidade do Vale
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.11.0 — Cidade do Vale
+
+- A Vila do Vale ganha oito estabelecimentos (forja, armeira, arqueiro artesão, artefatos mágicos, alquimista, estalagem, mercado de recursos e joalheira), um guarda que orienta viajantes, ruas, praça e casas nos terrenos já expandidos. Centro antigo, saídas, missões, recursos e área total de 108 × 52 quadrículas preservados.
+- Compras e vendas por especialidade; abas de fabricação e refinamento nas oficinas adequadas. Sete equipamentos novos com requisitos e receitas, dois consumíveis e descanso opcional por seis moedas. As profissões existentes continuam disponíveis pelo menu, sem novos atributos ou sistema de pontos.
+- Menu → Guia da Cidade e Atlas: marcadores coloridos e botão para caminhar até cada profissional.
+- Saves v13 preservam personagens e aventuras antigas, deslocando para uma rua livre quem estava dentro de uma nova construção. Testes verificam acesso físico, comércio, fabricação, refinamento, descanso, interface e migração. Verificação em celular físico ainda pendente.
 
 ## Correção 1.10.1 — Dificuldade real
 

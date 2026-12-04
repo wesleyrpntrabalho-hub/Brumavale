@@ -82,6 +82,11 @@ func _draw() -> void:
 			if f.kind=="trap": color = Color("#7a9786") if flags.get(f.disabled_by,false) else Color("#dc8272")
 			if f.kind=="survey": color=Color("#78debb") if flags.get(f.id,false) else Color("#b9dcf3")
 			draw_circle(origin+(Vector2(f.x,f.y)+Vector2(.5,.5))*scale_factor,2.6,color)
+		for npc in m.npcs:
+			if npc.has("city_role") and area.has_point(Vector2i(npc.x,npc.y)):
+				var center:=origin+(Vector2(npc.x,npc.y)+Vector2(.5,.5))*scale_factor
+				draw_circle(center,4.3,Color("#101b20"))
+				draw_circle(center,3.1,Color(npc.color))
 		# Rank locations only appear after the local sector has been explored.
 		for encounter in m.encounters:
 			if not area.has_point(Vector2i(encounter.x,encounter.y)) or not fog.has("%d,%d"%[floori(encounter.x/6.0),floori(encounter.y/6.0)]): continue

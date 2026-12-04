@@ -172,7 +172,7 @@ func _run()->void:
 	# All exploration flags survive the new save version; malformed v10 missing
 	# spawn data is still rejected rather than resetting the campaign.
 	var saved: Dictionary=model.save()
-	check(saved.version==12 and model.restore(JSON.stringify(saved)),"v12 round trip distant sector")
+	check(saved.version==13 and model.restore(JSON.stringify(saved)),"v13 round trip distant sector")
 	for id in C.MAPS:
 		check(model._explored_flag(C.MAPS[id].survey.treasure),"saved mission "+id)
 	var corrupt: Dictionary=saved.duplicate(true)

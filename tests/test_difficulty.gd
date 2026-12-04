@@ -124,7 +124,7 @@ func _run() -> void:
 	previous.player.exploration.flags["balance-old"]=true
 	check(model.restore(JSON.stringify(previous)),"real v11 migration")
 	var after: Dictionary=model.save()
-	check(after.version==12 and after.player.gold==942 and after.player.mastery.sword==8 and after.player.exploration.flags.has("balance-old"),"preserve gold mastery flags")
+	check(after.version==13 and after.player.gold==942 and after.player.mastery.sword==8 and after.player.exploration.flags.has("balance-old"),"preserve gold mastery flags")
 	check(after.worlds.cave.enemies[0].hp==200 and after.worlds.cave.enemies[0].maxHp==400,"preserve health fraction")
 	check(not after.worlds.cave.enemies[cave.base_enemy_count-1].alive and after.quest.bossDefeated,"no resurrection of defeated quest boss")
 	var oldwatch: Dictionary=after.worlds.cave.enemies.filter(func(e):return e.rank=="watch")[0]

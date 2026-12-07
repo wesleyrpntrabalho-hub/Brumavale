@@ -152,6 +152,7 @@ jobs:
             echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$RUNNER_TEMP/brumavale.keystore" >> "$GITHUB_ENV"
             echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
             echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "::warning::Temporary debug key: this APK may not update an existing installation. Prefer automatic PCK updating or export/import a verified save."
             echo "APK_MODE=debug" >> "$GITHUB_ENV"
           fi
       - name: Export Android installer
@@ -168,6 +169,16 @@ jobs:
           test -s dist/windows/Brumavale.exe
           (cd dist/windows && zip -q ../Brumavale-Windows.zip Brumavale.exe)
           test -s dist/Brumavale-Windows.zip
+      - name: Preserve built release package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Brumavale-release-${{ env.REVISION }}
+          path: |
+            dist/Brumavale.apk
+            dist/Brumavale-Windows.zip
+            dist/brumavale.pck
+            dist/brumavale-update.json
+          if-no-files-found: error
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -176,4 +187,9 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.50.2 • Estabilidade em sessões Android • conteúdo $REVISION" --notes "Correção 1.50.2: perfil Android a 30 FPS, sem pós-processamento de tela, cache reduzido, áudio conservador, HUD e autosaves otimizados, diagnóstico local de sessão. Saque automático e saves v14 preservados." --latest
+          for attempt in 1 2 3; do
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.50.2 • Estabilidade em sessões Android • conteúdo $REVISION" --notes "Correção 1.50.2: perfil Android a 30 FPS, sem pós-processamento de tela, cache reduzido, áudio conservador, HUD e autosaves otimizados, diagnóstico local de sessão. Saque automático e saves v14 preservados." --latest && exit 0
+            echo "Release publishing attempt $attempt failed; retrying."
+            sleep $((attempt * 5))
+          done
+          exit 1

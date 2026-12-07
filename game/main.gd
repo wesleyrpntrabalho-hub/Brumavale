@@ -52,6 +52,9 @@ func _ready() -> void:
 	if _android_runtime:
 		# Export override reduces actual pixel workload on high-DPI phones.
 		Engine.max_fps=30
+		# Also applies when this script arrives as a content pack in an older APK.
+		if OS.has_feature("android"):
+			get_window().content_scale_mode=Window.CONTENT_SCALE_MODE_VIEWPORT
 		_recovered_session=_health.recover()
 		if _recovered_session:
 			audio.session_silent=true

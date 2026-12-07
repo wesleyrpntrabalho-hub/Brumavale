@@ -223,9 +223,10 @@ func interact(point: Vector2i = NO_TILE) -> bool:
 	for npc in _terrain.npcs:
 		if _distance(candidate, _point(npc)) <= reach:
 			return talk(npc.id)
-	for enemy in state.enemies:
-		if enemy.alive and _distance(candidate, _point(enemy)) <= reach:
-			return _target_enemy(enemy)
+	if on_tile:
+		for enemy in state.enemies:
+			if enemy.alive and not state.possessions.has(enemy.id) and _distance(candidate, _point(enemy)) <= reach:
+				return _target_enemy(enemy)
 	for loot in state.loot:
 		if _distance(candidate, _point(loot)) <= reach:
 			_clear_action()
@@ -294,7 +295,7 @@ func cast_class_skill(id:String)->bool:
 		_effect("heal",_player,"+%d mana"%restored)
 		return true
 	if data.has("evade"):
-		state.cooldowns.evade=data.evade
+		state.cooldowns.evade=maxf(state.cooldowns.evade,data.evade)
 		_effect("heal",_player,data.short)
 		return true
 	if data.has("heal"):
@@ -307,18 +308,17 @@ func cast_class_skill(id:String)->bool:
 		if not data.get("racial",false):_practice_passive("arcane")
 		return true
 	if data.has("guard"):
-		state.cooldowns.guard=data.guard
+		state.cooldowns.guard=maxf(state.cooldowns.guard,data.guard)
 		_effect("heal",_player,"Guarda")
 		return true
 	_face(_player,_point(enemy))
+	var center:Vector2i=_point(_player) if data.get("self_area",false) else _point(enemy)
 	if data.get("racial",false) or _player.avatar.classId=="mystic" or data.element=="earth":
-		state.effects.append({"kind":"rune_burst","element":data.element,"x":enemy.x,"y":enemy.y,"originX":_player.x,"originY":_player.y,"ttl":0.5,"area":int(data.get("area",0)),"text":""})
+		state.effects.append({"kind":"rune_burst","element":data.element,"x":center.x,"y":center.y,"originX":_player.x,"originY":_player.y,"ttl":0.5,"area":int(data.get("area",0)),"text":""})
 	else:
 		_strike_effect(enemy,"ability")
 		if data.id=="whirl":_effect("blast",_player)
 	var raw:int=roundi((_player.attack*float(data.factor)+4)*float(Discipline.modifiers(_player).skill))
-	var center:Vector2i=_point(_player) if data.get("self_area",false) else _point(enemy)
-	var others:Array=state.enemies.duplicate()
 	if data.has("slow"):enemy.slow=maxf(enemy.slow,float(data.slow))
 	if data.has("stun"):_stun_enemy(enemy,float(data.stun))
 	var dealt:int=_element_hit(enemy,raw,"skill",data.element,true)
@@ -326,10 +326,7 @@ func cast_class_skill(id:String)->bool:
 		var healed:int=mini(_player.maxHp-_player.hp,roundi(dealt*float(data.leech)))
 		_player.hp+=healed
 		_effect("heal",_player,"+%d"%healed)
-	if int(data.get("area",0))>0 and state.notice==null:
-		for other in others:
-			if other.id!=enemy.id and _racial_target(other) and _within_range(center,_point(other),int(data.area)):
-				_element_hit(other,maxi(1,roundi(raw*0.65)),"skill",data.element,false)
+	_spell_splash(enemy,center,data,raw)
 	if data.get("racial",false):return true
 	var branch:String=_weapon_branch()
 	_practice_weapon_hit(branch,2)
@@ -3205,12 +3202,21 @@ func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false) -> void:
 	_record("%s aplicou %s." % [Content.ENEMY_TYPES[enemy.type].name,{"fire":"queimadura","poison":"veneno","ice":"congelamento","lightning":"choque"}[element]],"combat")
 
 
-func _element_hit(enemy: Dictionary, raw: int, kind: String, element: String, status: bool) -> int:
+# Both local and cooperative spellcasters use the same collateral targeting and
+# elemental effects. An area cast triggers expedition companion support only once.
+func _spell_splash(primary:Dictionary,center:Vector2i,data:Dictionary,raw:int)->void:
+	if int(data.get("area",0))<=0 or state.notice!=null:return
+	for other in state.enemies.duplicate():
+		if other.id!=primary.id and _racial_target(other) and _within_range(center,_point(other),int(data.area)):
+			_element_hit(other,maxi(1,roundi(raw*0.65)),"skill",data.element,true,false)
+
+
+func _element_hit(enemy: Dictionary, raw: int, kind: String, element: String, status: bool, support:bool=true) -> int:
 	if not enemy.alive or state.get("possessions",{}).has(enemy.id): return 0
 	var damage: int = Rules.adjusted_damage(enemy.type,raw,element)
 	var actual: int = mini(damage,int(enemy.hp))
 	_damage_enemy(enemy,damage,kind,element,Rules.multiplier(enemy.type,element))
-	if status and kind in ["damage","skill"] and actual>0 and enemy.alive: _ally_support(enemy)
+	if status and support and kind in ["damage","skill"] and actual>0 and enemy.alive: _ally_support(enemy)
 	if not status or not enemy.alive: return actual
 	match element:
 		"fire": _apply_enemy_affliction(enemy,"burn",3.0,maxi(2,roundi(raw*0.14)))

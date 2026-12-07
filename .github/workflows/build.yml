@@ -69,6 +69,8 @@ jobs:
           timeout 90 godot --headless --script tests/test_trials.gd
           timeout 90 godot --headless --script tests/test_classes.gd
           timeout 120 godot --headless --script tests/test_lineage_advancement.gd
+          timeout 120 godot --headless --script tests/test_spell_integrity.gd
+          timeout 150 godot --headless --script tests/test_foundations.gd
           timeout 90 godot --headless --script tests/test_civilizations.gd
           timeout 90 godot --headless --script tests/test_homelands.gd
           timeout 90 godot --headless --script tests/test_territories.gd
@@ -152,4 +154,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.33.0 • Ascensão Ancestral • conteúdo $REVISION" --notes "24 caminhos ancestrais e 24 magias supremas. Três graus de maestria por conjurações em combate e nível. Escolha na cidade natal, sem pactos ou classes fixas. Preserva campanha, itens, 72 magias raciais, 12 dons e saves v14. Atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.34.0 • Fundamentos • conteúdo $REVISION" --notes "Auditoria das 108 habilidades, 36 combinações iniciais, progressão até nível 100 e 92 transições. Correções de efeitos em área, alcance visual, duração defensiva, interação e rastreador de alvos possuídos. Preserva raças, cidades, campanha, arte e saves v14. Atualização automática." --latest

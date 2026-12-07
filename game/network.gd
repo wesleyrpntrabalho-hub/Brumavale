@@ -318,7 +318,7 @@ func _guest_class_skill(guest:Dictionary,id:String)->void:
 		hero.mana=mini(hero.maxMana,hero.mana+roundi(hero.maxMana*float(spec.manaGain)))
 		return
 	if spec.has("evade"):
-		guest.evade=spec.evade
+		guest.evade=maxf(guest.evade,spec.evade)
 		return
 	if spec.has("heal"):
 		if spec.get("cleanse",false):
@@ -327,17 +327,14 @@ func _guest_class_skill(guest:Dictionary,id:String)->void:
 		hero.hp=mini(hero.maxHp,hero.hp+roundi(hero.maxHp*float(spec.heal)))
 		return
 	if spec.has("guard"):
-		guest.guard=spec.guard
+		guest.guard=maxf(guest.guard,spec.guard)
 		return
 	_model._face(hero,_model._point(foe))
-	_model.state.effects.append({"kind":"rune_burst","element":spec.element,"x":foe.x,"y":foe.y,"originX":hero.x,"originY":hero.y,"area":spec.get("area",0),"ttl":0.5,"text":""})
+	var center:Vector2i=_model._point(hero) if spec.get("self_area",false) else _model._point(foe)
+	_model.state.effects.append({"kind":"rune_burst","element":spec.element,"x":center.x,"y":center.y,"originX":hero.x,"originY":hero.y,"area":spec.get("area",0),"ttl":0.5,"text":""})
 	var raw:int=roundi(hero.attack*float(spec.factor)+4)
 	if spec.has("stun"):_model._stun_enemy(foe,float(spec.stun))
 	if spec.has("slow"):foe.slow=maxf(foe.slow,float(spec.slow))
-	var center:Vector2i=_model._point(hero) if spec.get("self_area",false) else _model._point(foe)
 	var dealt:int=_model._element_hit(foe,raw,"skill",spec.element,true)
 	if spec.has("leech"):hero.hp=mini(hero.maxHp,hero.hp+roundi(dealt*float(spec.leech)))
-	if int(spec.get("area",0))>0 and _model.state.notice==null:
-		for enemy in _model.state.enemies.duplicate():
-			if enemy.id!=foe.id and _model._racial_target(enemy) and _model._within_range(center,_model._point(enemy),int(spec.area)):
-				_model._element_hit(enemy,maxi(1,roundi(raw*0.65)),"skill",spec.element,false)
+	_model._spell_splash(foe,center,spec,raw)

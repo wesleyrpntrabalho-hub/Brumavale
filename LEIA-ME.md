@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.33.0: Ascensão Ancestral
+# BRUMAVALE — 1.34.0: Fundamentos
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.34.0 — Fundamentos
+
+- Magias em área aplicam queimadura, veneno, congelamento ou chance de choque também aos inimigos secundários atingidos. O dano secundário continua em 65% da força base, sujeito às afinidades elementais, sem multiplicar o apoio de companheiros. Alvos possuídos, neutros não provocados e protegidos por paredes não sofrem dano colateral.
+- Explosões centradas no personagem, como Redemoinho, mostram seu efeito no local real do impacto. Uma defesa ou evasão mais curta não diminui uma maior já ativa. As correções de área e defesa também se aplicam ao visitante cooperativo.
+- O botão Interagir não inicia mais combates por engano: atacar exige selecionar o inimigo. O rastreador de missões não recomenda criaturas temporariamente possuídas.
+- Auditoria automatizada: 108 habilidades (72 raciais, 12 inatas e 24 supremas), 36 combinações iniciais em combate simulado pelo motor com ataques e magias reais, progressão até nível 100 nas 12 raças, ida e volta das 12 cidades natais até a Vila do Vale, 92 pontos de transição. Os testes de missões, recompensas, salvamentos e demais sistemas continuam no processo obrigatório de build.
+- Preserva a dificuldade regional, arte pixel art, mapa, identidade das raças, campanha, eventos e saves v14. Sem alterações na história divina. [Relatório de auditoria](docs/auditoria-1.34.md).
 
 ## Novidades 1.33.0 — Ascensão Ancestral
 

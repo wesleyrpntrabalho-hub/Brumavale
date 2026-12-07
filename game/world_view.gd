@@ -11,6 +11,7 @@ const Calendar := preload("res://game/world_calendar.gd")
 const Visuals := preload("res://game/visuals.gd")
 const Lore := preload("res://game/living_rules.gd")
 const Living := preload("res://game/living_world.gd")
+const Ancestry := preload("res://game/ancestry_rules.gd")
 const Rules := preload("res://game/combat_rules.gd")
 const AI := preload("res://game/enemy_ai.gd")
 const LootRules := preload("res://game/loot_rules.gd")
@@ -474,7 +475,8 @@ func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Textur
 	var detail: String = str(appearance.get("detail","none"))
 	var accent := _color(appearance.get("accent","#c69a62"),Color("#c69a62"))
 	var eyes := _color(appearance.get("eyes","#b5c9b5"),Color("#b5c9b5"))
-	var cache_key := "%d/%d/%d/%s/%s/%s/%s/%s/%s/%s/%s" % [class_index, direction, phase, hair.to_html(), skin.to_html(), tunic.to_html(),ancestry,style,detail,accent.to_html(),eyes.to_html()]
+	var heritage:String=str(appearance.get("heritage","0"))
+	var cache_key := "%d/%d/%d/%s/%s/%s/%s/%s/%s/%s/%s/%s" % [class_index, direction, phase, hair.to_html(), skin.to_html(), tunic.to_html(),ancestry,style,detail,accent.to_html(),eyes.to_html(),heritage]
 	if _hero_textures.has(cache_key):
 		return _hero_textures[cache_key]
 	if _art_source == null:
@@ -575,6 +577,52 @@ func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Textur
 				image.set_pixel(24+side*12,4,pigment.lightened(.25))
 			if direction==0 and ancestry=="dragonkin":
 				for x in [18,21,26,29]: image.fill_rect(Rect2i(x,16,2,2),skin.darkened(.3))
+	# Racial anatomy is distinct even with identical clothes and weapons.
+	match ancestry:
+		"forgekin":
+			for y in range(23,32,3):
+				for side in [-1,1]: image.fill_rect(Rect2i(24+side*10,y,3,1),skin.darkened(.45))
+		"tideborn":
+			for side in [-1,1]:
+				for i in 5:image.fill_rect(Rect2i(24+side*(10+i/2),20+i*2,2,1),pigment)
+		"undead":
+			for y in [24,27,30]:
+				for side in [-1,1]:image.fill_rect(Rect2i(24+side*4-2,y,4,1),skin.lightened(.15))
+		"dragonkin","demon":
+			var tail_side:int=1 if direction!=2 else -1
+			for i in 8:
+				var x:int=24+tail_side*(8+i)
+				var y:int=43-i/2
+				image.fill_rect(Rect2i(x,y,3,2),skin.darkened(.2))
+			if ancestry=="dragonkin":
+				for y in range(22,35,3):
+					for x in [17,27]: image.fill_rect(Rect2i(x,y,3,2),skin.lightened(.19))
+		"astral":
+			for p in [Vector2i(16,19),Vector2i(32,19),Vector2i(24,5)]:image.set_pixelv(p,pigment.lightened(.25))
+		"orc","troll":
+			for side in [-1,1]:image.fill_rect(Rect2i(24+side*12-1,23,3,4),skin.darkened(.2))
+	if heritage=="1":
+		for side in [-1,1]:
+			image.fill_rect(Rect2i(24+side*8-1,9,2,2),pigment.lightened(.2))
+			image.fill_rect(Rect2i(24+side*7,25,2,4),accent)
+		if ancestry in ["dragonkin","demon","orc","troll"]:
+			for side in [-1,1]:
+				image.fill_rect(Rect2i(24+side*13-1,4,2,4),pigment.darkened(.2))
+				image.set_pixel(24+side*14,3,pigment.lightened(.3))
+	elif heritage=="2":
+		for y in [11,14,26,29]:
+			image.fill_rect(Rect2i(23,y,2,2),pigment.lightened(.42))
+		for side in [-1,1]:image.fill_rect(Rect2i(24+side*9-1,26,3,2),accent)
+	# Nearest-neighbour scaling inside the original frame keeps collision,
+	# pixel snapping, animation alignment and class sprites intact.
+	var anatomy:Vector2i={"goblin":Vector2i(42,44),"forgekin":Vector2i(51,51),"orc":Vector2i(54,56),"troll":Vector2i(54,58),"sylvan":Vector2i(45,56),"undead":Vector2i(45,56),"draconkin":Vector2i(48,56)}.get(ancestry,Vector2i(48,56))
+	if anatomy!=Vector2i(48,56):
+		image.resize(anatomy.x,anatomy.y,Image.INTERPOLATE_NEAREST)
+		var frame:=Image.create(48,56,false,Image.FORMAT_RGBA8)
+		var cut:=Vector2i(maxi(0,(anatomy.x-48)/2),maxi(0,anatomy.y-56))
+		var span:=Vector2i(mini(anatomy.x,48),mini(anatomy.y,56))
+		frame.blit_rect(image,Rect2i(cut,span),Vector2i(maxi(0,(48-span.x)/2),56-span.y))
+		image=frame
 	if _hero_textures.size() >= 128:
 		_hero_textures.clear()
 	var texture := ImageTexture.create_from_image(image)
@@ -783,13 +831,21 @@ func _draw_npc(foot: Vector2, npc: Dictionary) -> void:
 			appearance.skin=npc.get("skin","#c78662")
 		if npc.id in ["vale_guard","vale_armorer","vale_smith"] or npc.get("city_role")=="Guarda": appearance.classId="guardian"
 		elif npc.id=="vale_bowyer": appearance.classId="scout"
+	if npc.get("ambient_resident",false) or npc.has("localquest"):
+		var look:Array=Ancestry.look(appearance.get("race","human"))
+		var variation:int=posmod(hash(str(npc.id)),120)
+		appearance.skin=look[1][variation%look[1].size()]
+		appearance.heritage=str((variation/5)%3)
+		appearance.hair=look[3]
+		appearance.eyes=look[4]
+		appearance.hairStyle=["classic","cropped","long"][(variation/3)%3]
 	_draw_hero(foot, appearance, "down", 0)
 	if npc.get("ambient_resident",false): return
 	if npc.has("city_role"):
 		var badge:=foot-Vector2(0,31)
 		_overlay.draw_rect(Rect2(badge-Vector2(7,7),Vector2(14,12)),Color("#151e24ed"))
 		_overlay.draw_rect(Rect2(badge-Vector2(7,7),Vector2(14,12)),Color(npc.color),false,1)
-		_overlay.draw_string(ThemeDB.fallback_font,badge+Vector2(-3,2),"$" if merchant else "i",HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color(npc.color))
+		_overlay.draw_string(ThemeDB.fallback_font,badge+Vector2(-3,2),"$" if merchant else ("!" if npc.has("localquest") and _state.get("player",{}).get("cityQuests",{}).get(npc.localquest,{}).get("stage")!="complete" else "i"),HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color(npc.color))
 		return
 	var stage: String = _state.get("quest", {}).get("stage", "available")
 	if npc.id == "elder" and stage == "complete":
@@ -1654,12 +1710,20 @@ func _draw_feature(foot: Vector2, data: Dictionary) -> void:
 			_overlay.draw_rect(Rect2(origin+Vector2(-2,-9),Vector2(4,4)),metal if used else gold)
 			if not used:
 				_overlay.draw_circle(origin+Vector2(0,-14-2*sin(_time*2.5)),1.5,gold)
+		"local_site":
+			var hue:=Color(CONTENT.MAPS[_map_id].get("color","#b9dcf3"))
+			_shadow(origin,8)
+			_overlay.draw_rect(Rect2(origin+Vector2(-6,-14),Vector2(12,14)),Color("#333441"))
+			_overlay.draw_rect(Rect2(origin+Vector2(-8,-16),Vector2(16,5)),hue.darkened(.2))
+			_overlay.draw_circle(origin+Vector2(0,-9),3,hue)
+			if _at(_state.get("player",{})).distance_to(Vector2(data.x,data.y))<=4:_road_label(origin,data.name)
 		"survey":
 			var ink:=Color("#90d8b1") if used else gold
 			_overlay.draw_rect(Rect2(origin+Vector2(-5,-16),Vector2(10,16)),Color("#686d79"))
 			_overlay.draw_rect(Rect2(origin+Vector2(-7,-12),Vector2(14,10)),Color("#725d3c"))
 			_overlay.draw_arc(origin+Vector2(0,-7),4,0,TAU,16,ink,1.5)
 			_overlay.draw_circle(origin+Vector2(0,-7),1.5,ink)
+			if CONTENT.MAPS[_map_id].has("city_quests") and _at(_state.get("player",{})).distance_to(Vector2(data.x,data.y))<=4:_road_label(origin,data.name)
 		"inscription":
 			_overlay.draw_rect(Rect2(origin+Vector2(-6,-15),Vector2(12,14)),Color("#78838a"))
 			for y in [-12,-9,-6]: _overlay.draw_line(origin+Vector2(-4,y),origin+Vector2(2,y),gold,1)

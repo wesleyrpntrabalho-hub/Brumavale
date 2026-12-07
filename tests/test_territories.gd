@@ -33,7 +33,7 @@ func _run():
 		if C.HOMELANDS.CITIES.has(id):
 			var parent:Dictionary=C.MAPS[city.root_region]
 			check(city.world_pos!=parent.world_pos and city.features.any(func(f):return f.get("to","")==parent.id),"physical frontier "+id)
-			var img:=V.terrain_image(city,Rect2i(5,5,7,6))
+			var img:=V.terrain_image(city,Rect2i(1,1,mini(city.width-2,32),mini(city.height-2,24)))
 			var hash_value:String=img.get_data().hex_encode().sha256_text()
 			check(not houses.has(hash_value),"distinct house visuals "+id)
 			houses[hash_value]=true

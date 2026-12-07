@@ -117,6 +117,7 @@ func tick(model, dt: float) -> void:
 		for spell in guest.classCooldowns:guest.classCooldowns[spell]=maxf(0,float(guest.classCooldowns[spell])-dt)
 		guest.hurt = maxf(0,guest.hurt-dt)
 		guest.guard=maxf(0,float(guest.get("guard",0))-dt)
+		guest.evade=maxf(0,float(guest.get("evade",0))-dt)
 		if guest.move <= 0 and not guest.path.is_empty():
 			var next: Vector2i = guest.path.pop_front()
 			if not _guest_step(guest,next):
@@ -132,7 +133,7 @@ func tick(model, dt: float) -> void:
 				if enemy.alive and not B.neutral(enemy) and model._distance(model._point(enemy),model._point(guest.hero)) <= 1:
 					var spec: Dictionary = C.ENEMY_TYPES[enemy.type]
 					var damage: int=roundi(B.regional_damage(C.MAPS[model.state.mapId],spec,spec.damage)*B.rank_damage(enemy))
-					guest.hero.hp = maxi(0,guest.hero.hp-maxi(2,roundi((damage-guest.hero.defense)*(0.45 if guest.guard>0 else 1.0))))
+					if guest.evade<=0:guest.hero.hp = maxi(0,guest.hero.hp-maxi(2,roundi((damage-guest.hero.defense)*(0.45 if guest.guard>0 else 1.0))))
 					guest.hurt = 1.2
 					if guest.hero.hp == 0:
 						guest.hero.hp = guest.hero.maxHp
@@ -282,17 +283,25 @@ func _guest_attack(guest: Dictionary, enemy: Dictionary, skill: bool) -> void:
 
 func _guest_class_skill(guest:Dictionary,id:String)->void:
 	var hero:Dictionary=guest.hero
-	var spec:Dictionary=Classes.ability(hero.avatar.classId,id)
+	var spec:Dictionary=Classes.ability(hero.avatar.classId,id,hero.avatar.race)
 	if spec.is_empty() or hero.level<spec.level or guest.skill>0 or guest.classCooldowns.get(id,0)>0 or hero.mana<spec.cost:return
 	var foe:Dictionary={}
 	if spec.has("heal"):
 		if hero.hp>=hero.maxHp:return
-	elif not spec.has("guard"):
+	elif spec.has("manaGain"):
+		if hero.mana>=hero.maxMana:return
+	elif not spec.has("guard") and not spec.has("evade"):
 		foe=_model._find_id(_model.state.enemies,guest.target)
 		if foe.is_empty() or not foe.alive or not _model._within_range(_model._point(hero),_model._point(foe),spec.reach):return
 	hero.mana-=spec.cost
 	guest.skill=1.0
 	guest.classCooldowns[id]=spec.delay
+	if spec.has("manaGain"):
+		hero.mana=mini(hero.maxMana,hero.mana+roundi(hero.maxMana*float(spec.manaGain)))
+		return
+	if spec.has("evade"):
+		guest.evade=spec.evade
+		return
 	if spec.has("heal"):
 		hero.hp=mini(hero.maxHp,hero.hp+roundi(hero.maxHp*float(spec.heal)))
 		return
@@ -304,8 +313,9 @@ func _guest_class_skill(guest:Dictionary,id:String)->void:
 	var raw:int=roundi(hero.attack*float(spec.factor)+4)
 	if spec.has("stun"):_model._stun_enemy(foe,float(spec.stun))
 	if spec.has("slow"):foe.slow=maxf(foe.slow,float(spec.slow))
-	var center:Vector2i=_model._point(hero) if hero.avatar.classId=="guardian" else _model._point(foe)
-	_model._element_hit(foe,raw,"skill",spec.element,false)
+	var center:Vector2i=_model._point(hero) if hero.avatar.classId=="guardian" and not spec.get("racial",false) else _model._point(foe)
+	var dealt:int=_model._element_hit(foe,raw,"skill",spec.element,false)
+	if spec.has("leech"):hero.hp=mini(hero.maxHp,hero.hp+roundi(dealt*float(spec.leech)))
 	if int(spec.get("area",0))>0 and _model.state.notice==null:
 		for enemy in _model.state.enemies.duplicate():
 			if enemy.id!=foe.id and enemy.alive and not B.neutral(enemy) and _model._within_range(center,_model._point(enemy),int(spec.area)):

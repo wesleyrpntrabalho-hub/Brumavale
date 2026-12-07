@@ -2,6 +2,7 @@ extends RefCounted
 ## Safe settlements anchored to the approved regional atlas. New names are
 ## working city names, not declarations about rulers, religions or divine origins.
 const B=preload("res://game/biomes.gd")
+const Identity=preload("res://game/city_identity.gd")
 const D=preload("res://game/depths.gd")
 const HUB="caravan_crossing"
 const BIRTHPLACES={
@@ -92,22 +93,41 @@ static func settlement(id:String,spec:Array,world_pos:Array,hub:bool=false)->Dic
 		"npcs":[],"enemies":[],"resources":[],"exits":[],"features":[],"zones":[],"town":true,"public_city":true,"home_race":race,
 		"root_region":spec[1],"world_pos":world_pos.duplicate(),"theme":"cave" if style in ["forge","mine","crypt"] else "village","weather":spec[3],"tint":color,"color":color,
 		"min_level":1,"max_level":1,"loot_tier":1,"base_width":W,"base_height":H,"base_enemy_count":0,"legacy_enemy_count":0,"biome":"safe","pawn_hp":400,"history":spec[6],"encounters":[]}
+	if not hub:
+		map.merge(Identity.layout(id),true)
+		map.base_width=map.width
+		map.base_height=map.height
+	var origin:=Identity.point(map.start)
+	var used:=Identity.reserve(map)
 	var advisory:String="As estradas regionais ligam as cidades vizinhas. Siga a rota no Atlas; longe das estradas existem criaturas perigosas."
-	map.npcs.append(resident(id+"-guide","Guia de "+str(spec[0]),"Guia",race,color,Vector2i(27,18),advisory))
-	map.npcs.append(resident(id+"-merchant","Mercador de "+str(spec[0]),"Mercador",race,color,Vector2i(34,24),"Suprimentos para sua viagem.",true))
-	map.npcs.append(resident(id+"-guard","Vigia local","Guarda",race,color,Vector2i(26,24),"A cidade é um abrigo. As estradas de fora podem ser perigosas."))
-	# District landmarks have no power rewards or level gate.
-	var landmarks:Array=[["Praça central",Vector2i(30,17)],["Mercado",Vector2i(10,21)],["Bairro das moradias",Vector2i(47,21)],["Pátio norte",Vector2i(30,9)],["Pátio sul",Vector2i(30,33)]]
+	for i in 3:
+		var aim:Vector2i=origin+[Vector2i(-4,-3),Vector2i(4,3),Vector2i(-4,3)][i]
+		var pos:=Identity.place(map,aim,used,true)
+		assert(pos.x>=0,"City resident "+id)
+		var role:String=["Guia","Mercador","Guarda"][i]
+		var resident_id:String=id+["-guide","-merchant","-guard"][i]
+		map.npcs.append(resident(resident_id,role+" de "+str(spec[0]),role,race,color,pos,[advisory,"Suprimentos para sua viagem.","A cidade é um abrigo. As estradas de fora podem ser perigosas."][i],i==1))
+	var landmarks:Array=[]
+	if hub:
+		landmarks=[["Praça central",30,17,spec[6]],["Mercado",10,21,spec[6]],["Bairro das moradias",47,21,spec[6]],["Pátio norte",30,9,spec[6]],["Pátio sul",30,33,spec[6]]]
+	else: landmarks=Identity.SITES[id]
 	var markers:Array=[]
+	map.local_sites=[]
 	for i in landmarks.size():
 		var item:Array=landmarks[i]
-		var p:Vector2i=item[1]
-		var mark:String=id+"-mark-"+str(i)
-		markers.append(mark)
-		map.features.append({"id":mark,"kind":"survey","name":item[0],"text":spec[6],"x":p.x,"y":p.y})
-		map.zones.append({"name":item[0],"rect":[p.x-3,p.y-2,7,5],"center":xy(p),"marker":mark})
+		var aim:=Vector2i(item[1],item[2])
+		var p:=Identity.place(map,aim,used)
+		assert(p.x>=0,"City landmark "+id)
+		var mark:String=id+("-mark-" if i<5 else "-site-")+str(i)
+		var feature:Dictionary={"id":mark,"kind":"survey" if i<5 else "local_site","name":item[0],"text":item[3],"x":p.x,"y":p.y}
+		map.features.append(feature)
+		map.local_sites.append(feature)
+		if i<5:
+			markers.append(mark)
+			map.zones.append({"name":item[0],"rect":[p.x-3,p.y-2,7,5],"center":xy(p),"marker":mark})
 	var treasure:String=id+"-registry"
-	map.features.append({"id":treasure,"kind":"chest","name":"Registro da cidade","x":32,"y":25,"requires":markers,"items":{},"gold":0,"xp":0})
+	var box:=Identity.place(map,origin+Vector2i(3,6),used)
+	map.features.append({"id":treasure,"kind":"chest","name":"Registro da cidade","x":box.x,"y":box.y,"requires":markers,"items":{},"gold":0,"xp":0})
 	map.survey={"name":"Cartografia · "+str(spec[0]),"treasure":treasure,"elite":""}
 	return map
 

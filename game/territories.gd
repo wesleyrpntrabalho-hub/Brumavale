@@ -5,6 +5,7 @@ const H=preload("res://game/homelands.gd")
 const B=preload("res://game/biomes.gd")
 const D=preload("res://game/depths.gd")
 const L=preload("res://game/living_world.gd")
+const Identity=preload("res://game/city_identity.gd")
 const STEPS=[Vector2i.UP,Vector2i.LEFT,Vector2i.DOWN,Vector2i.RIGHT]
 # Dominant ancestry, optional neighbouring ancestry, architectural style.
 const REGIONS={
@@ -55,6 +56,22 @@ const HABITATS={
 }
 const ROLES=["Habitante","Artesão","Caçador","Vigia","Lavrador","Viajante","Aprendiz","Morador","Carregador","Batedor"]
 const DIALOGUES=["A estrada de pedra leva a outras terras. Respeite os limites da cidade.","As construções daqui protegem nossa gente do clima e das criaturas.","Os caçadores evitam as estradas patrulhadas quando procuram monstros.","Quem vem de longe encontra abrigo, desde que respeite os moradores.","Nem todos os povos seguem o mesmo costume. Conheça as cidades vizinhas."]
+
+# Everyday occupations and local conversation, not canonical political history.
+const CITY_CULTURE={
+	"capital":[["Escrivão","Mensageira","Pedreiro","Caravaneira","Vigia da torre"],["Os sinais nas torres avisam quando uma caravana se aproxima.","O pátio reúne artesãos das estradas do Vale."]],
+	"harbor":[["Pescadora","Navegador","Carpinteiro naval","Guardião do farol","Mergulhadora"],["As marés decidem quando os barcos partem.","O farol e os registros dos recifes mantêm nossos barcos longe dos rochedos."]],
+	"arvendal":[["Cultivador","Tecelã de fibras","Guardião do bosque","Coletora de sementes"],["As raízes sustentam nossas casas. Não corte os galhos marcados.","As pontes deixam a água seguir seu curso pelo bosque."]],
+	"kragtor":[["Armeiro","Treinadora","Curtidor","Vigia da paliçada","Batedora do clã"],["O pátio de treino fica aberto para quem respeita nossas regras.","As peles secam perto das forjas antes do frio."]],
+	"khazren":[["Lapidadora","Ferreiro","Engenheira","Mineiro","Mestre de galerias"],["Ouça as pedras antes de trabalhar nas galerias.","O cobre é guardado longe do calor das bigornas."]],
+	"grimfenda":[["Mecânica","Sucateiro","Avaliadora","Operador de guincho","Cobradora de fretes"],["Todo pedaço de metal pode virar uma ferramenta.","Nunca entre no fosso sem verificar as cordas do guincho."]],
+	"vargom":[["Barqueira","Herbalista","Consertador de redes","Vigia dos canais"],["As casas ficam acima da água, mesmo quando o brejo cresce.","Siga as pontes; o fundo do canal esconde lama profunda."]],
+	"nexadria":[["Memorialista","Restaurador","Vigia de relicários","Gravadora de inscrições"],["Preservar um nome é preservar uma lembrança.","As lamparinas ficam acesas junto às inscrições."]],
+	"drakhar":[["Observador de ninhos","Forjadora de gelo","Cronista","Vigia do mirante","Guardião das escamas"],["Os dragões verdadeiros voam acima do mirante; somos povos diferentes.","As pontes frias exigem botas firmes e passo atento."]],
+	"noxaria":[["Lapidadora de vidro","Forjador de basalto","Artesã de máscaras","Vigia da brasa"],["Quando a cinza sobe, cubra o rosto e procure abrigo.","O vidro e o basalto precisam esfriar devagar."]],
+	"asterion":[["Cartógrafa celeste","Polidor de lentes","Relojoeira","Observador do zênite"],["As lentes apontam para sinais diferentes conforme a hora.","O relógio e os mapas precisam concordar."]],
+	"veilhaven":[["Tecelã","Lanternista","Registrador","Vigia do pátio","Porteira"],["As lanternas nos guiam pelos pátios estreitos.","Quem procura abrigo pode perguntar pelos registros de nomes."]]
+}
 
 static func point(e:Dictionary)->Vector2i:
 	return Vector2i(e.x,e.y)
@@ -147,6 +164,7 @@ static func _roads(maps:Dictionary,m:Dictionary)->void:
 static func _resident(m:Dictionary,race:String,role:String,index:int,p:Vector2i)->void:
 	var name:String=role+" "+L.RACES[race].name
 	var dialogue:String=DIALOGUES[index%DIALOGUES.size()]
+	if CITY_CULTURE.has(m.id):dialogue=CITY_CULTURE[m.id][1][index%CITY_CULTURE[m.id][1].size()]
 	var n:=H.resident(m.id+"-local-"+str(index),name,role,race,L.RACES[race].color,p,dialogue)
 	n["ambient_resident"]=true
 	n["skin"]=L.RACES[race].get("skin",H.SKIN.get(race,"#c78662"))
@@ -172,8 +190,7 @@ static func _population(m:Dictionary,dominant:String,neighbor:String,city:bool)-
 			for d in STEPS:
 				if B.walkable(m,p+d) and not hard.has(p+d): open+=1
 			if open>=3: candidates[p]=true
-	var count:=18 if city else 6
-	if m.id=="caravan_crossing": count=8
+	var count:int=Identity.citizen_count(m.id) if city else 6
 	var axes:Array=[Vector2(-0.75,-0.65),Vector2(-0.65,0.62),Vector2(0.7,-0.64),Vector2(0.65,0.64),Vector2(-0.7,0),Vector2(0.7,0)]
 	var center:=Vector2i(m.width/2,m.height/2) if m.get("public_city",false) else point(m.start)
 	var outposts:Array[Vector2i]=[]
@@ -202,7 +219,8 @@ static func _population(m:Dictionary,dominant:String,neighbor:String,city:bool)-
 		used[p]=true
 		hard[p]=true
 		var race:String=neighbor if i==count-1 or (m.id=="forest" and i%3==0) else dominant
-		_resident(m,race,ROLES[i%ROLES.size()],i,p)
+		var roles:Array=CITY_CULTURE[m.id][0] if CITY_CULTURE.has(m.id) else ROLES
+		_resident(m,race,roles[i%roles.size()],i,p)
 	m.dominant_race=dominant
 	m.npc_races={}
 	for n in m.npcs:
@@ -290,6 +308,49 @@ static func _shape_houses(m:Dictionary,style:String)->void:
 				else:
 					_set_tile(m,x,y,"H")
 
+static func _city_content(m:Dictionary,race:String)->void:
+	var used:=Identity.reserve(m)
+	if not m.has("local_sites"):
+		m.local_sites=[]
+		for i in Identity.SITES[m.id].size():
+			var site:Array=Identity.SITES[m.id][i]
+			var pos:=Identity.place(m,Vector2i(site[1],site[2]),used)
+			assert(pos.x>=0,"Local site "+m.id)
+			var f:Dictionary={"id":m.id+"-site-"+str(i),"kind":"local_site","name":site[0],"text":site[3],"x":pos.x,"y":pos.y}
+			m.features.append(f)
+			m.local_sites.append(f)
+	m.city_quests=[]
+	var rows:Array=Identity.QUESTS[m.id]
+	for i in rows.size():
+		var row:Array=rows[i]
+		var site:Dictionary=m.local_sites[row[3][0]]
+		var pos:=Identity.place(m,point(site)+Vector2i(3,2),used,true)
+		assert(pos.x>=0,"Quest giver "+m.id)
+		var id:String=m.id+"-localquest-"+str(i)
+		var n:=H.resident(id,row[1],"Missão",race,L.RACES[race].color,pos,row[2])
+		n.localquest=id
+		n.skin=L.RACES[race].get("skin",H.SKIN.get(race,"#c78662"))
+		m.npcs.append(n)
+		var q:Dictionary={"id":id,"map":m.id,"title":row[0],"npc":id,"intro":row[2],"steps":[],"gold":8+2*row[3].size(),"xp":12+3*row[3].size()}
+		for j in row[3].size():
+			var landmark:Dictionary=m.local_sites[row[3][j]]
+			var task:Dictionary={"kind":"site","id":landmark.id,"name":landmark.name}
+			# Special local craft puzzles use explicit choices, not combat.
+			if i==0 and j==0 and m.id in ["asterion","khazren","vargom","noxaria","grimfenda"]:
+				task.kind="puzzle"
+				match m.id:
+					"asterion": task.merge({"question":"A lente deve mirar o zênite ou o chão?","answers":["Zênite","Chão","Parede"],"correct":0})
+					"khazren": task.merge({"question":"Como desobstruir a ventilação?","answers":["Fechar as aberturas","Liberar as entradas","Acender fogo no duto"],"correct":1})
+					"vargom": task.merge({"question":"Qual água é mais segura?","answers":["Água da fenda","Água parada","Água filtrada"],"correct":2})
+					"noxaria": task.merge({"question":"Qual filtro deve ser preparado para as cinzas?","answers":["Filtro de tecido fechado","Tecido rasgado","Sem filtro"],"correct":0})
+					"grimfenda": task.merge({"question":"Qual peça precisa ser examinada antes de acionar o guincho?","answers":["A pintura","A engrenagem","A placa de preço"],"correct":1})
+			q.steps.append(task)
+		m.city_quests.append(q)
+	for i in m.city_quests.size():
+		if i%2==1:
+			var other:Dictionary=m.npcs.filter(func(n):return n.id==m.city_quests[(i+1)%m.city_quests.size()].npc)[0]
+			m.city_quests[i].steps.append({"kind":"talk","id":other.id,"name":other.name})
+
 static func decorate(maps:Dictionary)->void:
 	# Connect each city to its own geographically appropriate frontier.
 	for id in H.CITIES:
@@ -297,7 +358,7 @@ static func decorate(maps:Dictionary)->void:
 		var parent:Dictionary=maps[H.CITIES[id][1]]
 		var entry:=regional_entrance(maps,parent,id)
 		assert(entry.size()==2,"Regional entrance "+id)
-		var local:=D.pair(maps,city,{"x":30,"y":35})
+		var local:=D.pair(maps,city,city.get("gate_hint",{"x":30,"y":35}))
 		assert(local.size()==2,"City regional gate "+id)
 		parent.features.append(H.passage(parent.id+"-to-"+id,"Estrada de "+city.name,entry[0],id,local[1]))
 		city.features.append(H.passage(id+"-to-"+parent.id,"Portão → "+parent.name,local[0],parent.id,entry[1]))
@@ -310,6 +371,8 @@ static func decorate(maps:Dictionary)->void:
 		for other in maps.values():
 			for e in other.exits+other.features:
 				if e.get("to","")==id: m.arrival_cells.append(point(e.spawn))
+		if Identity.PLANS.has(id):
+			_city_content(m,m.get("home_race",REGIONS.get(id,["human"])[0]))
 		_roads(maps,m)
 	for id in maps:
 		var m:Dictionary=maps[id]
@@ -321,7 +384,7 @@ static func decorate(maps:Dictionary)->void:
 		elif id==H.HUB: spec=["human","tideborn","camp"]
 		elif REGIONS.has(id): spec=REGIONS[id]
 		if spec.is_empty(): continue
-		if H.CITIES.has(id): _shape_houses(m,spec[2])
+		if H.CITIES.has(id) and not m.get("redesigned_city",false): _shape_houses(m,spec[2])
 		m.architecture=spec[2]
 		m.architecture_material=MATERIALS[spec[2]][3]
 		_population(m,spec[0],spec[1],city)
@@ -331,3 +394,5 @@ static func decorate(maps:Dictionary)->void:
 		m.local_fauna=[]
 		for e in m.enemies:
 			if not e.type in m.local_fauna: m.local_fauna.append(e.type)
+
+	Identity.clear_cache()

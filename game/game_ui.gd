@@ -16,6 +16,7 @@ const AI = preload("res://game/enemy_ai.gd")
 const LootRules = preload("res://game/loot_rules.gd")
 const Biomes = preload("res://game/biomes.gd")
 const Classes = preload("res://game/class_rules.gd")
+const Ancestry=preload("res://game/ancestry_rules.gd")
 const Trials = preload("res://game/trial_rules.gd")
 const Tracker = preload("res://game/quest_tracker.gd")
 
@@ -69,6 +70,9 @@ const PALETTES := [
 
 const APPEARANCE_CHOICES := {"hairStyle":[["classic","Clássico"],["cropped","Curto"],["long","Longo"],["braid","Trançado"],["bald","Raspado"]],"detail":[["none","Sem adorno"],["beard","Barba"],["scar","Cicatriz"],["circlet","Diadema"],["cloak","Manto"]]}
 var _style_options: Dictionary = {}
+var _skin_option:OptionButton
+var _heritage_option:OptionButton
+var _preview_race:String=""
 var _title_backdrop: TextureRect
 var _front: VBoxContainer
 var _front_actions: VBoxContainer
@@ -82,7 +86,7 @@ var _title_time := 0.0
 
 var avatar_texture_provider: Callable
 
-var _avatar := {"name": "Ari", "race":"human", "classId": "guardian", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77", "accent":"#c69a62", "eyes":"#b5c9b5", "hairStyle":"classic", "detail":"none"}
+var _avatar := {"name": "Ari", "race":"human", "heritage":"0", "classId": "guardian", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77", "accent":"#c69a62", "eyes":"#b5c9b5", "hairStyle":"classic", "detail":"none"}
 var _state: Dictionary = {}
 var _class_buttons: Dictionary = {}
 var _race_buttons: Dictionary = {}
@@ -653,12 +657,29 @@ func _build_menu() -> void:
 		for entry in APPEARANCE_CHOICES[key]: option.add_item(entry[1])
 		option.item_selected.connect(_select_style.bind(key))
 		_style_options[key]=option
+	var racial_style:=_box_row(8)
+	form.add_child(racial_style)
+	for i in 2:
+		var column:=_box_column(5)
+		column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		racial_style.add_child(column)
+		column.add_child(_label("PELE / ESCAMAS" if i==0 else "TRAÇOS RACIAIS",11,GOLD))
+		var option:=OptionButton.new()
+		option.custom_minimum_size.y=38
+		column.add_child(option)
+		if i==0:
+			_skin_option=option
+			option.item_selected.connect(func(index:int): _select_color("skin",str(_skin_option.get_item_metadata(index))))
+		else:
+			_heritage_option=option
+			option.item_selected.connect(func(index:int): _select_color("heritage",str(index)))
 	form.add_child(_button("✧  Sortear aparência",_randomize_appearance,34))
 	var palettes := HFlowContainer.new()
 	palettes.add_theme_constant_override("h_separation", 12)
 	palettes.add_theme_constant_override("v_separation", 7)
 	form.add_child(palettes)
 	for palette in PALETTES:
+		if palette[0]=="skin":continue
 		var group := _box_column(5)
 		palettes.add_child(group)
 		group.add_child(_label(palette[1], 11, GOLD))
@@ -734,12 +755,20 @@ func _randomize_appearance() -> void:
 		_avatar[palette[0]]=palette[2].pick_random()[0]
 	for key in APPEARANCE_CHOICES:
 		_avatar[key]=APPEARANCE_CHOICES[key].pick_random()[0]
+	_avatar.skin=Ancestry.look(_avatar.race)[1].pick_random()
+	_avatar.heritage=str(randi_range(0,2))
 	_update_creator()
 
 
 func _select_race(id: String) -> void:
 	_avatar.race=id
-	_avatar.skin=Living.RACES[id].get("skin","#c78662")
+	var look:Array=Ancestry.look(id)
+	_avatar.skin=look[1][0]
+	_avatar.hair=look[3]
+	_avatar.eyes=look[4]
+	_avatar.heritage="0"
+	_avatar.tunic=Living.RACES[id].color
+	_avatar.accent="#"+Color(Living.RACES[id].color).darkened(.3).to_html(false)
 	_update_creator()
 
 
@@ -754,11 +783,25 @@ func _select_color(key: String, hex: String) -> void:
 
 
 func _update_creator() -> void:
+	if _preview_race!=_avatar.race:
+		_preview_race=_avatar.race
+		_skin_option.clear()
+		_heritage_option.clear()
+		for e in Ancestry.palette(_avatar.race):
+			var swatch:=Image.create(20,20,false,Image.FORMAT_RGBA8)
+			swatch.fill(Color(e[0]))
+			_skin_option.add_icon_item(ImageTexture.create_from_image(swatch),e[1])
+			_skin_option.set_item_metadata(_skin_option.item_count-1,e[0])
+		for e in Ancestry.variants(_avatar.race):_heritage_option.add_item(e[1])
+	for i in _skin_option.item_count:
+		if _skin_option.get_item_metadata(i)==_avatar.skin:_skin_option.select(i)
+	_heritage_option.select(int(_avatar.get("heritage","0")))
 	for key in _style_options:
 		for i in APPEARANCE_CHOICES[key].size():
 			if APPEARANCE_CHOICES[key][i][0]==_avatar[key]: _style_options[key].select(i)
 	for id in _race_buttons: _race_buttons[id].set_pressed_no_signal(id==_avatar.race)
-	_race_description.text=Living.RACES[_avatar.race].description+"\nCidade natal: "+Content.MAPS[Content.HOMELANDS.city_for(_avatar.race)].name
+	var power:=Ancestry.power(_avatar.race)
+	_race_description.text=Living.RACES[_avatar.race].description+"\nCidade natal: "+Content.MAPS[Content.HOMELANDS.city_for(_avatar.race)].name+"\nDOM INATO • "+power.name+": "+power.desc+" Recarga: %.0fs."%power.delay
 	for id in _class_buttons:
 		_class_buttons[id].set_pressed_no_signal(id == _avatar.classId)
 	for swatch in _swatches:
@@ -924,12 +967,19 @@ func _build_controls() -> void:
 		var button:=_icon_button("Magia","power",_class_slot.bind(i),55)
 		_hotbar["class"+str(i)]=button
 		_extra_combat.add_child(button)
+	var racial:=_icon_button("Dom","power",_racial_slot,55)
+	_hotbar["racial"]=racial
+	_extra_combat.add_child(racial)
 	_combat = _box_row(4)
 	_play.add_child(_combat)
 	for spec in [["health","Vida","potion"],["mana","Mana","mana"],["rune","Runa","rune"],["torch","Tocha","tool"],["interact","Interagir","interact"]]:
 		var button := _icon_button(spec[1],spec[2],_hotbar_action.bind(spec[0]),54)
 		_hotbar[spec[0]] = button
 		_combat.add_child(button)
+
+func _racial_slot()->void:
+	var race:String=_state.get("player",{}).get("avatar",{}).get("race","human")
+	_command("class_skill",Ancestry.power(race).id)
 
 func _class_slot(index:int)->void:
 	var player:Dictionary=_state.get("player",{})
@@ -966,6 +1016,15 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 		button.tooltip_text="%s · Nível %d · %d mana · %s"%[spec.name,spec.level,spec.cost,spec.desc]
 		button.disabled=locked or cooldown>0 or float(cds.get("skill",0))>0 or player.mana<spec.cost or player.get("afflictions",{}).has("shock")
 		if spec.has("heal"):button.disabled=button.disabled or player.hp>=player.maxHp
+	var racial:=Ancestry.power(player.avatar.get("race","human"))
+	var racial_cd:float=float(state.get("classCooldowns",{}).get(racial.id,0))
+	var rb:Button=_hotbar.racial
+	rb.text=("%.0fs"%ceilf(racial_cd)) if racial_cd>0 else racial.short
+	rb.tooltip_text=racial.name+" · Dom racial · "+racial.desc
+	rb.modulate=Color(Living.RACES[player.avatar.get("race","human")].color).lightened(.25)
+	rb.disabled=racial_cd>0 or float(cds.get("skill",0))>0 or player.mana<racial.cost or player.get("afflictions",{}).has("shock")
+	if racial.has("heal"):rb.disabled=rb.disabled or (player.hp>=player.maxHp and not (racial.get("cleanse",false) and (player.get("afflictions",{}).has("burn") or player.get("afflictions",{}).has("venom"))))
+	if racial.has("manaGain"):rb.disabled=rb.disabled or player.mana>=player.maxMana
 	var inv: Dictionary = player.get("inventory",{})
 	for slot in ["health","mana"]:
 		var num: int = int(inv.get(slot,0))+int(inv.get("greater_"+slot,0))
@@ -1405,6 +1464,9 @@ func _render_skills(player: Dictionary) -> void:
 		var card:=_entry_body(_panel_body,GOLD if level>=spec.level else Color("899678"))
 		card.add_child(_wrap(("%s · "%("✓" if level>=spec.level else "Nv.%d"%spec.level))+spec.name,15,GOLD))
 		card.add_child(_wrap("%s · %d mana · %.1fs de recarga"%[spec.desc,spec.cost,spec.delay],13,QUIET))
+	var racial:=Ancestry.power(player.avatar.race)
+	_panel_body.add_child(_label("Dom inato · "+Living.RACES[player.avatar.race].name,18,GOLD,true))
+	_panel_body.add_child(_wrap(racial.name+" · "+racial.desc+" · %d mana · %.0fs de recarga"%[racial.cost,racial.delay],14,GOLD))
 	_panel_body.add_child(_label("Maestria de equipamentos",18,GOLD,true))
 	_panel_body.add_child(_wrap("As maestrias e especializações antigas são preservadas. Acertos e poderes de classe continuam treinando a arma equipada.",13,QUIET))
 	var active_discipline:Dictionary=player.get("discipline",{})
@@ -1566,6 +1628,15 @@ func _render_map(player: Dictionary) -> void:
 		route_map.setup(_state,true)
 		_panel_body.add_child(route_map)
 	_panel_body.add_child(_wrap(current_map.history,14,QUIET))
+	if current_map.has("city_quests"):
+		_panel_body.add_child(_label("Lugares e missões exclusivos",17,GOLD,true))
+		for site in current_map.local_sites:
+			_panel_body.add_child(_wrap(site.name+" · %d, %d"%[site.x+1,site.y+1],13,QUIET))
+		for q in current_map.city_quests:
+			var e:=Tracker.entry(_state,"city:"+q.id)
+			var card:=_entry_body(_panel_body)
+			card.add_child(_wrap(q.title+" · "+Tracker.STATUS[e.status],14,GOLD))
+			if e.status!="complete":card.add_child(_button("Rastrear missão local",_choose_travel.bind(e.id),34))
 	if current_map.has("dominant_race"):
 		_panel_body.add_child(_wrap("Povo predominante: "+Living.RACES[current_map.dominant_race].name+" · "+current_map.architecture_material,14,GOLD))
 		var fauna:PackedStringArray=[]
@@ -2165,13 +2236,19 @@ func _render_appearance(p: Dictionary) -> void:
 			var button:=_button(("✓ " if p.avatar.get(key)==entry[0] else "")+entry[1],_command.bind("customize",{"key":key,"value":entry[0]}),32)
 			button.disabled=not _town_here() or p.avatar.get(key)==entry[0]
 			card.add_child(button)
+	var ancestry_card:=_entry_body(_panel_body)
+	ancestry_card.add_child(_label("Traços raciais",15,GOLD,true))
+	for entry in Ancestry.variants(p.avatar.race):
+		var option:=_button(entry[1],_command.bind("customize",{"key":"heritage","value":entry[0]}),32)
+		option.disabled=not _town_here() or p.avatar.get("heritage","0")==entry[0]
+		ancestry_card.add_child(option)
 	for palette in PALETTES:
 		if palette[0]=="tunic": continue
 		var card:=_entry_body(_panel_body)
 		card.add_child(_label(palette[1],14,GOLD))
 		var row:=HFlowContainer.new()
 		card.add_child(row)
-		for swatch in palette[2]:
+		for swatch in (Ancestry.palette(p.avatar.race) if palette[0]=="skin" else palette[2]):
 			var button:=_button(swatch[1],_command.bind("customize",{"key":palette[0],"value":swatch[0]}),34)
 			button.add_theme_color_override("font_color",Color(swatch[0]).lightened(0.25))
 			button.disabled=not _town_here() or p.avatar.get(palette[0])==swatch[0]
@@ -2529,6 +2606,8 @@ func _render_identity(player: Dictionary) -> void:
 	_panel_body.add_child(_wrap(ancestry.description,15,QUIET))
 	_panel_body.add_child(_wrap("Cidade natal: "+Content.MAPS[player.get("birthplace","village")].name,14,GOLD))
 	_panel_body.add_child(_wrap("Nível %d · %s · Ataque %d · Defesa %d" % [player.level,Content.CLASSES[player.avatar.classId].name,player.attack,player.defense],14,GOLD))
+	var racial:=Ancestry.power(player.avatar.race)
+	_panel_body.add_child(_wrap("Dom inato: "+racial.name+" · "+racial.desc,14,GOLD))
 	_panel_body.add_child(_label("Testes de aventura · d20",18,GOLD,true))
 	for key in Lore.CHECKS:
 		_entry_body(_panel_body).add_child(_wrap("%s · d20 + %d" % [Lore.CHECKS[key],Lore.check_bonus(player,key)],15,PAPER))

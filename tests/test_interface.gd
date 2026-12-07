@@ -57,7 +57,7 @@ func _run() -> void:
 		check(ui._extra_combat.position.y+ui._extra_combat.size.y<=ui._combat.position.y,"hotbar rows don't overlap")
 		check(ui._panel.position.x>=0 and ui._panel.position.x+ui._panel.size.x<=dimensions.x+1,"inventory horizontal bounds "+str(dimensions))
 		check(ui._panel.position.y>=0 and ui._panel.position.y+ui._panel.size.y<=dimensions.y+1,"inventory vertical bounds "+str(dimensions))
-	check(ui._hotbar.size()==11 and not ui._hotbar.has("attack") and not ui._hotbar.has("dodge"),"only class and utility slots")
+	check(ui._hotbar.size()==12 and ui._hotbar.has("racial") and not ui._hotbar.has("attack") and not ui._hotbar.has("dodge"),"class, innate racial power and utility slots")
 	check(ui._hotbar.class0.visible and not ui._hotbar.class5.visible,"five warrior skills")
 	check(ui._hotbar.class0.disabled and ui._hotbar.class1.disabled,"locked techniques at level 1")
 	ui._close_panel()

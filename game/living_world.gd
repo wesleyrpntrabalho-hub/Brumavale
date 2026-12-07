@@ -85,12 +85,12 @@ const RACES = {
 		},
 		"color": "#ead795"
 	},
-	"orc":{"resists":{},"move":1.0,"name":"Orc","symbol":"⚔","description":"Clãs do bosque. +2 Presença, +1 Sobrevivência. Sem restrição de classe.","checks":{"presence":2,"survival":1},"color":"#8da66b","skin":"#789460"},
-	"goblin":{"resists":{},"move":1.0,"name":"Goblin","symbol":"◇","description":"Povo das galerias. +2 Saber, +1 Sobrevivência.","checks":{"lore":2,"survival":1},"color":"#b4ad6c","skin":"#a1a35c"},
-	"troll":{"resists":{},"move":1.0,"name":"Troll","symbol":"◆","description":"Povo dos brejos. +3 Sobrevivência.","checks":{"survival":3},"color":"#73a49a","skin":"#638f84"},
-	"undead":{"resists":{},"move":1.0,"name":"Morto-vivo","symbol":"☠","description":"Morto consciente. +2 Saber, +1 Presença.","checks":{"lore":2,"presence":1},"color":"#b8a4c9","skin":"#c5c5b9"},
-	"dragonkin":{"resists":{},"move":1.0,"name":"Dracônico","symbol":"▲","description":"Descendente humanoide de dragões, não um dragão verdadeiro. +2 Presença, +1 Saber.","checks":{"presence":2,"lore":1},"color":"#a6c7db","skin":"#788eaf"},
-	"demon":{"resists":{},"move":1.0,"name":"Demônio","symbol":"♦","description":"Demônio livre, não obrigado a servir um Primordial. +2 Presença, +1 Saber.","checks":{"presence":2,"lore":1},"color":"#bf897e","skin":"#b66e70"}
+	"orc":{"resists":{"earth":0.04},"move":1.0,"defense":1,"name":"Orc","symbol":"⚔","description":"Clãs do bosque: +1 defesa, +4% contra terra, +2 Presença, +1 Sobrevivência.","checks":{"presence":2,"survival":1},"color":"#8da66b","skin":"#789460"},
+	"goblin":{"resists":{"poison":0.10,"fire":-0.06},"move":0.93,"name":"Goblin","symbol":"◇","description":"Povo das galerias: passos 7% mais rápidos, +10% contra veneno, −6% contra fogo. +2 Saber, +1 Sobrevivência.","checks":{"lore":2,"survival":1},"color":"#b4ad6c","skin":"#a1a35c"},
+	"troll":{"resists":{"poison":0.12,"fire":-0.08},"move":1.06,"defense":1,"name":"Troll","symbol":"◆","description":"Povo dos brejos: +1 defesa, +12% contra veneno, −8% contra fogo; passos 6% mais lentos. +3 Sobrevivência.","checks":{"survival":3},"color":"#73a49a","skin":"#638f84"},
+	"undead":{"resists":{"poison":0.15,"light":-0.12},"move":1.0,"name":"Morto-vivo","symbol":"☠","description":"Morto consciente: +15% contra veneno e −12% contra luz. +2 Saber, +1 Presença.","checks":{"lore":2,"presence":1},"color":"#b8a4c9","skin":"#c5c5b9"},
+	"dragonkin":{"resists":{"fire":0.13,"ice":-0.08},"move":1.0,"name":"Dracônico","symbol":"▲","description":"Descendente humanoide: +13% contra fogo, −8% contra gelo. +2 Presença, +1 Saber.","checks":{"presence":2,"lore":1},"color":"#a6c7db","skin":"#788eaf"},
+	"demon":{"resists":{"shadow":0.12,"light":-0.10},"move":1.0,"name":"Demônio","symbol":"♦","description":"Demônio livre: +12% contra sombra, −10% contra luz. +2 Presença, +1 Saber.","checks":{"presence":2,"lore":1},"color":"#bf897e","skin":"#b66e70"}
 }
 
 const QUESTS = {

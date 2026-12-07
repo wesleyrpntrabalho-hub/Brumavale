@@ -3,6 +3,7 @@ extends RefCounted
 
 const Content = preload("res://game/content.gd")
 const Classes = preload("res://game/class_rules.gd")
+const Ancestry=preload("res://game/ancestry_rules.gd")
 const Trials = preload("res://game/trial_rules.gd")
 const Legends = preload("res://game/legendary_rules.gd")
 const Allies = preload("res://game/ally_rules.gd")
@@ -248,14 +249,16 @@ func attack() -> bool:
 
 func cast_class_skill(id:String)->bool:
 	if state.is_empty() or state.notice!=null or state.cooldowns.skill>0 or _has_status(_player,"shock"):return false
-	var spec:Dictionary=Classes.ability(_player.avatar.classId,id)
+	var spec:Dictionary=Classes.ability(_player.avatar.classId,id,_player.avatar.race)
 	if spec.is_empty() or _player.level<spec.level or float(state.classCooldowns.get(id,0))>0:return false
-	var data:Dictionary=_discipline_skill(spec.duplicate())
+	var data:Dictionary=spec.duplicate() if spec.get("racial",false) else _discipline_skill(spec.duplicate())
 	if _player.mana<data.cost:return false
 	var enemy:Dictionary={}
 	if data.has("heal"):
-		if _player.hp>=_player.maxHp:return false
-	elif not data.has("guard"):
+		if _player.hp>=_player.maxHp and not (data.get("cleanse",false) and (_player.afflictions.has("burn") or _player.afflictions.has("venom"))):return false
+	elif data.has("manaGain"):
+		if _player.mana>=_player.maxMana:return false
+	elif not data.has("guard") and not data.has("evade"):
 		enemy=_find_id(state.enemies,state.targetId)
 		if enemy.is_empty() or not enemy.alive or not _within_range(_point(_player),_point(enemy),data.reach):
 			_record("Selecione um inimigo dentro do alcance.","combat")
@@ -263,32 +266,49 @@ func cast_class_skill(id:String)->bool:
 	_player.mana-=data.cost
 	state.classCooldowns[id]=data.delay
 	state.cooldowns.skill=1.0
+	if data.has("manaGain"):
+		var restored:int=mini(_player.maxMana-_player.mana,maxi(1,roundi(_player.maxMana*float(data.manaGain))))
+		_player.mana+=restored
+		_effect("heal",_player,"+%d mana"%restored)
+		return true
+	if data.has("evade"):
+		state.cooldowns.evade=data.evade
+		_effect("heal",_player,"Véu")
+		return true
 	if data.has("heal"):
+		if data.get("cleanse",false):
+			_player.afflictions.erase("burn")
+			_player.afflictions.erase("venom")
 		var healed:int=mini(_player.maxHp-_player.hp,maxi(1,roundi(_player.maxHp*float(data.heal))))
 		_player.hp+=healed
 		_effect("heal",_player,"+%d"%healed)
-		_practice_passive("arcane")
+		if not data.get("racial",false):_practice_passive("arcane")
 		return true
 	if data.has("guard"):
 		state.cooldowns.guard=data.guard
 		_effect("heal",_player,"Guarda")
 		return true
 	_face(_player,_point(enemy))
-	if _player.avatar.classId=="mystic" or data.element=="earth":
+	if data.get("racial",false) or _player.avatar.classId=="mystic" or data.element=="earth":
 		state.effects.append({"kind":"rune_burst","element":data.element,"x":enemy.x,"y":enemy.y,"originX":_player.x,"originY":_player.y,"ttl":0.5,"area":int(data.get("area",0)),"text":""})
 	else:
 		_strike_effect(enemy,"ability")
 		if data.id=="whirl":_effect("blast",_player)
 	var raw:int=roundi((_player.attack*float(data.factor)+4)*float(Discipline.modifiers(_player).skill))
-	var center:Vector2i=_point(_player) if _player.avatar.classId=="guardian" else _point(enemy)
+	var center:Vector2i=_point(_player) if _player.avatar.classId=="guardian" and not data.get("racial",false) else _point(enemy)
 	var others:Array=state.enemies.duplicate()
 	if data.has("slow"):enemy.slow=maxf(enemy.slow,float(data.slow))
 	if data.has("stun"):_stun_enemy(enemy,float(data.stun))
 	var dealt:int=_element_hit(enemy,raw,"skill",data.element,true)
+	if data.has("leech") and dealt>0 and state.notice==null:
+		var healed:int=mini(_player.maxHp-_player.hp,roundi(dealt*float(data.leech)))
+		_player.hp+=healed
+		_effect("heal",_player,"+%d"%healed)
 	if int(data.get("area",0))>0 and state.notice==null:
 		for other in others:
 			if other.id!=enemy.id and other.alive and not Biomes.neutral(other) and _within_range(center,_point(other),int(data.area)):
 				_element_hit(other,maxi(1,roundi(raw*0.65)),"skill",data.element,false)
+	if data.get("racial",false):return true
 	var branch:String=_weapon_branch()
 	_practice_weapon_hit(branch,2)
 	if dealt>0:
@@ -590,7 +610,7 @@ func save() -> Dictionary:
 	if state.is_empty():
 		return {}
 	var snapshot:Dictionary={
-		"version": SAVE_VERSION, "mapId": state.mapId, "player": _player, "quest": _quest,
+		"version": SAVE_VERSION, "cityLayoutRevision": 2, "mapId": state.mapId, "player": _player, "quest": _quest,
 		"worlds": _worlds, "log": state.log, "nextLootId": _next_loot_id,
 	}.duplicate(true)
 	for map in snapshot.worlds.values():
@@ -661,6 +681,8 @@ func restore(value: Variant) -> bool:
 					saved.worlds[id].enemies.append_array(_map_spawns(map).slice(count))
 		saved.version = SAVE_VERSION
 	var map_id = saved.get("mapId")
+	if int(saved.get("cityLayoutRevision",0))<2 and Content.MAPS.has(map_id) and saved.get("player") is Dictionary:
+		_migrate_city_layout(saved)
 	if not Content.MAPS.has(map_id) or not _valid_player(Content.MAPS[map_id], saved.get("player")):
 		return false
 	var quest = saved.get("quest")
@@ -695,6 +717,29 @@ func restore(value: Variant) -> bool:
 	saved.quest.title = QUEST_TITLE
 	_load_state(saved)
 	return true
+
+
+func _migrate_city_layout(saved:Dictionary)->void:
+	for id in Content.MAPS:
+		var map:Dictionary=Content.MAPS[id]
+		if not map.get("redesigned_city",false):continue
+		var occupied:Dictionary=Content.CITY_IDENTITY.reserve(map)
+		var cells:=Content.CITY_IDENTITY.reachable(map)
+		var entities:Array=[]
+		if saved.mapId==id:entities.append(saved.player)
+		if saved.worlds.get(id) is Dictionary and saved.worlds[id].get("loot") is Array:entities.append_array(saved.worlds[id].loot)
+		for e in entities:
+			if not e is Dictionary or not _nonnegative_integer(e.get("x")) or not _nonnegative_integer(e.get("y")):continue
+			var origin:=_point(e)
+			if origin.x>=60 or origin.y>=42:continue
+			if cells.has(origin) and not occupied.has(origin):continue
+			var best:=_point(map.start)
+			var distance:=2147483647
+			for p:Vector2i in cells:
+				if occupied.has(p):continue
+				var score:int=(origin-p).length_squared()
+				if score<distance:best=p;distance=score
+			e.x=best.x;e.y=best.y
 
 
 func _load_state(saved: Dictionary) -> void:
@@ -743,6 +788,7 @@ func _normalize_avatar(avatar: Dictionary) -> Dictionary:
 		"name": "Andarilho" if hero_name.is_empty() else hero_name,
 		"classId": class_id if Content.CLASSES.has(class_id) else "guardian",
 		"race": Lore.race_id(avatar),
+		"heritage":Ancestry.variant(avatar.get("heritage","0")),
 		"skin": _color(avatar.get("skin"), "#c78662"),
 		"hair": _color(avatar.get("hair"), "#3b2630"),
 		"tunic": _color(avatar.get("tunic"), "#527d73"),
@@ -1088,6 +1134,10 @@ func _open_notice(kind: String, title: String, message: String) -> void:
 
 
 func _open_npc(npc: Dictionary) -> void:
+	_progress_city_task("talk",npc.id)
+	if npc.has("localquest"):
+		_open_city_quest(npc.localquest)
+		return
 	if Living.QUESTS.has(npc.id):
 		_open_story(npc.id)
 		return
@@ -1949,6 +1999,7 @@ func _prepare_player(player: Dictionary) -> void:
 	var tracked:Variant=player.get("trackedQuest","")
 	player.trackedQuest=tracked if tracked is String and Tracker.valid_id(tracked) else ""
 	_prepare_living_player(player)
+	_prepare_city_quests(player)
 	_prepare_adventure(player)
 	player.afflictions = _normalized_status(player.get("afflictions",{}))
 	player.wardTime = _finite_bounded(player.get("wardTime",0),0,12)
@@ -2702,7 +2753,7 @@ func harvest(plot: int) -> bool:
 
 
 func customize_appearance(key: String, value: String) -> bool:
-	if state.is_empty() or not _town() or not key in ["skin","hair","accent","eyes","hairStyle","detail"]:
+	if state.is_empty() or not _town() or not key in ["skin","hair","accent","eyes","hairStyle","detail","heritage"]:
 		return false
 	var candidate: Dictionary=_player.avatar.duplicate()
 	candidate[key]=value
@@ -2879,6 +2930,11 @@ func _trigger_trap(feature: Dictionary) -> void:
 
 
 func _activate_feature(feature: Dictionary) -> bool:
+	if feature.kind in ["local_site","survey"] and _progress_city_task("site",feature.id):return true
+	if feature.kind=="local_site":
+		_player.exploration.flags[feature.id]=true
+		_open_notice("dialog",feature.name,feature.text)
+		return true
 	if feature.kind=="civilization":
 		var id:String=str(feature.get("civilization",""))
 		if not Content.CIVILIZATIONS.SITES.has(id):return false
@@ -3264,6 +3320,103 @@ func choose_ancestry(id: String) -> bool:
 	return true
 
 
+func _prepare_city_quests(player:Dictionary)->void:
+	var raw:Variant=player.get("cityQuests",{})
+	player.cityQuests={}
+	if not raw is Dictionary:return
+	for id in raw:
+		var q:=Content.CITY_IDENTITY.quest(Content.MAPS,str(id))
+		var p:Variant=raw[id]
+		if q.is_empty() or not p is Dictionary or p.get("stage") not in ["active","complete"]:continue
+		var index:int=clampi(int(_finite_bounded(p.get("step",0),0,q.steps.size())),0,q.steps.size())
+		player.cityQuests[id]={"stage":p.stage,"step":q.steps.size() if p.stage=="complete" else index}
+
+
+func _city_task_text(q:Dictionary,progress:Dictionary)->String:
+	var i:int=int(progress.get("step",0))
+	if i>=q.steps.size():return "Retorne a quem lhe confiou a missão."
+	var task:Dictionary=q.steps[i]
+	return ("Converse com " if task.kind=="talk" else "Investigue ")+task.name+" · %d/%d"%[i+1,q.steps.size()]
+
+
+func _open_city_quest(id:String)->void:
+	var q:=Content.CITY_IDENTITY.quest(Content.MAPS,id)
+	if q.is_empty():return
+	var npc:=_find_id(_terrain.npcs,q.npc)
+	var p:Dictionary=_player.cityQuests.get(id,{})
+	if p.is_empty():
+		_open_notice("localquest",q.title,q.intro+"\nUma missão própria de "+_terrain.name+".")
+		state.notice.choices=[{"id":"accept","text":"Aceitar missão local"}]
+	elif p.stage=="complete":
+		_open_notice("dialog",q.title,"Seu auxílio ficou registrado. Obrigado, viajante.")
+		return
+	elif p.step>=q.steps.size():
+		_open_notice("localquest",q.title,"Seu trabalho foi útil à comunidade. Receba a recompensa.")
+		state.notice.choices=[{"id":"finish","text":"Concluir · %d moedas · %d XP"%[q.gold,q.xp]}]
+	else:
+		_open_notice("dialog",q.title,_city_task_text(q,p))
+		return
+	state.notice.quest_id=id
+	state.notice.npc=npc.id
+
+
+func _progress_city_task(kind:String,id:String)->bool:
+	# An active puzzle opens a choice; ordinary visits and conversations
+	# advance one step only, after actually reaching the local landmark.
+	for q in _terrain.get("city_quests",[]):
+		var p:Dictionary=_player.cityQuests.get(q.id,{})
+		if p.get("stage")!="active" or int(p.step)>=q.steps.size():continue
+		var task:Dictionary=q.steps[p.step]
+		if task.id!=id:continue
+		if kind=="site" and task.kind=="puzzle":
+			_open_notice("localquest",task.name,task.question)
+			state.notice.quest_id=q.id
+			state.notice.feature=id
+			state.notice.choices=[]
+			for i in task.answers.size():state.notice.choices.append({"id":"answer:"+str(i),"text":task.answers[i]})
+			return true
+		if task.kind==kind:
+			p.step+=1
+			_record("Missão local · "+q.title+" · "+_city_task_text(q,p),"quest")
+	return false
+
+
+func _city_choice(option:String)->bool:
+	var n:Dictionary=state.notice
+	var q:=Content.CITY_IDENTITY.quest(Content.MAPS,str(n.get("quest_id","")))
+	if q.is_empty() or q.map!=state.mapId:return false
+	var p:Dictionary=_player.cityQuests.get(q.id,{})
+	if option.begins_with("answer:"):
+		if p.get("stage")!="active" or p.step>=q.steps.size():return false
+		var t:Dictionary=q.steps[p.step]
+		var feature:=_find_id(_terrain.features,str(n.get("feature","")))
+		if t.kind!="puzzle" or feature.is_empty() or feature.id!=t.id or _distance(_point(feature),_point(_player))>1:return false
+		var answer:String=option.trim_prefix("answer:")
+		if not answer.is_valid_int() or int(answer)!=int(t.correct):
+			_open_notice("dialog",t.name,"A resposta não resolve o problema. Examine o local e tente novamente.")
+			return false
+		p.step+=1
+		_player.exploration.flags[feature.id]=true
+		_open_notice("dialog",t.name,"Você resolveu a questão. "+_city_task_text(q,p))
+		_record("Missão local · "+q.title+" · "+_city_task_text(q,p),"quest")
+		return true
+	var npc:=_find_id(_terrain.npcs,q.npc)
+	if npc.is_empty() or _distance(_point(npc),_point(_player))>1:return false
+	if option=="accept" and p.is_empty():
+		_player.cityQuests[q.id]={"stage":"active","step":0}
+		_record("Missão local aceita · "+q.title,"quest")
+		_open_city_quest(q.id)
+		return true
+	if option=="finish" and p.get("stage")=="active" and p.step>=q.steps.size():
+		p.stage="complete"
+		_player.gold+=int(q.gold)
+		_award_xp(int(q.xp))
+		_record("Missão local concluída · "+q.title,"reward")
+		_open_notice("dialog",q.title,"Trabalho concluído · %d moedas · %d XP"%[q.gold,q.xp])
+		return true
+	return false
+
+
 func _open_story(id: String) -> void:
 	var q: Dictionary=Living.QUESTS[id]
 	var npc: Dictionary=_find_id(_terrain.npcs,id)
@@ -3310,6 +3463,7 @@ func _progress_story_hunt(species: String) -> void:
 func dialogue_choice(option: String) -> bool:
 	if state.is_empty() or not state.notice is Dictionary: return false
 	var notice: Dictionary=state.notice
+	if notice.kind=="localquest": return _city_choice(option)
 	if notice.kind=="adventure": return _adventure_choice(option)
 	if notice.kind=="mystery": return _answer_mystery(option)
 	if notice.kind=="riddle":

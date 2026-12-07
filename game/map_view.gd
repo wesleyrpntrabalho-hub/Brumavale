@@ -106,7 +106,7 @@ func _draw() -> void:
 				if not flags.get(f.id,false) and not flags.get(f.id+"-seen",false): continue
 				color=Color("#c2a4ec")
 			if f.kind=="civilization": color=Color(C.CIVILIZATIONS.SITES[f.civilization].color)
-			if f.kind=="survey": color=Color("#78debb") if flags.get(f.id,false) else Color("#b9dcf3")
+			if f.kind in ["survey","local_site"]: color=Color("#78debb") if flags.get(f.id,false) else Color("#b9dcf3")
 			draw_circle(origin+(Vector2(f.x,f.y)+Vector2(.5,.5))*scale_factor,2.6,color)
 		for npc in m.npcs:
 			if npc.has("city_role") and not npc.get("ambient_resident",false) and area.has_point(Vector2i(npc.x,npc.y)):

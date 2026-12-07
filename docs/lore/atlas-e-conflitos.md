@@ -60,3 +60,25 @@ Os dracônicos são uma raça humanoide descendente de dragões. Dragões verdad
 ## Integração territorial — 1.29.0
 
 Cada cidade está ligada à sua fronteira real, e as antigas regiões funcionam como caminhos entre civilizações. As entradas a Arvendal e Krag-Tor ficam em setores distintos do Bosque; Nexádria e o Refúgio do Véu têm entradas distintas nas criptas. O Entreposto das Caravanas é uma parada local da Vila do Vale, não uma rede de teletransporte. O Atlas dentro do jogo é a referência funcional das conexões. A maioria dos habitantes pertence ao povo predominante; visitantes de povos vizinhos, NPCs históricos e grupos hostis não representam toda uma raça. A arquitetura e a fauna expressam o clima e os materiais locais; nenhum novo conflito, governante ou patrono foi definido como cânone.
+
+
+## Identidades locais — 1.30.0
+
+Os costumes cotidianos, locais e ocupações a seguir não fixam entidades criadoras, soberanos ou guerras antigas. Esses elementos permanecem abertos para a criação conjunta.
+
+| Cidade | Paisagem e cultura |
+|---|---|
+| Aurora | Torres de sinais, caravanas, arquivos e artesãos |
+| Porto da Maré | Farol, recifes, estaleiro e cartas náuticas |
+| Arvendal | Bosque, rios, pontes e casas entre raízes |
+| Krag-Tor | Paliçadas, pátio de treino, peles e forjas |
+| Khazren | Galerias de pedra, minério, bigornas e ventilação |
+| Grimfenda | Oficinas escavadas, guinchos, sucata e contratos |
+| Vargom | Ilhas, pontes, palafitas e barqueiros |
+| Nexádria | Mausoléus, memória, inscrições e relicários |
+| Drakhar | Fortaleza gelada, arquivo de linhagens e mirante de dragões verdadeiros |
+| Noxaria | Basalto, máscaras, lapidação de vidro e abrigos de cinzas |
+| Asterion | Observatório, relógios e mapas celestes |
+| Veilhaven | Vielas, pátios de lanternas e casas de abrigo |
+
+Os dons raciais são capacidades mortais de cada povo, não pactos ou poderes divinos. As três variantes cosméticas de cada raça não alteram atributos.

@@ -29,7 +29,9 @@ func _run()->void:
 	var initial:Dictionary=m.save()
 	check(p.trackedQuest=="","tracking is opt-in")
 	var entries:=T.catalog(m.state)
-	check(entries.size()==1+C.QUESTS.size()+L.QUESTS.size()+C.MAPS.size(),"catalog spans the entire campaign")
+	var local_count:=0
+	for city in C.MAPS.values():local_count+=city.get("city_quests",[]).size()
+	check(entries.size()==1+C.QUESTS.size()+L.QUESTS.size()+C.MAPS.size()+local_count,"catalog spans campaign and local quests")
 	var ids:Dictionary={}
 	for e in entries:
 		check(not ids.has(e.id) and T.valid_id(e.id),"stable unique quest IDs")

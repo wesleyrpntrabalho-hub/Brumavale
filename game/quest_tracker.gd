@@ -17,6 +17,7 @@ static func valid_id(id: String)->bool:
 	match parts[0]:
 		"expedition": return C.QUESTS.has(parts[1])
 		"story": return L.QUESTS.has(parts[1])
+		"city": return not C.CITY_IDENTITY.quest(C.MAPS,parts[1]).is_empty()
 		"survey", "travel": return C.MAPS.has(parts[1])
 	return false
 
@@ -247,9 +248,24 @@ static func entry(state:Dictionary,id:String)->Dictionary:
 	match parts[0]:
 		"expedition": return _expedition(state,parts[1])
 		"story": return _story(state,parts[1])
+		"city": return _local_quest(state,parts[1])
 		"survey": return _survey(state,parts[1])
 		"travel": return _travel(state,parts[1])
 	return {}
+
+static func _local_quest(state:Dictionary,id:String)->Dictionary:
+	var q:=C.CITY_IDENTITY.quest(C.MAPS,id)
+	if q.is_empty():return {}
+	var progress:Dictionary=state.player.get("cityQuests",{}).get(id,{})
+	var stage:String=progress.get("stage","available")
+	var result:=_entry("city:"+id,q.title,"Missão local",q.map,stage,q.intro)
+	if stage=="complete":result.hint="Concluída.";return result
+	if stage=="active" and int(progress.step)<q.steps.size():
+		var task:Dictionary=q.steps[progress.step]
+		result.hint=("Converse com " if task.kind=="talk" else "Investigue ")+task.name+" · %d/%d"%[progress.step+1,q.steps.size()]
+		return _at(result,_find(C.MAPS[q.map].npcs if task.kind=="talk" else C.MAPS[q.map].features,task.id),"npc" if task.kind=="talk" else "feature")
+	if stage=="active":result.hint="Retorne para receber a recompensa."
+	return _guide(result,q.npc)
 
 static func catalog(state:Dictionary)->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
@@ -259,7 +275,9 @@ static func catalog(state:Dictionary)->Array[Dictionary]:
 		if not e.is_empty(): result.append(e)
 	for id in C.QUESTS: result.append(_expedition(state,id))
 	for id in L.QUESTS: result.append(_story(state,id))
-	for id in C.MAPS: result.append(_survey(state,id))
+	for id in C.MAPS:
+		result.append(_survey(state,id))
+		for q in C.MAPS[id].get("city_quests",[]): result.append(_local_quest(state,q.id))
 	return result
 
 static func current(state:Dictionary)->Dictionary:

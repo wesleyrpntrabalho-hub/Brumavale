@@ -1,4 +1,5 @@
 extends RefCounted
+const Ancestry=preload("res://game/ancestry_rules.gd")
 ## Class identity is innate; equipment and existing weapon mastery still supply stats.
 const BASIC={"guardian":{"name":"Golpe de espada","element":"physical","range":1},"scout":{"name":"Flecha","element":"physical","range":3},"mystic":{"name":"Faísca","element":"lightning","range":3}}
 const SKILLS={
@@ -25,7 +26,8 @@ const SKILLS={
 		{"id":"storm","name":"Tempestade arcana","short":"Raio","level":35,"cost":35,"delay":12.0,"reach":4,"element":"lightning","factor":2.0,"area":2,"desc":"Raios atingem um grupo inteiro."}
 	]
 }
-static func ability(class_id:String,id:String)->Dictionary:
+static func ability(class_id:String,id:String,race:String="")->Dictionary:
+	if not race.is_empty() and id=="racial_"+race:return Ancestry.power(race)
 	for spec in SKILLS.get(class_id,[]):
 		if spec.id==id:return spec
 	return {}

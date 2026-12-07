@@ -1,6 +1,13 @@
-# BRUMAVALE — 1.29.0: Estradas e Civilizações
+# BRUMAVALE — 1.30.0: Identidades e Linhagens
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.30.0 — Identidades e Linhagens
+
+- Doze capitais natais com identidade própria: dez plantas redesenhadas, e as plantas distintas de Aurora e Porto da Maré ampliadas com novos espaços culturais. Casas, canais, fortificações, galerias, caminhos e praças variam conforme a cultura local.
+- 37 missões locais, 76 pontos de interesse e 308 NPCs nas cidades, com número de moradores gerado por semente estável e profissões, diálogos e aparência específicos. Missões incluem exploração, conversas e enigmas; recompensas são resgatadas uma única vez. Atlas e diário acompanham o progresso.
+- Doze dons raciais disponíveis desde o nível 1, independentes da classe, com custos e recargas próprios. A criação mostra o dom e permite escolher tons de pele ou escamas e três variantes cosméticas específicas da raça. A aparência não modifica os atributos.
+- A malha de estradas, regiões, fauna e campanha anterior permanece. Saves v14 são compatíveis; ao carregar um personagem dentro de uma cidade redesenhada, uma posição bloqueada é corrigida para uma célula caminhável. Nenhuma mudança da história divina ou das guerras antigas é estabelecida por esta atualização.
 
 ## Novidades 1.29.0 — Estradas e Civilizações
 

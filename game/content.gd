@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## BRUMAVALE — conteúdo do universo original.
-const CONTENT_VERSION = "1.29.0"
+const CONTENT_VERSION = "1.30.0"
 
 const BASE_MAPS = {
 	"village": {
@@ -7315,6 +7315,7 @@ const DEPTHS = preload("res://game/depths.gd")
 const BIOMES = preload("res://game/biomes.gd")
 const HOMELANDS=preload("res://game/homelands.gd")
 const TERRITORIES=preload("res://game/territories.gd")
+const CITY_IDENTITY=preload("res://game/city_identity.gd")
 const CIVILIZATIONS=preload("res://game/civilization_rules.gd")
 static var MAPS: Dictionary = _expanded_maps()
 

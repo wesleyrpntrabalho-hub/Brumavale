@@ -71,7 +71,7 @@ func _run() -> void:
 	check(model.state.player.ability.rank==2,"rank 2 by technique usage")
 	model._add_item("bow",1)
 	check(model.use_item("bow"),"cross-class weapon")
-	check(model.state.player.range==1 and model.state.player.selectedSkill=="basic","warrior keeps melee reach despite gear")
+	check(model.state.player.range==3 and model.state.player.selectedSkill=="basic","bow grants ranged reach")
 	for branch in ["bow","staff","shield"]:
 		while model.state.player.mastery[branch]<5:
 			model._practice_mastery(branch,model.mastery_required(model.state.player.mastery[branch]))
@@ -151,7 +151,7 @@ func _run() -> void:
 		var id: String = branch+"_1"
 		model._add_item(id,1)
 		check(model.use_item(id),"equip "+branch)
-		check(model.state.player.range == Content.CLASSES[model.state.player.avatar.classId].range,"class range persists across equipment")
+		check(model.state.player.range == Content.BRANCHES[branch].range,"reach follows equipped weapon")
 		while model.state.player.mastery[branch]<5:
 			model._practice_mastery(branch,model.mastery_required(model.state.player.mastery[branch]))
 		check(model.state.player.skills[branch]>=1,"new branch technique "+branch)

@@ -3,6 +3,7 @@ extends RefCounted
 
 const Content = preload("res://game/content.gd")
 const Classes = preload("res://game/class_rules.gd")
+const Lineages = preload("res://game/lineage_rules.gd")
 const Ancestry=preload("res://game/ancestry_rules.gd")
 const Trials = preload("res://game/trial_rules.gd")
 const Legends = preload("res://game/legendary_rules.gd")
@@ -58,9 +59,12 @@ func start(avatar: Dictionary) -> void:
 	var spec: Dictionary = Content.CLASSES[hero.classId]
 	var birthplace: String = Content.HOMELANDS.city_for(hero.race) if avatar.has("race") else "village"
 	var spawn: Dictionary = Content.MAPS[birthplace].start
+	var free_weapon:bool=avatar.get("starterWeapon","") in Lineages.STARTER_WEAPONS.values()
+	var hp:int=100 if free_weapon else spec.hp
+	var mana:int=65 if free_weapon else spec.mana
 	var player: Dictionary = {
 		"avatar": hero, "raceChosen": true, "birthplace":birthplace, "x": spawn.x, "y": spawn.y, "facing": "down",
-		"hp": spec.hp, "maxHp": spec.hp, "mana": spec.mana, "maxMana": spec.mana,
+		"hp": hp, "maxHp": hp, "mana": mana, "maxMana": mana, "baseArmor":1 if free_weapon else spec.armor,
 		"level": 1, "xp": 0, "nextXp": _level_threshold(1), "gold": 14,
 		"inventory": {spec.weapon: 1, "vest": 1, "health": 3, "mana": 1},
 		"equipment": {"weapon": spec.weapon, "armor": "vest"},
@@ -144,7 +148,9 @@ func tick(seconds: float) -> void:
 		_update_enemy(enemy, dt)
 		if state.mapId != active_map or state.notice != null:
 			break
-	if state.mapId==active_map and state.notice==null: _tick_ally(dt)
+	if state.mapId==active_map and state.notice==null:
+		_tick_racial_companions(dt)
+		if state.mapId==active_map and state.notice==null: _tick_ally(dt)
 
 
 func move(dx: int, dy: int) -> bool:
@@ -254,18 +260,32 @@ func cast_class_skill(id:String)->bool:
 	var data:Dictionary=spec.duplicate() if spec.get("racial",false) else _discipline_skill(spec.duplicate())
 	if _player.mana<data.cost:return false
 	var enemy:Dictionary={}
-	if data.has("heal"):
+	if data.has("summon"):
+		if not _can_summon(_player,"host"):
+			_record("Invocação indisponível: saia da cidade, libere espaço ou espere seu lacaio desaparecer.","combat")
+			return false
+	elif data.has("heal"):
 		if _player.hp>=_player.maxHp and not (data.get("cleanse",false) and (_player.afflictions.has("burn") or _player.afflictions.has("venom"))):return false
 	elif data.has("manaGain"):
 		if _player.mana>=_player.maxMana:return false
 	elif not data.has("guard") and not data.has("evade"):
 		enemy=_find_id(state.enemies,state.targetId)
-		if enemy.is_empty() or not enemy.alive or not _within_range(_point(_player),_point(enemy),data.reach):
+		if enemy.is_empty() or not enemy.alive or state.possessions.has(enemy.id) or not _within_range(_point(_player),_point(enemy),data.reach):
 			_record("Selecione um inimigo dentro do alcance.","combat")
 			return false
+	if data.has("possess") and not _can_possess(enemy,"host"):
+		_record("Possessão só domina criaturas comuns; aguarde o fim da possessão anterior.","combat")
+		return false
 	_player.mana-=data.cost
 	state.classCooldowns[id]=data.delay
 	state.cooldowns.skill=1.0
+	if data.has("summon"):
+		_summon(_player,"host",data.summon)
+		return true
+	if data.has("possess"):
+		_possess(enemy,"host",data.possess,_player.attack)
+		_clear_combat_target()
+		return true
 	if data.has("manaGain"):
 		var restored:int=mini(_player.maxMana-_player.mana,maxi(1,roundi(_player.maxMana*float(data.manaGain))))
 		_player.mana+=restored
@@ -273,7 +293,7 @@ func cast_class_skill(id:String)->bool:
 		return true
 	if data.has("evade"):
 		state.cooldowns.evade=data.evade
-		_effect("heal",_player,"Véu")
+		_effect("heal",_player,data.short)
 		return true
 	if data.has("heal"):
 		if data.get("cleanse",false):
@@ -295,7 +315,7 @@ func cast_class_skill(id:String)->bool:
 		_strike_effect(enemy,"ability")
 		if data.id=="whirl":_effect("blast",_player)
 	var raw:int=roundi((_player.attack*float(data.factor)+4)*float(Discipline.modifiers(_player).skill))
-	var center:Vector2i=_point(_player) if _player.avatar.classId=="guardian" and not data.get("racial",false) else _point(enemy)
+	var center:Vector2i=_point(_player) if data.get("self_area",false) else _point(enemy)
 	var others:Array=state.enemies.duplicate()
 	if data.has("slow"):enemy.slow=maxf(enemy.slow,float(data.slow))
 	if data.has("stun"):_stun_enemy(enemy,float(data.stun))
@@ -306,7 +326,7 @@ func cast_class_skill(id:String)->bool:
 		_effect("heal",_player,"+%d"%healed)
 	if int(data.get("area",0))>0 and state.notice==null:
 		for other in others:
-			if other.id!=enemy.id and other.alive and not Biomes.neutral(other) and _within_range(center,_point(other),int(data.area)):
+			if other.id!=enemy.id and _racial_target(other) and _within_range(center,_point(other),int(data.area)):
 				_element_hit(other,maxi(1,roundi(raw*0.65)),"skill",data.element,false)
 	if data.get("racial",false):return true
 	var branch:String=_weapon_branch()
@@ -763,7 +783,7 @@ func _load_state(saved: Dictionary) -> void:
 	_next_loot_id = saved.nextLootId
 	state = {
 		"mapId": saved.mapId, "player": _player, "quest": _quest,
-		"time": 0.0, "effects": [], "notice": null, "path": [], "targetId": null, "classCooldowns":{},
+		"time": 0.0, "effects": [], "notice": null, "path": [], "targetId": null, "classCooldowns":{}, "summons":{}, "possessions":{},
 		"log": saved.log, "cooldowns": {"attack": 0.0, "skill": 0.0,"advanced":0.0,"dodge":0.0,"guard":0.0,"evade":0.0,"healthPotion":0.0,"manaPotion":0.0,"combat":0.0,"rune":0.0,"antidote":0.0},
 		"enemies": _worlds[saved.mapId].enemies, "loot": _worlds[saved.mapId].loot,
 	}
@@ -783,6 +803,8 @@ func _load_state(saved: Dictionary) -> void:
 
 func _normalize_avatar(avatar: Dictionary) -> Dictionary:
 	var class_id = avatar.get("classId")
+	var starter:String=str(avatar.get("starterWeapon",""))
+	if starter in Lineages.STARTER_WEAPONS.values():class_id=Lineages.STARTER_WEAPONS.find_key(starter)
 	var hero_name: String = str(avatar.get("name", "")).strip_edges().left(20)
 	return {
 		"name": "Andarilho" if hero_name.is_empty() else hero_name,
@@ -928,7 +950,7 @@ func _update_stats() -> void:
 	var combat_class: String = branch_spec.get("combatClass", {"sword": "guardian", "bow": "scout", "staff": "mystic"}.get(branch, "guardian"))
 	var combat: Dictionary = Content.CLASSES[combat_class]
 	_player.attack = int(branch_spec.get("damage", combat.damage)) + floori((int(_player.level)-1)*0.25) + roundi(float(weapon.attack)*(1.0+mastery*0.025)) + floori((mastery+1)*0.5)
-	_player.defense = spec.armor + floori((int(_player.level) - 1) * 0.15) + Content.ITEMS[_player.equipment.armor].defense
+	_player.defense = int(_player.get("baseArmor",spec.armor)) + floori((int(_player.level) - 1) * 0.15) + Content.ITEMS[_player.equipment.armor].defense
 	if branch == "sword" and _player.equipment.has("shield"):
 		_player.defense += Content.ITEMS[_player.equipment.shield].defense + floori(int(_player.mastery.shield)*0.35)
 	_player.attack += ceili(int(_player.passives.get("ferocity", 0))*0.6)
@@ -962,10 +984,10 @@ func _update_stats() -> void:
 	_player.leech=gear.leech
 	_player.bonusResists=gear.resists
 	_player.setCounts=gear.sets
-	_player.range = int(Classes.BASIC[_player.avatar.classId].range)
+	_player.range = int(branch_spec.get("range",combat.range))
 	_player.attackDelay = float(branch_spec.get("attackDelay", combat.attackDelay))
 	_player.element = weapon.get("element", "")
-	_player.combatClass = _player.avatar.classId
+	_player.combatClass = combat_class
 	var advanced_branch: String = _player.advancedBranch
 	if not _skill_compatible(advanced_branch) or int(_player.advancedRanks.get(advanced_branch,0)) <= 0:
 		advanced_branch = branch
@@ -1099,7 +1121,7 @@ func _clear_combat_target() -> void:
 func _auto_attack() -> void:
 	if state.targetId==null:return
 	var foe:Dictionary=_find_id(state.enemies,state.targetId)
-	if foe.is_empty() or not foe.alive:
+	if foe.is_empty() or not foe.alive or state.possessions.has(foe.id):
 		_clear_combat_target()
 		return
 	_basic_attack(foe)
@@ -1113,6 +1135,8 @@ func _destination(id: String, spawn: Dictionary) -> void:
 		_record("Provação abandonada: você deixou a região.","quest")
 		_trial={}
 		_trial_enemy={}
+	state.summons.clear()
+	state.possessions.clear()
 	state.mapId = id
 	_legendary_enemy={}
 	if _player.get("trackedQuest","")=="travel:"+id: _player.trackedQuest=""
@@ -1517,11 +1541,11 @@ func _damage_enemy(enemy: Dictionary, amount: int, kind: String, element: String
 
 
 func _basic_attack(enemy: Dictionary) -> void:
-	if state.cooldowns.attack > 0 or not enemy.alive or not _within_range(_point(_player),_point(enemy),_player.range):
+	if state.cooldowns.attack > 0 or not enemy.alive or state.possessions.has(enemy.id) or not _within_range(_point(_player),_point(enemy),_player.range):
 		return
 	_face(_player, _point(enemy))
 	state.cooldowns.attack = _player.attackDelay
-	if _player.avatar.classId=="mystic":
+	if _player.combatClass=="mystic":
 		state.effects.append({"kind":"enemy_bolt","element":Classes.attack_element(_player),"x":enemy.x,"y":enemy.y,"originX":_player.x,"originY":_player.y,"ttl":0.3,"area":0,"text":""})
 	else:_strike_effect(enemy,"strike")
 	var damage: int = _player.attack + randi_range(0, 3)
@@ -1548,7 +1572,7 @@ func _nearest_enemy(radius: int = 8) -> Dictionary:
 	var origin: Vector2i = _point(_player)
 	for enemy in state.enemies:
 		var distance: int = _distance(origin, _point(enemy))
-		if enemy.alive and not Biomes.neutral(enemy) and distance < smallest:
+		if _racial_target(enemy) and distance < smallest:
 			best = enemy
 			smallest = distance
 	return best
@@ -1556,11 +1580,11 @@ func _nearest_enemy(radius: int = 8) -> Dictionary:
 
 func _target_or_nearest() -> Dictionary:
 	var target: Dictionary = _find_id(state.enemies, state.targetId)
-	return target if not target.is_empty() and target.alive else _nearest_enemy()
+	return target if not target.is_empty() and target.alive and not state.possessions.has(target.id) else _nearest_enemy()
 
 
 func _target_enemy(enemy: Dictionary) -> bool:
-	if not enemy.alive:
+	if not enemy.alive or state.possessions.has(enemy.id):
 		return false
 	state.targetId = enemy.id
 	_action = {"kind": "attack", "id": enemy.id}
@@ -1579,7 +1603,7 @@ func _follow_action() -> void:
 	match kind:
 		"attack":
 			var enemy: Dictionary = _find_id(state.enemies, _action.id)
-			if enemy.is_empty() or not enemy.alive:
+			if enemy.is_empty() or not enemy.alive or state.possessions.has(enemy.id):
 				_clear_action()
 				return
 			var point: Vector2i = _point(enemy)
@@ -1814,6 +1838,9 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			enemy.dotWait=1.0
 			_damage_enemy(enemy,int(enemy.dotDamage),"skill")
 			if not enemy.alive: return
+	if state.possessions.has(enemy.id):
+		AI.clear_warning(enemy)
+		return
 	if _guarded_traveler():
 		AI.clear_warning(enemy)
 		enemy.aiMemory=0.0
@@ -2001,6 +2028,7 @@ func _hunt_supply(id: String) -> void:
 
 
 func _prepare_player(player: Dictionary) -> void:
+	player.baseArmor=int(_finite_bounded(player.get("baseArmor",Content.CLASSES[player.avatar.classId].armor),0,10))
 	var origin: String=str(player.get("birthplace","village"))
 	player.birthplace=origin if origin=="village" or origin in Content.HOMELANDS.BIRTHPLACES.values() else "village"
 	var tracked:Variant=player.get("trackedQuest","")
@@ -3173,7 +3201,7 @@ func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false) -> void:
 
 
 func _element_hit(enemy: Dictionary, raw: int, kind: String, element: String, status: bool) -> int:
-	if not enemy.alive: return 0
+	if not enemy.alive or state.get("possessions",{}).has(enemy.id): return 0
 	var damage: int = Rules.adjusted_damage(enemy.type,raw,element)
 	var actual: int = mini(damage,int(enemy.hp))
 	_damage_enemy(enemy,damage,kind,element,Rules.multiplier(enemy.type,element))
@@ -4228,3 +4256,96 @@ func _answer_mystery(option:String)->bool:
 	_record("Mistério desvendado: "+spec.title,"reward")
 	_open_notice("dialog",spec.title,spec.ending+"\n\n%d moedas · %s"%[spec.gold,", ".join(gifts)])
 	return true
+
+# Racial companions are encounter state only, never persisted with the save.
+func _racial_target(enemy:Dictionary)->bool:
+	return not enemy.is_empty() and enemy.alive and not Biomes.neutral(enemy) and not state.possessions.has(enemy.id)
+
+func _can_possess(enemy:Dictionary,owner:String)->bool:
+	if not _racial_target(enemy) or enemy.get("rank","pawn")!="pawn" or enemy.get("elite",false) or enemy.get("rare",false) or enemy.get("eventEnemy",false) or enemy.has("legendaryEvent") or enemy.has("trialEvent") or Biomes.legacy_boss(enemy.type,Content.ENEMY_TYPES[enemy.type]):return false
+	for control in state.possessions.values():
+		if control.owner==owner:return false
+	return not _town()
+
+func _possess(enemy:Dictionary,owner:String,duration:float,attack:int)->void:
+	AI.clear_warning(enemy)
+	state.possessions[enemy.id]={"owner":owner,"left":duration,"wait":0.0,"damage":maxi(2,roundi(attack*0.65)+3)}
+	state.cooldowns.combat=maxf(state.cooldowns.combat,duration)
+	_effect("skill",enemy,"Possuído")
+	_record("Possessão: "+str(Content.ENEMY_TYPES[enemy.type].name)+" sob domínio por %ds."%duration,"combat")
+
+func _summon_spot(hero:Dictionary)->Vector2i:
+	for d in DIRECTIONS:
+		var p:Vector2i=_point(hero)+d
+		if _walkable(p) and not _occupied(p):return p
+	return Vector2i(-1,-1)
+
+func _can_summon(hero:Dictionary,owner:String)->bool:
+	return not _town() and not state.summons.has(owner) and _summon_spot(hero)!=Vector2i(-1,-1)
+
+func _summon(hero:Dictionary,owner:String,spec:Dictionary)->void:
+	var pos:Vector2i=_summon_spot(hero)
+	state.summons[owner]={"id":"summon:"+owner,"owner":owner,"x":pos.x,"y":pos.y,"facing":"down","left":spec.duration,"wait":0.0,"move":0.0,"damage":maxi(2,roundi(hero.attack*float(spec.factor))+3),"avatar":{"name":spec.name,"race":"undead","classId":"guardian","skin":"#c5c5b9","hair":"#58515e","tunic":"#51485a","eyes":"#a8cfff","heritage":"0","bodyType":"0"}}
+	_effect("heal",state.summons[owner],"Invocado")
+	_record(str(spec.name)+" por %ds."%spec.duration,"combat")
+
+func _racial_owner(owner:String)->Dictionary:
+	if owner=="host":return _player
+	for hero in state.get("party",[]):
+		if str(hero.get("peer",""))==owner:return hero
+	return {}
+
+func _tick_racial_companions(dt:float)->void:
+	var map_id:String=state.mapId
+	for id in state.possessions.keys():
+		var control:Dictionary=state.possessions[id]
+		var pawn:Dictionary=_find_id(state.enemies,id)
+		var hero:Dictionary=_racial_owner(control.owner)
+		control.left-=dt
+		if control.left<=0 or pawn.is_empty() or not pawn.alive or hero.is_empty():
+			state.possessions.erase(id)
+			continue
+		control.wait=maxf(0,control.wait-dt)
+		if control.wait>0:continue
+		var closest:Dictionary={}
+		var best:int=4
+		for enemy in state.enemies:
+			if _racial_target(enemy) and _distance(_point(pawn),_point(enemy))<best and _line_of_sight(_point(pawn),_point(enemy)):
+				closest=enemy
+				best=_distance(_point(pawn),_point(enemy))
+		if not closest.is_empty():
+			control.wait=1.4
+			_face(pawn,_point(closest))
+			state.effects.append({"kind":"rune_burst","element":"shadow","x":closest.x,"y":closest.y,"originX":pawn.x,"originY":pawn.y,"ttl":0.35,"area":0,"text":""})
+			_element_hit(closest,control.damage,"skill","shadow",false)
+		if state.mapId!=map_id or state.notice!=null:return
+	for owner in state.summons.keys():
+		var summon:Dictionary=state.summons[owner]
+		var hero:Dictionary=_racial_owner(owner)
+		summon.left-=dt
+		if summon.left<=0 or hero.is_empty():
+			state.summons.erase(owner)
+			continue
+		summon.wait=maxf(0,summon.wait-dt)
+		summon.move=maxf(0,summon.move-dt)
+		var enemy:Dictionary=_find_id(state.enemies,state.targetId if owner=="host" else hero.get("racialTarget"))
+		var chasing:bool=_racial_target(enemy) and _distance(_point(hero),_point(enemy))<=6
+		if chasing and _within_range(_point(summon),_point(enemy),1):
+			if summon.wait<=0:
+				summon.wait=1.4
+				_face(summon,_point(enemy))
+				state.effects.append({"kind":"strike","x":enemy.x,"y":enemy.y,"originX":summon.x,"originY":summon.y,"classId":"guardian","ttl":0.25,"text":""})
+				_element_hit(enemy,summon.damage,"skill","shadow",false)
+			if state.mapId!=map_id or state.notice!=null:return
+			continue
+		var goal:Vector2i=_point(enemy) if chasing else _point(hero)
+		if summon.move>0 or _distance(_point(summon),goal)<=1:continue
+		var best:Vector2i=_point(summon)
+		for d in DIRECTIONS:
+			var pos:Vector2i=_point(summon)+d
+			if _walkable(pos) and not _occupied(pos) and pos!=_point(hero) and _distance(pos,goal)<_distance(best,goal):best=pos
+		if best!=_point(summon):
+			_face(summon,best)
+			summon.x=best.x
+			summon.y=best.y
+			summon.move=0.25

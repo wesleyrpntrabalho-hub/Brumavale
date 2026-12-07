@@ -84,8 +84,7 @@ func request_join(avatar: Dictionary) -> void:
 		return
 	var hero: Dictionary = _model.state.player.duplicate(true)
 	hero.avatar = _model._normalize_avatar(avatar)
-	hero.combatClass=hero.avatar.classId
-	hero.range=Classes.BASIC[hero.avatar.classId].range
+	# Equipped weapons, not visual ancestry profiles, govern basic attacks.
 	hero.hp = hero.maxHp
 	hero.mana = hero.maxMana
 	hero.peer = id
@@ -124,13 +123,13 @@ func tick(model, dt: float) -> void:
 				guest.path.clear()
 		if guest.target != null and guest.attack <= 0:
 			var enemy: Dictionary = model._find_id(model.state.enemies,guest.target)
-			if not enemy.is_empty() and enemy.alive:
+			if not enemy.is_empty() and enemy.alive and not model.state.possessions.has(enemy.id):
 				_guest_attack(guest,enemy,false)
 			else:
 				guest.target = null
 		if guest.hurt <= 0:
 			for enemy in model.state.enemies:
-				if enemy.alive and not B.neutral(enemy) and model._distance(model._point(enemy),model._point(guest.hero)) <= 1:
+				if enemy.alive and not B.neutral(enemy) and not model.state.possessions.has(enemy.id) and model._distance(model._point(enemy),model._point(guest.hero)) <= 1:
 					var spec: Dictionary = C.ENEMY_TYPES[enemy.type]
 					var damage: int=roundi(B.regional_damage(C.MAPS[model.state.mapId],spec,spec.damage)*B.rank_damage(enemy))
 					if guest.evade<=0:guest.hero.hp = maxi(0,guest.hero.hp-maxi(2,roundi((damage-guest.hero.defense)*(0.45 if guest.guard>0 else 1.0))))
@@ -143,6 +142,7 @@ func tick(model, dt: float) -> void:
 						guest.path.clear()
 						guest.target = null
 					break
+		guest.hero.racialTarget=guest.target
 		guest.hero.mana = minf(guest.hero.maxMana,guest.hero.mana+dt*2)
 	model.state.party = _guests.values().map(func(g): return g.hero)
 	_send_wait -= dt
@@ -206,7 +206,7 @@ func command(name: String, payload: Variant) -> void:
 			if not payload is Vector2i or guest.move > 0:
 				return
 			for enemy in _model.state.enemies:
-				if enemy.alive and _model._point(enemy) == payload:
+				if enemy.alive and not _model.state.possessions.has(enemy.id) and _model._point(enemy) == payload:
 					guest.target = enemy.id
 					guest.path = _guest_path(pos,payload,hero.range)
 					return
@@ -218,7 +218,7 @@ func command(name: String, payload: Variant) -> void:
 			var min_distance := 100
 			for enemy in _model.state.enemies:
 				var distance: int = _model._distance(pos,_model._point(enemy))
-				if enemy.alive and not B.neutral(enemy) and distance < min_distance:
+				if _model._racial_target(enemy) and distance < min_distance:
 					selected = enemy
 					min_distance = distance
 			if not selected.is_empty():
@@ -267,7 +267,7 @@ func _guest_step(guest: Dictionary, next: Vector2i) -> bool:
 func _guest_attack(guest: Dictionary, enemy: Dictionary, skill: bool) -> void:
 	var hero: Dictionary = guest.hero
 	var ability: Dictionary = hero.ability
-	if guest.attack > 0 or (skill and (guest.skill > 0 or hero.mana < ability.cost)):
+	if _model.state.possessions.has(enemy.id) or guest.attack > 0 or (skill and (guest.skill > 0 or hero.mana < ability.cost)):
 		return
 	if not _model._within_range(_model._point(hero),_model._point(enemy),ability.reach if skill else hero.range):
 		return
@@ -286,16 +286,27 @@ func _guest_class_skill(guest:Dictionary,id:String)->void:
 	var spec:Dictionary=Classes.ability(hero.avatar.classId,id,hero.avatar.race)
 	if spec.is_empty() or hero.level<spec.level or guest.skill>0 or guest.classCooldowns.get(id,0)>0 or hero.mana<spec.cost:return
 	var foe:Dictionary={}
-	if spec.has("heal"):
+	if spec.has("summon"):
+		if not _model._can_summon(hero,str(hero.peer)):return
+	elif spec.has("heal"):
 		if hero.hp>=hero.maxHp:return
 	elif spec.has("manaGain"):
 		if hero.mana>=hero.maxMana:return
 	elif not spec.has("guard") and not spec.has("evade"):
 		foe=_model._find_id(_model.state.enemies,guest.target)
-		if foe.is_empty() or not foe.alive or not _model._within_range(_model._point(hero),_model._point(foe),spec.reach):return
+		if foe.is_empty() or not foe.alive or _model.state.possessions.has(foe.id) or not _model._within_range(_model._point(hero),_model._point(foe),spec.reach):return
+	if spec.has("possess") and not _model._can_possess(foe,str(hero.peer)):return
 	hero.mana-=spec.cost
 	guest.skill=1.0
 	guest.classCooldowns[id]=spec.delay
+	if spec.has("summon"):
+		_model._summon(hero,str(hero.peer),spec.summon)
+		return
+	if spec.has("possess"):
+		_model._possess(foe,str(hero.peer),spec.possess,hero.attack)
+		guest.target=null
+		guest.path=[]
+		return
 	if spec.has("manaGain"):
 		hero.mana=mini(hero.maxMana,hero.mana+roundi(hero.maxMana*float(spec.manaGain)))
 		return
@@ -303,20 +314,23 @@ func _guest_class_skill(guest:Dictionary,id:String)->void:
 		guest.evade=spec.evade
 		return
 	if spec.has("heal"):
+		if spec.get("cleanse",false):
+			hero.afflictions.erase("burn")
+			hero.afflictions.erase("venom")
 		hero.hp=mini(hero.maxHp,hero.hp+roundi(hero.maxHp*float(spec.heal)))
 		return
 	if spec.has("guard"):
 		guest.guard=spec.guard
 		return
 	_model._face(hero,_model._point(foe))
-	_model.state.effects.append({"kind":"ability","x":foe.x,"y":foe.y,"originX":hero.x,"originY":hero.y,"classId":hero.combatClass,"ttl":0.25,"text":""})
+	_model.state.effects.append({"kind":"rune_burst","element":spec.element,"x":foe.x,"y":foe.y,"originX":hero.x,"originY":hero.y,"area":spec.get("area",0),"ttl":0.5,"text":""})
 	var raw:int=roundi(hero.attack*float(spec.factor)+4)
 	if spec.has("stun"):_model._stun_enemy(foe,float(spec.stun))
 	if spec.has("slow"):foe.slow=maxf(foe.slow,float(spec.slow))
-	var center:Vector2i=_model._point(hero) if hero.avatar.classId=="guardian" and not spec.get("racial",false) else _model._point(foe)
-	var dealt:int=_model._element_hit(foe,raw,"skill",spec.element,false)
+	var center:Vector2i=_model._point(hero) if spec.get("self_area",false) else _model._point(foe)
+	var dealt:int=_model._element_hit(foe,raw,"skill",spec.element,true)
 	if spec.has("leech"):hero.hp=mini(hero.maxHp,hero.hp+roundi(dealt*float(spec.leech)))
 	if int(spec.get("area",0))>0 and _model.state.notice==null:
 		for enemy in _model.state.enemies.duplicate():
-			if enemy.id!=foe.id and enemy.alive and not B.neutral(enemy) and _model._within_range(center,_model._point(enemy),int(spec.area)):
+			if enemy.id!=foe.id and _model._racial_target(enemy) and _model._within_range(center,_model._point(enemy),int(spec.area)):
 				_model._element_hit(enemy,maxi(1,roundi(raw*0.65)),"skill",spec.element,false)

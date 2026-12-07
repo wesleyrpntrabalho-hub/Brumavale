@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.31.0: Povos e Ofícios
+# BRUMAVALE — 1.32.0: Despertar das Raças
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.32.0 — Despertar das Raças
+
+- Não há mais escolha obrigatória de Guerreiro, Arqueiro ou Mago: escolha a raça, sua aparência e a arma inicial (espada, arco ou cajado). A arma equipada determina alcance e ataques básicos; trocá-la não muda as magias da raça.
+- Doze tradições: artes elementais (humanos), raízes (silvanos), forja mineral (pétreos), penumbra (velados), marés (mareanos), artes celestes (astrais), ritos de guerra (orcs), alquimia (goblins), brejo (trolls), necromancia (mortos-vivos), herança dracônica e artes infernais (demônios).
+- 72 novas magias desbloqueadas nos níveis 1, 5, 10, 16, 24 e 35, mais os 12 dons inatos existentes. Cada raça tem seis magias e um dom; mana, recarga, alcance e efeitos distintos. Magias estrangeiras não podem ser conjuradas.
+- Demônios dominam um inimigo comum por seis segundos; chefes, elites, raros e criaturas de eventos são imunes. Mortos-vivos invocam esqueletos por 12s e espectros por 16s que acompanham o conjurador e atacam o alvo selecionado. Apenas um domínio ou lacaio por conjurador, com duração e recarga limitadas. Não atravessam regiões nem são salvos.
+- Ataques por clique e movimento livre permanecem; maestrias e técnicas de armas, itens, níveis, atributos existentes e saves v14 são mantidos. Personagens novos têm base comum de vida/mana/armadura antes dos efeitos raciais e equipamentos. A mudança não determina a origem divina das tradições, reservada à história futura.
 
 ## Novidades 1.31.0 — Povos e Ofícios
 

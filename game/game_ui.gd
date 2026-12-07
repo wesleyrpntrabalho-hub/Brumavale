@@ -16,6 +16,7 @@ const AI = preload("res://game/enemy_ai.gd")
 const LootRules = preload("res://game/loot_rules.gd")
 const Biomes = preload("res://game/biomes.gd")
 const Classes = preload("res://game/class_rules.gd")
+const Lineages = preload("res://game/lineage_rules.gd")
 const Ancestry=preload("res://game/ancestry_rules.gd")
 const Trials = preload("res://game/trial_rules.gd")
 const Tracker = preload("res://game/quest_tracker.gd")
@@ -92,7 +93,7 @@ var _title_time := 0.0
 
 var avatar_texture_provider: Callable
 
-var _avatar := {"name": "Ari", "race":"human", "heritage":"0", "bodyType":"1", "classId": "guardian", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77", "accent":"#c69a62", "eyes":"#b5c9b5", "hairStyle":"classic", "detail":"none"}
+var _avatar := {"name": "Ari", "race":"human", "heritage":"0", "bodyType":"1", "classId": "guardian", "starterWeapon":"sword", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77", "accent":"#c69a62", "eyes":"#b5c9b5", "hairStyle":"classic", "detail":"none"}
 var _state: Dictionary = {}
 var _class_buttons: Dictionary = {}
 var _race_buttons: Dictionary = {}
@@ -330,10 +331,9 @@ func update_state(state: Dictionary) -> void:
 		return
 	var player: Dictionary = state.player
 	var avatar: Dictionary = player.get("avatar", {})
-	var spec: Dictionary = Content.CLASSES.get(avatar.get("classId", "guardian"), {})
 	_player_name.text = str(avatar.get("name", "Andarilho"))
 	_player_class.text = "%s · Nv. %d" % [Lore.race(avatar).name, player.get("level", 1)]
-	_player_class.tooltip_text=str(spec.get("name","Aventureiro"))+" · "+Lore.race(avatar).name
+	_player_class.tooltip_text=Lineages.tradition(avatar.get("race","human"))+" · "+Lore.race(avatar).name
 	var avatar_key := str(avatar)
 	if _player_portrait_key != avatar_key:
 		_player_portrait_key = avatar_key
@@ -593,7 +593,7 @@ func _build_menu() -> void:
 	_menu_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	title_block.add_child(_menu_title)
 	title_block.add_child(_wrap("CONTEÚDO "+Content.CONTENT_VERSION+" · CRÔNICAS DO VALE",12,GOLD))
-	title_block.add_child(_wrap("Escolha um povo, sua classe e seus traços. Cada ancestralidade tem uma cidade natal e um dom próprio.", 15, QUIET))
+	title_block.add_child(_wrap("Escolha sua raça, arma inicial e traços. Cada raça tem cidade natal, dom e magias próprias.", 15, QUIET))
 	var page := PanelContainer.new()
 	page.add_theme_stylebox_override("panel", _box(Color("1a232aed"), BORDER, 1, 5, 14))
 	_editor_body.add_child(page)
@@ -624,7 +624,7 @@ func _build_menu() -> void:
 	_name_field.text_submitted.connect(func(_text: String): _submit_character())
 	form.add_child(_name_field)
 	form.add_child(_wrap("1 · ESCOLHA SEU POVO",13,GOLD))
-	form.add_child(_wrap("Selecione uma das 12 ancestralidades. A classe é independente da raça.",12,QUIET))
+	form.add_child(_wrap("Selecione uma das 12 ancestralidades. A raça define suas magias, não limita suas armas.",12,QUIET))
 	var race_row: HBoxContainer
 	var index:=0
 	for id in Living.RACES:
@@ -638,11 +638,11 @@ func _build_menu() -> void:
 		index+=1
 	_race_description=_wrap("",13,QUIET)
 	form.add_child(_race_description)
-	form.add_child(_wrap("2 · CLASSE DE COMBATE", 13, GOLD))
+	form.add_child(_wrap("2 · ARMA INICIAL", 13, GOLD))
 	var choices := _box_row(5)
 	form.add_child(choices)
 	for class_id in ["guardian", "scout", "mystic"]:
-		var option := _character_card(Content.CLASSES[class_id].name,["Corpo a corpo","À distância","Magia"][["guardian","scout","mystic"].find(class_id)],_select_class.bind(class_id),_class_card_art,class_id,GOLD)
+		var option := _character_card(Lineages.WEAPON_NAMES[class_id],["Corpo a corpo","À distância","Canalizador"][["guardian","scout","mystic"].find(class_id)],_select_class.bind(class_id),_class_card_art,class_id,GOLD)
 		_class_buttons[class_id] = option
 		choices.add_child(option)
 	_class_description = _wrap("", 13, QUIET)
@@ -821,6 +821,7 @@ func _select_race(id: String) -> void:
 
 func _select_class(id: String) -> void:
 	_avatar.classId = id
+	_avatar.starterWeapon=Lineages.STARTER_WEAPONS[id]
 	_update_creator()
 
 
@@ -844,7 +845,7 @@ func _update_creator() -> void:
 		if _skin_option.get_item_metadata(i)==_avatar.skin:_skin_option.select(i)
 	_heritage_option.select(int(_avatar.get("heritage","0")))
 	_body_option.select(int(_avatar.get("bodyType","1")))
-	_creator_identity.text=Living.RACES[_avatar.race].name+" · "+Content.CLASSES[_avatar.classId].name+"\n"+Content.MAPS[Content.HOMELANDS.city_for(_avatar.race)].name+"\n✧ "+Ancestry.power(_avatar.race).name
+	_creator_identity.text=Living.RACES[_avatar.race].name+" · "+Lineages.WEAPON_NAMES[_avatar.classId]+"\n"+Content.MAPS[Content.HOMELANDS.city_for(_avatar.race)].name+"\n✧ "+Lineages.tradition(_avatar.race)
 	if _creator_cache_class!=_avatar.classId:
 		_creator_cache_class=_avatar.classId
 		for id in _race_card_art:
@@ -863,13 +864,12 @@ func _update_creator() -> void:
 			if APPEARANCE_CHOICES[key][i][0]==_avatar[key]: _style_options[key].select(i)
 	for id in _race_buttons: _race_buttons[id].set_pressed_no_signal(id==_avatar.race)
 	var power:=Ancestry.power(_avatar.race)
-	_race_description.text=Living.RACES[_avatar.race].description+"\nCidade natal: "+Content.MAPS[Content.HOMELANDS.city_for(_avatar.race)].name+"\nDOM INATO • "+power.name+": "+power.desc+" Recarga: %.0fs."%power.delay
+	_race_description.text=Living.RACES[_avatar.race].description+"\nCidade natal: "+Content.MAPS[Content.HOMELANDS.city_for(_avatar.race)].name+"\nDOM INATO • "+power.name+": "+power.desc+" Recarga: %.0fs."%power.delay+"\nMAGIAS • "+Lineages.tradition(_avatar.race)+": "+Lineages.skills(_avatar.race)[0].name+" (Nv. 1), "+Lineages.skills(_avatar.race)[1].name+" (Nv. 5). Mais poderes até Nv. 35."
 	for id in _class_buttons:
 		_class_buttons[id].set_pressed_no_signal(id == _avatar.classId)
 	for swatch in _swatches:
 		swatch.button.set_pressed_no_signal(_avatar[swatch.key] == swatch.hex)
-	var spec: Dictionary = Content.CLASSES[_avatar.classId]
-	_class_description.text = str(spec.description)
+	_class_description.text = "A arma define o ataque básico. Pode trocar de arma quando quiser; suas magias raciais não mudam."
 	_set_portrait(_hero_preview, _avatar)
 
 
@@ -1045,7 +1045,7 @@ func _racial_slot()->void:
 
 func _class_slot(index:int)->void:
 	var player:Dictionary=_state.get("player",{})
-	var list:Array=Classes.SKILLS.get(player.get("avatar",{}).get("classId","guardian"),[])
+	var list:Array=Lineages.skills(player.get("avatar",{}).get("race","human"))
 	if index<list.size():_command("class_skill",list[index].id)
 
 
@@ -1066,7 +1066,7 @@ func _hotbar_action(slot: String) -> void:
 func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 	var cds:Dictionary=state.get("cooldowns",{})
 	var guest:bool=state.get("network",{}).get("mode")=="client"
-	var list:Array=Classes.SKILLS.get(player.get("avatar",{}).get("classId","guardian"),[])
+	var list:Array=Lineages.skills(player.get("avatar",{}).get("race","human"))
 	for i in range(6):
 		var button:Button=_hotbar["class"+str(i)]
 		button.visible=i<list.size()
@@ -1077,7 +1077,8 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 		button.text="Nv.%d"%spec.level if locked else ("%s %.0fs"%[spec.short,ceilf(cooldown)] if cooldown>0 else spec.short)
 		button.tooltip_text="%s · Nível %d · %d mana · %s"%[spec.name,spec.level,spec.cost,spec.desc]
 		button.disabled=locked or cooldown>0 or float(cds.get("skill",0))>0 or player.mana<spec.cost or player.get("afflictions",{}).has("shock")
-		if spec.has("heal"):button.disabled=button.disabled or player.hp>=player.maxHp
+		if spec.has("heal"):button.disabled=button.disabled or (player.hp>=player.maxHp and not (spec.get("cleanse",false) and (player.get("afflictions",{}).has("burn") or player.get("afflictions",{}).has("venom"))))
+		if spec.has("manaGain"):button.disabled=button.disabled or player.mana>=player.maxMana
 	var racial:=Ancestry.power(player.avatar.get("race","human"))
 	var racial_cd:float=float(state.get("classCooldowns",{}).get(racial.id,0))
 	var rb:Button=_hotbar.racial
@@ -1479,7 +1480,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("◎ Grupo online",toggle_panel.bind("coop")))
 			_panel_body.add_child(_button("Ativar som" if _state.get("muted",false) else "Silenciar som",_command.bind("sound")))
 			_panel_body.add_child(_wrap("Toque no chão para andar. Toque em alguém para conversar, num monstro para atacar ou num prêmio para coletar."))
-			_panel_body.add_child(_wrap("Teclado · WASD ou setas para andar, clique no inimigo para atacar, 1–6 para poderes de classe, E para interagir, B para a mochila, J para o diário, H/N para poções e U para a runa.", 13, QUIET))
+			_panel_body.add_child(_wrap("Teclado · WASD ou setas para andar, clique no inimigo para atacar, 1–6 para magias raciais, E para interagir, B para a mochila, J para o diário, H/N para poções e U para a runa.", 13, QUIET))
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
 			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
 			_panel_body.add_child(_button("Salvar e voltar ao início", _command.bind("return_menu")))
@@ -1521,10 +1522,10 @@ func _render_skills(player: Dictionary) -> void:
 	var mastery: Dictionary = player.get("mastery",{})
 	var skills: Dictionary = player.get("skills",{})
 	var weapon: String = Content.ITEMS[player.equipment.weapon].get("branch","sword")
-	var class_id:String=player.avatar.classId
-	_panel_body.add_child(_label(Content.CLASSES[class_id].name+" · Poderes de classe",20,GOLD,true))
-	_panel_body.add_child(_wrap("Toque no inimigo para atacar automaticamente com "+Classes.BASIC[class_id].name+". Toque no chão para andar sem perder o alvo. As magias são liberadas pelo nível e usam mana.",13,QUIET))
-	for spec in Classes.SKILLS[class_id]:
+	var race:String=player.avatar.get("race","human")
+	_panel_body.add_child(_label(Living.RACES[race].name+" · "+Lineages.tradition(race),20,GOLD,true))
+	_panel_body.add_child(_wrap("Toque no inimigo para atacar com a arma equipada. Toque no chão para andar sem perder o alvo. As magias são próprias da raça e liberadas por nível, independentemente da arma.",13,QUIET))
+	for spec in Lineages.skills(race):
 		var card:=_entry_body(_panel_body,GOLD if level>=spec.level else Color("899678"))
 		card.add_child(_wrap(("%s · "%("✓" if level>=spec.level else "Nv.%d"%spec.level))+spec.name,15,GOLD))
 		card.add_child(_wrap("%s · %d mana · %.1fs de recarga"%[spec.desc,spec.cost,spec.delay],13,QUIET))
@@ -1532,7 +1533,7 @@ func _render_skills(player: Dictionary) -> void:
 	_panel_body.add_child(_label("Dom inato · "+Living.RACES[player.avatar.race].name,18,GOLD,true))
 	_panel_body.add_child(_wrap(racial.name+" · "+racial.desc+" · %d mana · %.0fs de recarga"%[racial.cost,racial.delay],14,GOLD))
 	_panel_body.add_child(_label("Maestria de equipamentos",18,GOLD,true))
-	_panel_body.add_child(_wrap("As maestrias e especializações antigas são preservadas. Acertos e poderes de classe continuam treinando a arma equipada.",13,QUIET))
+	_panel_body.add_child(_wrap("As maestrias e especializações antigas são preservadas. Os acertos com a arma e suas técnicas treinam a maestria. As magias raciais evoluem pelo nível.",13,QUIET))
 	var active_discipline:Dictionary=player.get("discipline",{})
 	_panel_body.add_child(_wrap("Especialização atual: "+("Neutra" if active_discipline.is_empty() else Model.Discipline.name_of(active_discipline.branch,active_discipline.path))+". Mude apenas fora de combate, após as recargas. A evolução começa no nível 10 e maestria 5.",13,GOLD))
 	var neutral:=_button("✓ Postura neutra" if active_discipline.is_empty() else "Voltar à postura neutra",_command.bind("select_discipline",{"branch":"","path":""}),34)
@@ -2352,7 +2353,7 @@ func _render_commerce(p: Dictionary) -> void:
 
 
 func _render_appearance(p: Dictionary) -> void:
-	_panel_body.add_child(_wrap("Personalize a aparência em uma cidade segura. Não altera classe, raça, atributos, experiência ou equipamentos.",14,QUIET))
+	_panel_body.add_child(_wrap("Personalize a aparência em uma cidade segura. Não altera raça, atributos, experiência ou equipamentos.",14,QUIET))
 	var preview:=_texture()
 	preview.custom_minimum_size=Vector2(100,112)
 	_panel_body.add_child(preview)
@@ -2738,7 +2739,7 @@ func _render_identity(player: Dictionary) -> void:
 	_panel_body.add_child(_label(ancestry.symbol+"  "+ancestry.name,24,Color(ancestry.color),true))
 	_panel_body.add_child(_wrap(ancestry.description,15,QUIET))
 	_panel_body.add_child(_wrap("Cidade natal: "+Content.MAPS[player.get("birthplace","village")].name,14,GOLD))
-	_panel_body.add_child(_wrap("Nível %d · %s · Ataque %d · Defesa %d" % [player.level,Content.CLASSES[player.avatar.classId].name,player.attack,player.defense],14,GOLD))
+	_panel_body.add_child(_wrap("Nível %d · %s · Ataque %d · Defesa %d" % [player.level,Lineages.tradition(player.avatar.race),player.attack,player.defense],14,GOLD))
 	var racial:=Ancestry.power(player.avatar.race)
 	_panel_body.add_child(_wrap("Dom inato: "+racial.name+" · "+racial.desc,14,GOLD))
 	_panel_body.add_child(_label("Testes de aventura · d20",18,GOLD,true))

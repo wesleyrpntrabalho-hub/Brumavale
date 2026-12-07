@@ -412,6 +412,10 @@ func _rebuild_actors(player: Dictionary, hero_position: Vector2) -> void:
 	for guest in _state.get("party",[]):
 		var key: String = "party:"+str(guest.get("peer",0))
 		_actors.append({"kind":"guest","foot":_foot(_position(key,guest)),"data":guest,"frame":_walk_phase(key)})
+	for summon in _state.get("summons",{}).values():
+		if view_rect.has_point(_foot(_at(summon))):
+			var key:String=summon.id
+			_actors.append({"kind":"summon","foot":_foot(_position(key,summon)),"data":summon,"frame":_walk_phase(key)})
 	var ally:Dictionary=_state.get("ally",{})
 	if not ally.is_empty() and view_rect.has_point(_foot(_at(ally))):
 		var key:String="ally:"+str(ally.id)
@@ -784,6 +788,10 @@ func _draw_foreground() -> void:
 				_draw_afflictions(foot,actor.data)
 				if actor.kind == "guest":
 					_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-12,-28),str(appearance.get("name","Aliado")).left(12),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#87e2e2"))
+			"summon":
+				_draw_hero(foot,actor.data.avatar,str(actor.data.facing),int(actor.frame))
+				_overlay.draw_arc(foot-Vector2(0,3),9,0,TAU,20,Color("#aa9fea"),1.2)
+				_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-40,-30),"%s · %ds"%[actor.data.avatar.name,ceili(actor.data.left)],HORIZONTAL_ALIGNMENT_CENTER,80,7,Color("#bcb1ef"))
 			"ally":
 				_draw_hero(foot,actor.data.avatar,str(actor.data.facing),int(actor.frame))
 				_draw_equipment(foot,actor.data)
@@ -1055,6 +1063,9 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	else:
 		var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
 		_draw_new_monster(foot,spec,boss,frame)
+	if _state.get("possessions",{}).has(enemy.id):
+		_overlay.draw_arc(foot-Vector2(0,4),12,0,TAU,24,Color("#e086ec"),1.5)
+		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-35,-40),"POSSESSÃO · %ds"%ceili(_state.possessions[enemy.id].left),HORIZONTAL_ALIGNMENT_CENTER,70,8,Color("#e3a3ee"))
 	if enemy.has("trialEvent"):
 		_overlay.draw_arc(foot-Vector2(0,4),13,0,TAU,24,Color("#72cecb"),1.6)
 		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-30,-48),"PROVAÇÃO",HORIZONTAL_ALIGNMENT_CENTER,60,8,Color("#a6e8e2"))

@@ -3,6 +3,7 @@ set -euo pipefail
 # This runner-only build is never published. It contains the same gameplay,
 # but starts a deterministic test scene instead of the release launcher.
 mkdir -p dist
+if [ "${1:-}" = "build" ]; then
 sed -e 's/^extends SceneTree$/extends Node/' \
     -e 's/^func _initialize()/func _ready()/' \
     -e 's/root\.add_child(main)/get_tree().root.add_child(main)/' \
@@ -30,7 +31,24 @@ export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
 godot --headless --editor --import --quit
 godot --headless --export-debug Android dist/Brumavale-runtime.apk
 test -s dist/Brumavale-runtime.apk
-adb install -r dist/Brumavale-runtime.apk
+exit 0
+fi
+if [ "${1:-}" != "run" ]; then echo "Use build or run"; exit 2; fi
+test -s dist/Brumavale-runtime.apk
+# The editor can shut down its own ADB server, so build before the emulator
+# starts. Reconnect explicitly if the emulator is still registering.
+adb start-server
+adb reconnect offline || true
+timeout 90 adb wait-for-device
+adb devices -l
+installed=0
+for _ in $(seq 1 5); do
+    if adb install -r dist/Brumavale-runtime.apk; then installed=1; break; fi
+    sleep 3
+    adb reconnect offline || true
+    timeout 30 adb wait-for-device
+done
+test "$installed" -eq 1
 adb logcat -c
 adb shell monkey -p org.brumavale.rpg -c android.intent.category.LAUNCHER 1
 success=0

@@ -57,6 +57,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_journey.gd
           timeout 90 godot --headless --script tests/test_tracker.gd
           timeout 90 godot --headless --script tests/test_enemy_ai.gd
+          timeout 120 godot --headless --script tests/test_instinct.gd
           timeout 90 godot --headless --script tests/test_spoils.gd
           timeout 90 godot --headless --script tests/test_trade.gd
           timeout 90 godot --headless --script tests/test_calendar.gd
@@ -154,4 +155,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.34.0 • Fundamentos • conteúdo $REVISION" --notes "Auditoria das 108 habilidades, 36 combinações iniciais, progressão até nível 100 e 92 transições. Correções de efeitos em área, alcance visual, duração defensiva, interação e rastreador de alvos possuídos. Preserva raças, cidades, campanha, arte e saves v14. Atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.35.0 • Instinto • conteúdo $REVISION" --notes "17 espécies com funções táticas: orcs em formação e cura interrompível, goblins em flancos e ácido, dragões com sopros, necromantes com esqueletos temporários, predadores que perseguem feridos e chefes em fases. Preserva atributos básicos, campanha, mapas, magias, eventos e saves v14. Atualização automática." --latest

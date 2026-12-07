@@ -388,7 +388,13 @@ func update_state(state: Dictionary) -> void:
 				var advice:String=Rules.weakness_brief(str(enemy.type))
 				if float(enemy.get("warning",0))>0:
 					advice="! "+AI.MOVES.get(enemy.get("warningKind","burst"),AI.MOVES.burst).name+" · "+AI.MOVES.get(enemy.get("warningKind","burst"),AI.MOVES.burst).hint
+				elif float(enemy.get("aiCastTime",0))>0:
+					advice="! "+AI.MOVES.get(enemy.get("aiCastKind","raise"),AI.MOVES["raise"]).name+" · interrompa"
 				elif float(enemy.get("shotTimer",0))>0: advice="! Disparo · saia da marca"
+				elif enemy.get("aiGuarding",false):advice="Vanguarda · protege o xamã"
+				elif enemy.get("aiHunt",false):advice="Predador · persegue feridos"
+				elif int(enemy.get("aiPhaseStage",1))>=2:advice="Fase %d · "%int(enemy.aiPhaseStage)+advice
+				if enemy.get("aiSummoned",false):advice="Invocação temporária · sem espólio"
 				_target_label.text = "%s · %d/%d PV\n%s" % [(Lore.enemy_name(enemy,enemy_spec.get("name","Alvo")) if enemy.has("legendaryEvent") or enemy.has("trialEvent") else ("Ameaça: "+enemy_spec.get("name","Alvo") if enemy.get("eventEnemy",false) else Lore.enemy_name(enemy,enemy_spec.get("name", "Alvo")))), enemy.get("hp", 0), enemy.get("maxHp", 0), advice]
 				_target_label.tooltip_text = Rules.family_name(enemy.type)+" · "+Biomes.rank_name(enemy)+" · "+str(enemy.get("encounter_lore",""))+"\nFraquezas: "+Rules.affinity_text(enemy.type,true)+"\nResistências: "+Rules.affinity_text(enemy.type,false)+"\nAtaque: "+Rules.element_name(Rules.attack_element(enemy.type))+"\n"+AI.description(enemy.type)
 				found_target = true

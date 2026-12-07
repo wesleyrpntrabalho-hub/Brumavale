@@ -145,11 +145,13 @@ func tick(seconds: float) -> void:
 	_auto_attack()
 	if state.notice!=null:return
 	var active_map: String = state.mapId
-	for enemy in state.enemies:
-		_update_enemy(enemy, dt)
+	_prune_enemy_minions(dt)
+	for enemy in state.enemies.duplicate():
+		if not enemy.get("aiSummoned",false) or _enemy_minion_valid(enemy):_update_enemy(enemy, dt)
 		if state.mapId != active_map or state.notice != null:
 			break
 	if state.mapId==active_map and state.notice==null:
+		_prune_enemy_minions(0.0)
 		_tick_racial_companions(dt)
 		if state.mapId==active_map and state.notice==null: _tick_ally(dt)
 
@@ -1386,6 +1388,11 @@ func _face(actor: Dictionary, to: Vector2i) -> void:
 
 func _defeat_enemy(enemy: Dictionary) -> void:
 	AI.clear_warning(enemy)
+	if enemy.get("aiSummoned",false):
+		enemy.alive=false
+		if state.targetId==enemy.id:_clear_combat_target()
+		_effect("skill",enemy,"Desfeito")
+		return
 	if enemy.has("trialEvent"):
 		_trial_defeat(enemy)
 		return
@@ -1735,11 +1742,11 @@ func _enemy_step(enemy:Dictionary,goal:Vector2i,home:Vector2i,leash:int,retreat:
 
 func _alert_pack(enemy:Dictionary,player_pos:Vector2i)->void:
 	var family:String=AI.PACKS.get(enemy.type,"")
-	if family.is_empty() or Biomes.opt_in(enemy) or enemy.get("eventEnemy",false) or enemy.get("aiAlert",false): return
+	if family.is_empty() or Biomes.opt_in(enemy) or enemy.get("eventEnemy",false) or enemy.get("aiSummoned",false) or state.possessions.has(enemy.id) or enemy.get("aiAlert",false): return
 	enemy.aiAlert=true
 	var origin:Vector2i=_point(enemy)
 	for ally in state.enemies:
-		if ally.id==enemy.id or not ally.alive or Biomes.opt_in(ally) or ally.get("eventEnemy",false) or AI.PACKS.get(ally.type,"")!=family or float(ally.get("aiMemory",0))>0: continue
+		if ally.id==enemy.id or not ally.alive or Biomes.opt_in(ally) or ally.get("eventEnemy",false) or ally.get("aiSummoned",false) or state.possessions.has(ally.id) or AI.PACKS.get(ally.type,"")!=family or float(ally.get("aiMemory",0))>0: continue
 		if _distance(origin,_point(ally))>3 or not _line_of_sight(origin,_point(ally)): continue
 		var home:=Vector2i(int(ally.homeX),int(ally.homeY))
 		if _distance(home,player_pos)>int(Content.ENEMY_TYPES[ally.type].radius)+3: continue
@@ -1748,6 +1755,130 @@ func _alert_pack(enemy:Dictionary,player_pos:Vector2i)->void:
 		ally.aiAlert=true
 		_effect("skill",ally,"!")
 		break
+
+
+# Tactical cooperation is local, observable, and never activates neutral
+# optional bosses, controlled creatures, or unrelated encounter scripts.
+func _tactical_ally(actor:Dictionary,other:Dictionary,family:String)->bool:
+	return actor.id!=other.id and _racial_target(other) and not Biomes.opt_in(other) and not other.get("eventEnemy",false) and not other.get("aiSummoned",false) and AI.PACKS.get(other.type,"")==family and _distance(_point(actor),_point(other))<=4 and _line_of_sight(_point(actor),_point(other))
+
+
+func _orc_heal_target(caster:Dictionary)->Dictionary:
+	var chosen:Dictionary={}
+	var fraction:=0.70
+	for other in state.enemies:
+		if not _tactical_ally(caster,other,"orcs") or float(other.get("aiMemory",0))<=0:continue
+		var ratio:float=float(other.hp)/float(other.maxHp)
+		if ratio<fraction:
+			chosen=other
+			fraction=ratio
+	return chosen
+
+
+func _start_enemy_cast(enemy:Dictionary,kind:String,target:Dictionary,duration:float)->void:
+	AI.clear_warning(enemy)
+	enemy.aiCastKind=kind
+	enemy.aiCastTarget=target.id if not target.is_empty() else ""
+	enemy.aiCastTime=duration
+	enemy.aiCastTotal=duration
+	enemy.aiTacticWait=14.0 if kind=="mend" else 18.0
+	enemy.attackWait=maxf(enemy.attackWait,duration+0.9)
+	if not target.is_empty():_face(enemy,_point(target))
+	_record(Content.ENEMY_TYPES[enemy.type].name+": "+AI.MOVES[kind].name+"! "+AI.MOVES[kind].hint+".","combat")
+
+
+func _enemy_minion_valid(minion:Dictionary)->bool:
+	if not minion.alive or float(minion.get("aiLife",0))<=0:return false
+	var owner:Dictionary=_find_id(state.enemies,minion.get("aiOwner",""))
+	return _racial_target(owner) and not owner.get("aiReturning",false) and _distance(_point(owner),_point(minion))<=7
+
+
+func _prune_enemy_minions(dt:float)->void:
+	var removing:=false
+	for minion in state.enemies:
+		if not minion.get("aiSummoned",false):continue
+		minion.aiLife=maxf(0,float(minion.aiLife)-dt)
+		if not _enemy_minion_valid(minion):
+			minion.alive=false
+			if state.targetId==minion.id:_clear_combat_target()
+			removing=true
+	if removing:state.enemies=state.enemies.filter(func(e):return not e.get("aiSummoned",false) or e.alive)
+
+
+func _can_raise_enemy(caster:Dictionary)->bool:
+	if int(caster.get("aiTacticUses",0))>=2 or not _trial.is_empty():return false
+	var active:=0
+	for e in state.enemies:
+		if e.get("aiSummoned",false) and e.alive:
+			if e.aiOwner==caster.id:return false
+			active+=1
+	return active<3
+
+
+func _raise_enemy(caster:Dictionary)->bool:
+	if not _can_raise_enemy(caster):return false
+	var origin:=_point(caster)
+	var forbidden:=_adventure_forbidden()
+	var home:=Vector2i(int(caster.homeX),int(caster.homeY))
+	for d in DIRECTIONS:
+		var spot:Vector2i=origin+d
+		if forbidden.has(spot) or not _enemy_cell_free(spot,caster,home,int(Content.ENEMY_TYPES[caster.type].radius)+3):continue
+		var hp:int=clampi(roundi(caster.maxHp*0.18),40,600)
+		var minion:Dictionary={"id":"raised:"+str(caster.id),"type":"wandering_skeleton","x":spot.x,"y":spot.y,"homeX":spot.x,"homeY":spot.y,"rank":"pawn","hp":hp,"maxHp":hp,"alive":true,"facing":"down","moveWait":0.3,"attackWait":1.2,"stun":0.0,"slow":0.0,"respawn":0.0,"afflictions":{},"elementHits":0,"aiSummoned":true,"aiOwner":caster.id,"aiLife":12.0,"encounter_name":"Esqueleto conjurado"}
+		AI.reset(minion)
+		AI.remember(minion,_point(_player),2.0)
+		# Never append to the canonical world array used by v14 saves.
+		state.enemies=state.enemies.duplicate()
+		state.enemies.append(minion)
+		_effect("heal",minion,"Erguido")
+		return true
+	return false
+
+
+func _finish_enemy_cast(enemy:Dictionary)->void:
+	var kind:String=enemy.get("aiCastKind","")
+	var target:Dictionary=_find_id(state.enemies,enemy.get("aiCastTarget",""))
+	AI.clear_warning(enemy)
+	if kind=="mend":
+		if not target.is_empty() and _tactical_ally(enemy,target,"orcs") and float(target.get("aiMemory",0))>0:
+			var restored:int=mini(target.maxHp-target.hp,maxi(1,roundi(target.maxHp*0.10)))
+			if restored>0:
+				target.hp+=restored
+				enemy.aiTacticUses=int(enemy.get("aiTacticUses",0))+1
+				_effect("heal",target,"+%d"%restored)
+	elif kind=="raise" and _within_range(_point(enemy),_point(_player),5) and _raise_enemy(enemy):
+		enemy.aiTacticUses=int(enemy.get("aiTacticUses",0))+1
+
+
+# A vanguard moves between the adventurer and the shaman; paired scouts
+# approach opposite sides. All chosen cells pass the normal collision/leash.
+func _formation_goal(enemy:Dictionary,role:String,hero_pos:Vector2i,home:Vector2i,leash:int)->Vector2i:
+	var origin:=_point(enemy)
+	var family:String="goblins" if role=="ambusher" else "orcs"
+	var other:Dictionary={}
+	for ally in state.enemies:
+		if not _tactical_ally(enemy,ally,family) or float(ally.get("aiMemory",0))<=0:continue
+		if role=="vanguard" and AI.role(ally.type)=="healer" and _distance(_point(ally),hero_pos)<=4:
+			other=ally
+			break
+		if other.is_empty():other=ally
+	if other.is_empty():return hero_pos
+	var anchor:=_point(other)
+	var protecting:bool=role=="vanguard" and AI.role(other.type)=="healer" and _distance(anchor,hero_pos)<=4
+	var best:=hero_pos
+	var score:=-999
+	for d in DIRECTIONS:
+		var pos:Vector2i=(anchor if protecting else hero_pos)+d
+		if protecting and _distance(pos,hero_pos)>=_distance(anchor,hero_pos):continue
+		if not _enemy_cell_free(pos,enemy,home,leash) or not _line_of_sight(pos,hero_pos):continue
+		var value:int=-_distance(pos,origin)*2
+		if protecting:value+=10-_distance(pos,hero_pos)
+		else:value+=_distance(pos,anchor)*4
+		if value>score:
+			best=pos
+			score=value
+	enemy.aiGuarding=protecting and best!=hero_pos
+	return best
 
 
 func _begin_enemy_warning(enemy:Dictionary,kind:String,target:Vector2i,radius:int,duration:float)->bool:
@@ -1776,15 +1907,18 @@ func _resolve_enemy_warning(enemy:Dictionary,spec:Dictionary,player_pos:Vector2i
 	var kind:String=enemy.get("warningKind","burst")
 	var tiles:Array=enemy.get("warningTiles",[])
 	var heavy:bool=kind=="heavy"
+	var ranked:bool=enemy.get("elite",false) or enemy.get("rare",false) or Biomes.legacy_boss(enemy.type,spec) or Biomes.challenge(enemy)
 	var power:float=float(AI.MOVES[kind].mult)*(1.20 if enemy.get("enraged",false) and not heavy else 1.0)
+	if kind=="breath" and not ranked:power*=0.70
 	var hit:bool=tiles.any(func(tile):return _point(tile)==player_pos)
-	state.effects.append({"kind":"enemy_impact","tiles":tiles,"x":enemy.warningX,"y":enemy.warningY,"ttl":0.34,"text":""})
+	state.effects.append({"kind":"enemy_impact","tiles":tiles,"x":enemy.warningX,"y":enemy.warningY,"ttl":0.34,"text":"","element":"poison" if kind=="acid" else (Rules.attack_element(enemy.type) if kind=="breath" else "")})
 	AI.clear_warning(enemy)
 	if heavy: enemy.attackWait=1.5
-	if not heavy:
+	if not heavy and ranked:
 		var cadence:float=float({"general":7.0,"commander":6.0,"watch":6.0,"boss":5.2,"elite":4.6}.get(enemy.get("rank",""),6.0))
-		enemy.specialWait=cadence*0.6 if enemy.get("enraged",false) else cadence
-	if hit: _enemy_hit(enemy,roundi(float(spec.damage)*power),not heavy)
+		enemy.specialWait=cadence*(0.55 if int(enemy.get("aiPhaseStage",1))>=3 else 0.6) if enemy.get("enraged",false) else cadence
+	if not ranked and not heavy:enemy.attackWait=maxf(enemy.attackWait,1.3)
+	if hit: _enemy_hit(enemy,roundi(float(spec.damage)*power),ranked and not heavy,"poison" if kind=="acid" else "",kind=="acid")
 
 
 func _guarded_traveler()->bool:
@@ -1801,7 +1935,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	if enemy.alive and distance>maxi(12,int(spec.radius)+4) and home_distance<2 and enemy.hp==enemy.maxHp and enemy.get("afflictions",{}).is_empty() and float(enemy.get("warning",0))<=0 and float(enemy.get("shotTimer",0))<=0 and float(enemy.get("dot",0))<=0 and float(enemy.get("aiMemory",0))<=0:
 		return
 	if not enemy.alive:
-		if enemy.get("eventEnemy",false) or (spec.respawn<=0 and not Biomes.challenge(enemy)): return
+		if enemy.get("aiSummoned",false) or enemy.get("eventEnemy",false) or (spec.respawn<=0 and not Biomes.challenge(enemy)): return
 		enemy.respawn-=dt
 		if enemy.respawn<=0 and _distance(player_pos,home)>2 and home!=player_pos and not _occupied(home,enemy.id):
 			enemy.x=home.x
@@ -1853,24 +1987,40 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	enemy.attackWait-=dt
 	enemy.aiMemory=maxf(0,float(enemy.get("aiMemory",0))-dt)
 	enemy.aiRetreat=maxf(0,float(enemy.get("aiRetreat",0))-dt)
+	enemy.aiTacticWait=maxf(0,float(enemy.get("aiTacticWait",2.5))-dt)
 	# Stun interrupts ordinary charges/shots; ranked attacks keep their
 	# visible warning and resume after their existing control reduction.
 	if enemy.stun>0:
-		if (float(enemy.get("warning",0))>0 and enemy.get("warningKind","")=="heavy") or (float(enemy.get("shotTimer",0))>0 and not Biomes.opt_in(enemy) and not Biomes.legacy_boss(enemy.type,spec)):
+		if float(enemy.get("aiCastTime",0))>0 or (float(enemy.get("warning",0))>0 and enemy.get("warningKind","") in ["heavy","acid"]) or (float(enemy.get("warning",0))>0 and enemy.get("warningKind","")=="breath" and not Biomes.opt_in(enemy) and not Biomes.legacy_boss(enemy.type,spec)) or (float(enemy.get("shotTimer",0))>0 and not Biomes.opt_in(enemy) and not Biomes.legacy_boss(enemy.type,spec)):
 			AI.clear_warning(enemy)
 			enemy.attackWait=maxf(enemy.attackWait,0.9)
 		return
 	var reach:int=Rules.reach(enemy.type)
 	var style:String=AI.style(enemy.type)
+	var role:String=AI.role(enemy.type)
+	var scripted:bool=enemy.get("eventEnemy",false) or enemy.has("legendaryEvent") or enemy.has("trialEvent")
 	var leash:int=int(spec.radius)+3
 	var visible:bool=distance<=maxi(int(spec.radius),reach) and _line_of_sight(origin,player_pos)
 	var special:bool=enemy.get("elite",false) or enemy.get("rare",false) or Biomes.legacy_boss(enemy.type,spec) or Biomes.challenge(enemy)
 	if special:
+		var phase_stage:int=3 if not scripted and enemy.hp<=enemy.maxHp*0.25 and enemy.get("rank","") in ["boss","story"] else (2 if enemy.hp<=enemy.maxHp*0.5 else 1)
+		if phase_stage>int(enemy.get("aiPhaseStage",1)):
+			enemy.aiPhaseStage=phase_stage
+			enemy.aiPhase=0
+			enemy.specialWait=0.0
+			if phase_stage==3:_record(Biomes.rank_name(enemy)+" entrou na fase final! Novos padrões de ataque.","combat")
 		if enemy.hp<=enemy.maxHp*0.5 and not enemy.get("enraged",false):
 			enemy.enraged=true
 			enemy.specialWait=0.0
 			_record(Biomes.rank_name(enemy)+" entrou em fúria! Ataques mais frequentes.","combat")
 		enemy.specialWait=float(enemy.get("specialWait",5.0))-dt
+	if float(enemy.get("aiCastTime",0))>0:
+		if home_distance>=leash or distance>6 or not _line_of_sight(origin,player_pos):
+			AI.clear_warning(enemy)
+			return
+		enemy.aiCastTime=maxf(0,float(enemy.aiCastTime)-dt)
+		if enemy.aiCastTime<=0:_finish_enemy_cast(enemy)
+		return
 	if float(enemy.get("warning",0))>0:
 		enemy.warning=maxf(0,float(enemy.warning)-dt)
 		if enemy.warning<=0: _resolve_enemy_warning(enemy,spec,player_pos)
@@ -1889,14 +2039,31 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	if home_distance>=leash: enemy.aiReturning=true
 	if enemy.get("aiReturning",false) and home_distance<=1: enemy.aiReturning=false
 	var returning:bool=enemy.get("aiReturning",false)
+	if returning or not visible:enemy.aiGuarding=false
+	enemy.aiHunt=not returning and role=="predator" and _player.hp<=_player.maxHp*0.35 and (visible or float(enemy.get("aiMemory",0))>0)
 	if visible and not returning:
-		AI.remember(enemy,player_pos,AI.memory(enemy.type))
+		AI.remember(enemy,player_pos,AI.memory(enemy.type)+(2.0 if enemy.aiHunt else 0.0))
 		if distance<=3: _alert_pack(enemy,player_pos)
 	elif float(enemy.aiMemory)<=0:
 		enemy.aiAlert=false
 	if not returning:
+		if not scripted and _trial.is_empty() and not enemy.get("aiSummoned",false) and visible and enemy.aiTacticWait<=0:
+			if role=="healer" and int(enemy.get("aiTacticUses",0))<2:
+				var wounded:Dictionary=_orc_heal_target(enemy)
+				if not wounded.is_empty():
+					_start_enemy_cast(enemy,"mend",wounded,1.2)
+					return
+			elif role=="necromancer" and _can_raise_enemy(enemy):
+				_start_enemy_cast(enemy,"raise",{},1.5)
+				return
+			elif role=="alchemist" and distance<=4 and _begin_enemy_warning(enemy,"acid",player_pos,1,1.15):
+				enemy.aiTacticWait=9.0
+				return
+			elif role=="dragon" and not special and distance<=4 and _begin_enemy_warning(enemy,"breath",player_pos,2,1.5):
+				enemy.aiTacticWait=10.0
+				return
 		if special and distance<=5 and visible and enemy.specialWait<=0:
-			var sequence:Array=AI.sequence(str(enemy.get("rank","story")))
+			var sequence:Array=AI.sequence(str(enemy.get("rank","story"))) if scripted else AI.boss_pattern(enemy.type,str(enemy.get("rank","story")),int(enemy.get("aiPhaseStage",1)))
 			var phase:int=int(enemy.get("aiPhase",0))
 			var kind:String=sequence[phase%sequence.size()]
 			var radius:int=3 if enemy.get("enraged",false) or enemy.get("rank","")=="elite" else 2
@@ -1923,10 +2090,16 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			if _enemy_step(enemy,player_pos,home,leash,true): return
 		if distance==1 or (reach>1 and distance<=reach and visible): return
 	if enemy.moveWait>0: return
-	enemy.moveWait=spec.speed*(1.8 if enemy.slow>0 else 1.0)
+	enemy.moveWait=spec.speed*(1.8 if enemy.slow>0 else 1.0)*(0.78 if enemy.aiHunt else 1.0)
 	var remembered:bool=float(enemy.aiMemory)>0 and not returning
 	var goal:Vector2i=Vector2i(int(enemy.get("aiX",home.x)),int(enemy.get("aiY",home.y))) if remembered else home
-	if not remembered and home_distance<2: return
+	if not remembered and home_distance<2:
+		if role in ["healer","necromancer"]:
+			enemy.aiTacticUses=0
+		return
+	enemy.aiGuarding=false
+	if visible and not returning and not scripted and role in ["vanguard","ambusher"] and distance<=5:
+		goal=_formation_goal(enemy,role,player_pos,home,leash)
 	if origin==goal:
 		enemy.aiMemory=0.0
 		return
@@ -3175,12 +3348,13 @@ func _tick_player_afflictions(dt: float) -> void:
 		if entry.left<=0: _player.afflictions.erase(code)
 
 
-func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false) -> void:
+func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false, override_element:String="",force_status:bool=false) -> void:
 	if _guarded_traveler(): return
-	var element: String = Rules.attack_element(enemy.type)
+	var element: String = Rules.attack_element(enemy.type) if override_element.is_empty() else override_element
 	var resist: float = Rules.resistance(_player,element,Content.ITEMS)
 	var spec: Dictionary = Content.ENEMY_TYPES[enemy.type]
 	var scaled: int = Biomes.regional_damage(_terrain,spec,raw)
+	if enemy.get("aiSummoned",false):scaled=maxi(1,roundi(scaled*0.55))
 	var damage: int = maxi(1,roundi(_mitigated_damage(roundi(scaled*Biomes.rank_damage(enemy)),boss,Biomes.damage_floor(enemy))*(1.0-resist)))
 	var avoided: bool = state.cooldowns.evade>0
 	var map_before: String = state.mapId
@@ -3192,7 +3366,7 @@ func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false) -> void:
 	if avoided or state.mapId!=map_before or state.notice!=null or element=="physical": return
 	enemy.elementHits = int(enemy.get("elementHits",0))+1
 	# Repeated contact or a special attack creates a predictable threat.
-	if not boss and int(enemy.elementHits)%3!=0: return
+	if not boss and not force_status and int(enemy.elementHits)%3!=0: return
 	match element:
 		"fire": _set_status(_player,"burn",4.0,maxi(1,mini(ceili(_player.maxHp*0.045),ceili(raw*0.14))))
 		"poison": _set_status(_player,"venom",5.0,maxi(1,mini(ceili(_player.maxHp*0.04),ceili(raw*0.12))))
@@ -3876,7 +4050,10 @@ func _trial_defeat(enemy:Dictionary)->void:
 func _sync_adventure() -> void:
 	var a: Dictionary=_player.adventure.active
 	state.adventureSites=[]
+	var raised:Array=state.enemies.filter(func(e):return e.get("aiSummoned",false) and e.alive)
 	state.enemies=_worlds[state.mapId].enemies.duplicate()
+	state.enemies.append_array(raised)
+	_prune_enemy_minions(0.0)
 	if not a.is_empty() and a.map==state.mapId:
 		state.adventureSites.append(Adventure.marker(a))
 		if a.stage=="combat" and a.has("enemy"):
@@ -4274,7 +4451,7 @@ func _racial_target(enemy:Dictionary)->bool:
 	return not enemy.is_empty() and enemy.alive and not Biomes.neutral(enemy) and not state.possessions.has(enemy.id)
 
 func _can_possess(enemy:Dictionary,owner:String)->bool:
-	if not _racial_target(enemy) or enemy.get("rank","pawn")!="pawn" or enemy.get("elite",false) or enemy.get("rare",false) or enemy.get("eventEnemy",false) or enemy.has("legendaryEvent") or enemy.has("trialEvent") or Biomes.legacy_boss(enemy.type,Content.ENEMY_TYPES[enemy.type]):return false
+	if not _racial_target(enemy) or enemy.get("aiSummoned",false) or enemy.get("rank","pawn")!="pawn" or enemy.get("elite",false) or enemy.get("rare",false) or enemy.get("eventEnemy",false) or enemy.has("legendaryEvent") or enemy.has("trialEvent") or Biomes.legacy_boss(enemy.type,Content.ENEMY_TYPES[enemy.type]):return false
 	for control in state.possessions.values():
 		if control.owner==owner:return false
 	return not _town()

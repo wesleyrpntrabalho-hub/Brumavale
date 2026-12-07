@@ -1,6 +1,16 @@
-# BRUMAVALE — 1.34.0: Fundamentos
+# BRUMAVALE — 1.35.0: Instinto
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.35.0 — Instinto
+
+- 17 espécies com funções táticas adicionais: orcs, goblins, dragões, necromantes e predadores. Conservam os quatro estilos de movimento anteriores e as afinidades elementais. Nenhum aumento global de PV, dano, XP ou loot.
+- Orcs: guerreiro e campeão podem ocupar um flanco ou interpor-se entre o jogador e o xamã. Xamãs curam 10% dos PV de um aliado engajado, abaixo de 70%, após canalizar por 1,2s (14s de recarga e até duas curas por encontro). Arqueiros conservam ataques telegrafados à distância. Não há cura de vigias opcionais ou inimigos possuídos.
+- Goblins: batedores buscam flancos distintos do aliado engajado; alquimistas anunciam frascos corrosivos que causam veneno se o jogador permanecer na área marcada. Sem emboscadas invisíveis ou dano inevitável.
+- Dragões jovens e adultos anunciam um corredor de sopro de 1,5s; chefes dracônicos alternam sopro, varredura de asas e demais padrões. Paredes bloqueiam marcas e os alvos não são reajustados durante a preparação.
+- Necromantes e liches anunciam uma invocação de 1,5s, interrompível. Esqueletos conjurados duram 12s, têm PV e dano limitados, não concedem XP, ouro, loot, contagem de missão ou bestiário. Um por conjurador, máximo de três simultâneos e duas invocações por encontro. Desaparecem com a morte, possessão ou retirada do invocador, ao sair da região ou carregar um save.
+- Lobos, raposas glaciais e feras do Vazio intensificam a perseguição com o jogador abaixo de 35% de PV; obedecem à visão, colisões e limite territorial. Chefes variam o repertório aos 50% e 25% de vida, sem alterar os roteiros próprios de eventos e provações.
+- Indicadores pixelados de conjuração, impacto elemental, duração dos esqueletos e fase no alvo; bestiário descreve funções táticas. Preserva a direção de arte, as 108 habilidades ancestrais, cidades, história e saves v14. [Detalhes técnicos e limites](docs/instinto-1.35.md).
 
 ## Novidades 1.34.0 — Fundamentos
 

@@ -45,6 +45,7 @@ static func buy_price(merchant: String,id: String,item: Dictionary,player: Dicti
 	var region_id:String=str(shop.get("region",""))
 	if item.get("kind")=="consumable" and not region_id.is_empty():
 		factor*=Chronicle.market_factor(region_id,player)*Politics.market_factor(region_id,player)
+		if region_id=="harbor" and player.get("era",{}).get("ending","") in ["seal","free"]:factor*=0.94 if player.era.ending=="seal" else 0.90
 	# All market buybacks and regional orders remain below the purchase price.
 	return maxi(ceili(int(item.get("sell",0))*maxf(floor_factor,1.5))+1,roundi(base*factor*(1.0-discount)))
 

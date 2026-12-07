@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## BRUMAVALE — conteúdo do universo original.
-const CONTENT_VERSION = "1.42.1"
+const CONTENT_VERSION = "1.50.0"
 
 const BASE_MAPS = {
 	"village": {
@@ -7317,6 +7317,7 @@ const HOMELANDS=preload("res://game/homelands.gd")
 const TERRITORIES=preload("res://game/territories.gd")
 const CITY_IDENTITY=preload("res://game/city_identity.gd")
 const REGIONAL=preload("res://game/regional_economy.gd")
+const AGE_WORLD=preload("res://game/age_world.gd")
 const SECRET_DUNGEONS=preload("res://game/secret_dungeons.gd")
 const CIVILIZATIONS=preload("res://game/civilization_rules.gd")
 static var MAPS: Dictionary = _expanded_maps()
@@ -7352,6 +7353,7 @@ static func _expanded_maps() -> Dictionary:
 	HOMELANDS.decorate(result)
 	TERRITORIES.decorate(result)
 	SECRET_DUNGEONS.decorate(result)
+	AGE_WORLD.decorate(result)
 	return result
 
 const PUZZLES = {"archive":{"order":["archive_sun","archive_moon","archive_star"],"flag":"archive_solved"}}
@@ -10477,7 +10479,10 @@ const ENEMY_TYPES = {
 	"dragon_young":{"name":"Dragão Jovem","hp":400,"damage":42,"xp":200,"gold":38,"drop":"fang","radius":4,"speed":0.72,"respawn":25,"art":"dragon","tint":"#84b7ca","boss":false},
 	"dragon_drake":{"name":"Draco Adulto","hp":400,"damage":48,"xp":230,"gold":43,"drop":"shard","radius":4,"speed":0.72,"respawn":25,"art":"dragon","tint":"#6fa7c1","boss":false},
 	"demon_servant":{"name":"Servo Demoníaco","hp":400,"damage":70,"xp":430,"gold":80,"drop":"shard","radius":4,"speed":0.72,"respawn":25,"art":"humanoid","tint":"#a76768","boss":false},
-	"demon_herald":{"name":"Arauto Demoníaco","hp":400,"damage":85,"xp":480,"gold":90,"drop":"rune_fragment","radius":4,"speed":0.72,"respawn":25,"art":"mage","tint":"#c37d83","boss":false}
+	"demon_herald":{"name":"Arauto Demoníaco","hp":400,"damage":85,"xp":480,"gold":90,"drop":"rune_fragment","radius":4,"speed":0.72,"respawn":25,"art":"mage","tint":"#c37d83","boss":false},
+	"aurora_stag":{"name":"Cervo da Aurora","hp":400,"damage":57,"xp":390,"gold":58,"drop":"fang","radius":5,"speed":0.64,"respawn":30,"art":"beast","tint":"#8ecdd7","boss":false},
+	"saffron_sentinel":{"name":"Sentinela de Açafrão","hp":400,"damage":64,"xp":440,"gold":70,"drop":"copper","radius":5,"speed":0.78,"respawn":30,"art":"golem","tint":"#d7a05b","boss":false},
+	"conclave_oracle":{"name":"Oráculo de Âmbar Negro","hp":400,"damage":75,"xp":530,"gold":90,"drop":"rune_fragment","radius":5,"speed":0.80,"respawn":34,"art":"mage","tint":"#c09adb","boss":false}
 }
 
 # Drops exclusive to specific creatures, independent of regional equipment rolls.

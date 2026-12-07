@@ -93,7 +93,7 @@ func _run() -> void:
 					if f.has(req): check(Content.ITEMS.has(f[req]),"item exists "+f.id)
 			if f.kind=="chest":
 				for id in f.items: check(Content.ITEMS.has(id),"reward exists "+id)
-	check(new_maps==16 and new_enemies==63,"32 maps, 63 new enemy spawns")
+	check(new_maps==19 and new_enemies==63,"35 maps, 63 new enemy spawns")
 	# v5 save migration, retaining current player's equipment, stats and old worlds.
 	var v5: Dictionary = model.save()
 	v5.version=5
@@ -104,7 +104,7 @@ func _run() -> void:
 		if Content.MAPS[id].has("root_region"): v5.worlds.erase(id)
 	check(model.restore(JSON.stringify(v5)),"v5 migration")
 	check(model.state.player.gold==73 and model.state.player.mastery.sword==3,"old progress preserved")
-	check(model.save().worlds.size()==45,"new maps initialized")
+	check(model.save().worlds.size()==48,"new maps initialized")
 	# Actual travel through the cave entrance and exploration tools.
 	enter("cave")
 	touch("amber_stair")

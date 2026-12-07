@@ -1094,6 +1094,11 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	else:
 		var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
 		_draw_new_monster(foot,spec,boss,frame)
+	if enemy.id=="era-conclave-general":
+		var phase:int=3 if enemy.hp<=enemy.maxHp*.25 else (2 if enemy.hp<=enemy.maxHp*.5 else 1)
+		var hue:Color=[Color("#f1dc72"),Color("#fff3bc"),Color("#a5c88d")][phase-1]
+		_overlay.draw_arc(foot-Vector2(0,11),18,0,TAU,24,Color(hue,.6),1.8)
+		for n in phase:_draw_fx_diamond(foot+Vector2((n-(phase-1)*.5)*7,-46),2.5,hue)
 	if enemy.get("aiSummoned",false):
 		_overlay.draw_arc(foot-Vector2(0,4),10,0,TAU,24,Color("#9bccb0"),1.0)
 		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-36,-31),"INVOCADO · %ds"%ceili(enemy.get("aiLife",0)),HORIZONTAL_ALIGNMENT_CENTER,72,8,Color("#a9d8ba"))
@@ -1514,6 +1519,19 @@ func _draw_equipment(foot: Vector2, actor: Dictionary) -> void:
 	if armour.get("defense",0)>1:
 		var tint := Color(armour.get("regional_tint","#b7dce9" if armour.get("set")=="frost" else ("#c1a5d8" if armour.get("set")=="eclipse" else metallic.to_html())) )
 		_overlay.draw_texture_rect_region(Visuals.ITEMS,Rect2(foot+Vector2(-6,-16),Vector2(12,13)),Visuals.icon_region("armor"),tint)
+	if worn.has("legs"):
+		var legs:Dictionary=CONTENT.ITEMS.get(worn.legs,{})
+		var trim:Color=Color(legs.get("regional_tint","#a6b5b8" if int(legs.get("level",0))>=25 else "#8b8070"))
+		_overlay.draw_rect(Rect2(foot+Vector2(-4,-7),Vector2(3,5)),trim.darkened(.25))
+		_overlay.draw_rect(Rect2(foot+Vector2(1,-7),Vector2(3,5)),trim)
+	if worn.has("boots"):
+		var boots:Dictionary=CONTENT.ITEMS.get(worn.boots,{})
+		var trim:Color=Color(boots.get("regional_tint","#9eafb5"))
+		for x in [-5,1]:_overlay.draw_rect(Rect2(foot+Vector2(x,-2),Vector2(4,2)),trim)
+	if armour.get("set","") in ["eclipse","frost","warden"]:
+		var trim:Color=Color({"eclipse":"#b99ce8","frost":"#9bd7e8","warden":"#c8b57a"}[armour.set])
+		_overlay.draw_line(foot+Vector2(-5,-15),foot+Vector2(-7,-8),trim,1.5)
+		_overlay.draw_line(foot+Vector2(5,-15),foot+Vector2(7,-8),trim,1.5)
 	if worn.has("head"):
 		var hat: Dictionary = CONTENT.ITEMS.get(worn.head,{})
 		var tint := Color("#b8d7e2") if hat.get("level",0)>=25 else Color("#d4c4a7")
@@ -1776,6 +1794,11 @@ func _draw_feature(foot: Vector2, data: Dictionary) -> void:
 	var metal := Color("#c4ba94")
 	var gold := Color("#e2ba62")
 	match data.kind:
+		"era_ending":
+			_shadow(origin,12)
+			_overlay.draw_rect(Rect2(origin+Vector2(-13,-11),Vector2(26,9)),Color("#6e5344"))
+			_overlay.draw_rect(Rect2(origin+Vector2(-11,-15),Vector2(22,6)),Color("#c3a76f"))
+			for x in [-8,0,8]:_draw_fx_diamond(origin+Vector2(x,-17),3,Color("#e7d49b"))
 		"civilization":
 			var spec:Dictionary=CONTENT.CIVILIZATIONS.SITES[data.civilization]
 			var hue:=Color(spec.color)

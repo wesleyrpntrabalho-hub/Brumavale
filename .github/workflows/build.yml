@@ -39,6 +39,7 @@ jobs:
           godot --headless --editor --import --quit
           timeout 90 godot --headless --script tests/test_chronicle.gd
           timeout 90 godot --headless --script tests/test_completion.gd
+          timeout 90 godot --headless --script tests/test_era.gd
           timeout 90 godot --headless --script tests/test_game.gd
           timeout 90 godot --headless --script tests/test_quests.gd
           timeout 90 godot --headless --script tests/test_interface.gd
@@ -149,12 +150,19 @@ jobs:
           godot --headless "--export-$APK_MODE" Android dist/Brumavale.apk
           test -s dist/Brumavale.apk
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify dist/Brumavale.apk
+      - name: Export Windows installer-free build
+        run: |
+          mkdir -p dist/windows
+          godot --headless --export-release "Windows Desktop" dist/windows/Brumavale.exe
+          test -s dist/windows/Brumavale.exe
+          (cd dist/windows && zip -q ../Brumavale-Windows.zip Brumavale.exe)
+          test -s dist/Brumavale-Windows.zip
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=(dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk)
+          files=(dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk dist/Brumavale-Windows.zip)
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.42.1 • Crônicas do Vale completa • conteúdo $REVISION" --notes "Complemento cumulativo: seis frentes territoriais, cercos, NPCs com rotinas, caravanas móveis, doze formas raciais, golpes carregados, ferimentos, animações de armas, dois calabouços e histórias locais. Saves v14 preservados. Atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.50.0 • Era de Brumavale • conteúdo $REVISION" --notes "Cumulativa 1.43–1.50: áudio regional, vínculos e personalidades, campanha Legado com três finais, terras ultramarinas, criaturas e chefe multifase, arte e exportação Windows. Saves v14 preservados. Atualização automática." --latest

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Simulação do RPG em quadrículas. A interface cuida dos controles e dos arquivos de save.
 
+const Age=preload("res://game/age_rules.gd")
 const Politics=preload("res://game/frontier_sim.gd")
 const Chronicle=preload("res://game/world_chronicle.gd")
 const Content = preload("res://game/content.gd")
@@ -56,6 +57,7 @@ var _legendary_window:String=""
 var _trial:Dictionary={}
 var _trial_enemy:Dictionary={}
 var _civilian_wait:float=0.0
+var _civilian_cursor:int=0
 var _civilian_terrain:Dictionary={}
 var _siege_units:Array=[]
 var _siege_key:String=""
@@ -1222,6 +1224,20 @@ func _open_npc(npc:Dictionary)->void:
 		if previous>0 and state.notice.kind in ["dialog","shop"]:
 			state.notice.text+="\n\n"+("Já nos conhecemos, viajante." if previous==1 else "É bom rever um rosto conhecido.")
 
+		if npc.get("ambient_resident",false) and not npc.get("caravan",false) and state.notice.kind=="dialog":
+			var personality:int=Age.temperament(str(npc.id))
+			var bond:Dictionary=Age.bond(_player,state.mapId,str(npc.id))
+			state.notice.text+="\n\n"+Age.PERSONALITIES[personality]+" · valoriza "+Age.VALUES[personality]+". "+Age.VOICES[personality]+"\nConfiança: "+str(bond.trust)
+			for other in _active_npcs():
+				if other.id==npc.id or not other.get("ambient_resident",false) or other.get("caravan",false):continue
+				var relation:String=Age.relation(str(npc.id),str(other.id))
+				if relation!="conhecido":
+					state.notice.text+="\n"+("Confia em " if relation=="aliado" else "Tem rivalidade com ")+str(other.name)+"."
+					break
+			if int(bond.day)!=int(_player.worldDay):
+				state.notice.kind="era_social"
+				state.notice.choices=[{"id":"listen","text":"Ouvir sua história"},{"id":"aid","text":"Oferecer uma poção de vida (+confiança)"},{"id":"dismiss","text":"Dispensar com frieza"}]
+
 func _open_npc_content(npc: Dictionary) -> void:
 	if npc.get("caravan",false):
 		_open_notice("dialog",npc.name,"A caravana traz suprimentos e notícias das fronteiras. O abastecimento reduz preços no mercado local.")
@@ -2072,7 +2088,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	var visible:bool=distance<=maxi(int(spec.radius),reach) and _line_of_sight(origin,player_pos)
 	var special:bool=enemy.get("elite",false) or enemy.get("rare",false) or Biomes.legacy_boss(enemy.type,spec) or Biomes.challenge(enemy)
 	if special:
-		var phase_stage:int=3 if not scripted and enemy.hp<=enemy.maxHp*0.25 and enemy.get("rank","") in ["boss","story"] else (2 if enemy.hp<=enemy.maxHp*0.5 else 1)
+		var phase_stage:int=3 if not scripted and enemy.hp<=enemy.maxHp*0.25 and (enemy.get("rank","") in ["boss","story"] or enemy.id=="era-conclave-general") else (2 if enemy.hp<=enemy.maxHp*0.5 else 1)
 		if phase_stage>int(enemy.get("aiPhaseStage",1)):
 			enemy.aiPhaseStage=phase_stage
 			enemy.aiPhase=0
@@ -2274,6 +2290,7 @@ func _prepare_player(player: Dictionary) -> void:
 	Calendar.prepare(player)
 	Chronicle.normalize(player)
 	Politics.normalize(player)
+	Age.normalize(player)
 	_normalize_injury(player)
 	player.formLock=_finite_bounded(player.get("formLock",0),0,65)
 	Evolution.normalize(player)
@@ -3243,6 +3260,18 @@ func _trigger_trap(feature: Dictionary) -> void:
 
 
 func _activate_feature(feature: Dictionary) -> bool:
+	if feature.kind=="era_ending":
+		if Age.chapter(_player)<3:
+			_record("O Oráculo ainda guarda a mesa do tratado.","quest");return false
+		if Age.chapter(_player)==4:
+			var finale:Dictionary=Age.ENDINGS[_player.era.ending]
+			_open_notice("dialog",finale.name,finale.text);return true
+		_open_notice("era_ending","O destino das âncoras","Os representantes aguardam sua decisão. A escolha é definitiva nesta campanha.")
+		state.notice.feature_id=feature.id
+		state.notice.choices=[]
+		for ending in Age.ENDINGS:
+			state.notice.choices.append({"id":ending,"text":Age.ENDINGS[ending].name+" · "+Age.ENDINGS[ending].text})
+		return true
 	if feature.kind in ["local_site","survey"] and _progress_city_task("site",feature.id):return true
 	if feature.kind=="local_site":
 		_player.exploration.flags[feature.id]=true
@@ -3265,6 +3294,8 @@ Líder local: "+spec.roles[2][1]+". O confronto é opcional. "+("Vitória regist
 	var id: String = feature.id
 	match feature.kind:
 		"passage":
+			if feature.has("era_chapter") and Age.chapter(_player)<int(feature.era_chapter):
+				_record("Travessia bloqueada: nível 45 para terras distantes; Conclave após os dois guardiões.","quest");return false
 			for requirement in ["tool","key"]:
 				if feature.has(requirement) and not _player.inventory.has(feature[requirement]):
 					_record("%s: você precisa de %s." % [feature.name,Content.ITEMS[feature[requirement]].name],"quest")
@@ -3484,6 +3515,10 @@ func _element_hit(enemy: Dictionary, raw: int, kind: String, element: String, st
 	if host_attack and float(state.cooldowns.get("form",0))>0:
 		var form:Dictionary=Evolution.form(_player)
 		if element in form.get("elements",[]):raw=roundi(raw*float(form.get("power",1.0)))
+	if enemy.id=="era-conclave-general":
+		var phase:int=3 if enemy.hp<=enemy.maxHp*.25 else (2 if enemy.hp<=enemy.maxHp*.5 else 1)
+		var weakness:String=["lightning","light","earth"][phase-1]
+		raw=roundi(raw*(1.20 if element==weakness else .85))
 	var damage: int = Rules.adjusted_damage(enemy.type,raw,element)
 	# Opposing elemental casts can react once per window; ordinary attacks and
 	# damage-over-time never trigger free combos.
@@ -3816,6 +3851,25 @@ func _progress_story_hunt(species: String) -> void:
 func dialogue_choice(option: String) -> bool:
 	if state.is_empty() or not state.notice is Dictionary: return false
 	var notice: Dictionary=state.notice
+	if notice.kind=="era_social":
+		var npc:Dictionary=_find_id(_active_npcs(),notice.get("npc_id",""))
+		if npc.is_empty() or not npc.get("ambient_resident",false) or _distance(_point(npc),_point(_player))>1:return false
+		if option=="aid" and not _player.inventory.has("health"):return false
+		if not Age.respond(_player,state.mapId,str(npc.id),option):return false
+		if option=="aid":_remove_item("health")
+		_open_notice("dialog",npc.name,"Sua atitude foi lembrada. Confiança atual: "+str(Age.bond(_player,state.mapId,str(npc.id)).trust))
+		return true
+	if notice.kind=="era_ending":
+		var f:Dictionary=_find_id(_terrain.features,notice.get("feature_id",""))
+		if f.is_empty() or f.kind!="era_ending" or _distance(_point(f),_point(_player))>1 or Age.chapter(_player)!=3 or not Age.ENDINGS.has(option):return false
+		_player.era.ending=option
+		var finale:Dictionary=Age.ENDINGS[option]
+		_add_item(finale.reward,5)
+		_player.gold+=500
+		_award_xp(1200)
+		_record("Legado concluído · "+finale.name,"reward")
+		_open_notice("dialog",finale.name,finale.text+"\n500 moedas · 1200 XP · recompensa única.")
+		return true
 	if notice.kind=="localquest": return _city_choice(option)
 	if notice.kind=="adventure": return _adventure_choice(option)
 	if notice.kind=="mystery": return _answer_mystery(option)
@@ -4711,6 +4765,7 @@ func _reset_civilians()->void:
 	state.civilianMap=_terrain.id
 	state.npcs=_terrain.npcs.duplicate(true)
 	_civilian_wait=0.0
+	_civilian_cursor=0
 	_sync_caravan()
 
 func _civilian_blocked()->Dictionary:
@@ -4754,12 +4809,18 @@ func _sync_caravan()->void:
 
 func _tick_civilians(dt:float)->void:
 	_civilian_wait+=dt
-	if _civilian_wait<2.5:return
+	if _civilian_wait<.5:return
+	var elapsed:float=_civilian_wait
 	_civilian_wait=0.0
-	if not is_same(_civilian_terrain,_terrain):return
+	if not is_same(_civilian_terrain,_terrain) or state.npcs.is_empty():return
 	var blocked:Dictionary=_civilian_blocked()
 	for road in _terrain.get("road_tiles",{}):blocked[road]=true
-	for npc in state.npcs:
+	# Spread pathfinding work across frames instead of updating every civilian
+	# simultaneously. Each receives approximately one decision per 2.5s.
+	var budget:int=mini(state.npcs.size(),maxi(1,ceili(state.npcs.size()*elapsed/2.5)))
+	for step in budget:
+		var npc:Dictionary=state.npcs[posmod(_civilian_cursor,state.npcs.size())]
+		_civilian_cursor=posmod(_civilian_cursor+1,state.npcs.size())
 		if not npc.get("ambient_resident",false):continue
 		# Never move away from an approaching player or during a conversation.
 		if _distance(_point(npc),_point(_player))<=2 or (_action.get("kind")=="talk" and _action.get("id")==npc.id):continue
@@ -4772,6 +4833,16 @@ func _tick_civilians(dt:float)->void:
 		var phase:int=posmod(Calendar.slot(_player)+int(hash(str(npc.id)))%4,4)
 		var offset:Vector2i=[Vector2i.ZERO,Vector2i(3,0),Vector2i(0,3),Vector2i(-3,0)][phase]
 		if npc.get("caravan",false):offset=Vector2i(6 if int(state.time/10.0)%2 else -5,0)
+		if not npc.get("caravan",false) and phase in [2,3]:
+			for other in state.npcs:
+				if other.id==npc.id or not other.get("ambient_resident",false) or other.get("caravan",false) or _distance(anchor,_point(other))>7:continue
+				var relation:String=Age.relation(str(npc.id),str(other.id))
+				if relation=="aliado":
+					offset=(_point(other)-anchor).clamp(Vector2i(-4,-4),Vector2i(4,4))
+					npc.routine="Conversa com "+str(other.name);break
+				elif relation=="rival":
+					offset=(anchor-_point(other)).clamp(Vector2i(-4,-4),Vector2i(4,4))
+					npc.routine="Evita "+str(other.name);break
 		var goal:Vector2i=anchor+offset
 		var paths:Dictionary=_reachable_near(origin,8,blocked)
 		var closest:Vector2i=origin
@@ -4819,9 +4890,10 @@ func _siege_defeat(enemy:Dictionary)->void:
 	enemy.alive=false
 	if state.targetId==enemy.id:_clear_combat_target()
 	if Politics.defeat(_player,enemy.siegeFront,int(enemy.siegeUnit)):
-		_player.gold+=45
+		var reward:int=60 if _player.era.ending=="guard" else 45
+		_player.gold+=reward
 		_award_xp(35)
-		_record("Cidade defendida! 45 moedas · 35 XP. "+_player.politics[enemy.siegeFront].last,"reward")
+		_record("Cidade defendida! %d moedas · 35 XP. "%reward+_player.politics[enemy.siegeFront].last,"reward")
 		_sync_siege()
 
 func _normalize_injury(p:Dictionary)->void:

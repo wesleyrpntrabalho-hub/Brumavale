@@ -36,7 +36,7 @@ func _run()->void:
 	old.player.exploration.flags.amber_supplies=true
 	for id in D.IDS: old.worlds.erase(id)
 	check(model.restore(JSON.stringify(old)),"actual pre-depths v14 save migrates")
-	check(model.state.player.gold==137 and model._explored_flag("amber_supplies") and model.save().worlds.size()==45,"old progress and new worlds")
+	check(model.state.player.gold==137 and model._explored_flag("amber_supplies") and model.save().worlds.size()==48,"old progress and new worlds")
 	model._destination("root_lake",C.MAPS.root_lake.start)
 	model.state.player.inventory.erase("rope")
 	touch(model,f("root_lake","depths-rope"))

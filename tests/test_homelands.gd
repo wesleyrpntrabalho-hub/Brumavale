@@ -40,14 +40,14 @@ func _run()->void:
 		check(m.restore(m.save()) and m.state.player.birthplace==city,"origin persisted "+race)
 		m._lose_fight()
 		check(m.state.mapId==city,"respawn at homeland "+race)
-	check(cities.size()==12 and C.MAPS.size()==45,"12 cities and 45 maps")
+	check(cities.size()==12 and C.MAPS.size()==48,"12 cities and 48 maps")
 	check(world._dragon_scale("dragon_young")<1 and world._dragon_scale("dragon_drake")>1.5,"dragon sizes distinct")
 	m.start({"name":"Antigo","classId":"guardian"})
 	var old:Dictionary=m.save()
 	old.player.erase("birthplace")
 	for id in C.MAPS:
 		if C.MAPS[id].get("public_city",false): old.worlds.erase(id)
-	check(m.restore(old) and m.state.mapId=="village" and m.state.player.birthplace=="village" and m.save().worlds.size()==45,"legacy progress without relocation")
+	check(m.restore(old) and m.state.mapId=="village" and m.state.player.birthplace=="village" and m.save().worlds.size()==48,"legacy progress without relocation")
 	world.queue_free()
 	await process_frame
 	print("BRUMAVALE HOMELANDS: ","OK" if failures==0 else "FAILED")

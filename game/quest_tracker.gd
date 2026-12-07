@@ -1,4 +1,5 @@
 extends RefCounted
+const Age=preload("res://game/age_rules.gd")
 ## A read-only journey planner. It never grants quests, reveals secret passages,
 ## triggers interactions, awards items or changes the underlying world.
 const C=preload("res://game/content.gd")
@@ -298,6 +299,7 @@ static func _edges(map_id:String,p:Dictionary,allow_blocked:bool)->Array[Diction
 		for key in ["tool","key"]:
 			if f.has(key) and not p.inventory.has(f[key]): requirements.append(C.ITEMS[f[key]].name)
 		if f.has("flag") and not flags.get(f.flag,false): requirements.append("resolver o mecanismo")
+		if f.has("era_chapter") and Age.chapter(p)<int(f.era_chapter): requirements.append("progredir no Legado")
 		if not requirements.is_empty() and not allow_blocked: continue
 		edges.append({"from":map_id,"to":f.to,"point":point(f),"kind":"passage","name":f.name,"block":", ".join(requirements)})
 	return edges

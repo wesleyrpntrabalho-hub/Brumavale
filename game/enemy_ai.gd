@@ -47,6 +47,8 @@ static func description(id:String)->String:
 static func role(id:String)->String:return ROLES.get(id,"")
 
 static func boss_pattern(id:String,rank:String,phase:int)->Array:
+	if id=="conclave_oracle":
+		return ["cross","burst","line","sweep"] if phase>=3 else (["sweep","cross","line"] if phase==2 else ["line","burst","line"])
 	if role(id)=="dragon":
 		match phase:
 			3:return ["breath","wing","cross","breath"]

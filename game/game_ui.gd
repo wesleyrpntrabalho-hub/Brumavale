@@ -29,6 +29,7 @@ const GOLD := Color("f0c689")
 const COPPER := Color("a38359")
 const BORDER := Color("637167")
 const PANEL := Color("1a232a")
+const Age=preload("res://game/age_rules.gd")
 const Politics=preload("res://game/frontier_sim.gd")
 const Chronicle=preload("res://game/world_chronicle.gd")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
@@ -388,6 +389,9 @@ func update_state(state: Dictionary) -> void:
 			if enemy.get("id") == target_id and enemy.get("alive", false):
 				var enemy_spec: Dictionary = Content.ENEMY_TYPES.get(enemy.get("type"), {})
 				var advice:String=Rules.weakness_brief(str(enemy.type))
+				if enemy.id=="era-conclave-general":
+					var stage:int=3 if enemy.hp<=enemy.maxHp*.25 else (2 if enemy.hp<=enemy.maxHp*.5 else 1)
+					advice="Âncora %d · vulnerável a %s"%[stage,["raio","luz","terra"][stage-1]]
 				if float(enemy.get("warning",0))>0:
 					advice="! "+AI.MOVES.get(enemy.get("warningKind","burst"),AI.MOVES.burst).name+" · "+AI.MOVES.get(enemy.get("warningKind","burst"),AI.MOVES.burst).hint
 				elif float(enemy.get("aiCastTime",0))>0:
@@ -1443,7 +1447,7 @@ func _refresh_panel() -> void:
 		"mysteries":
 			signature+=str([player.get("exploration",{}).get("flags"),player.get("mysteryLocks"),_state.mapId,Mysteries.now(player)])
 		"world":
-			signature += str([Calendar.slot(player),_state.mapId,player.get("discovered"),player.get("chronicle"),player.get("politics")])
+			signature += str([Calendar.slot(player),_state.mapId,player.get("discovered"),player.get("chronicle"),player.get("politics"),player.get("era"),Age.chapter(player)])
 		"relics":
 			signature += str([player.get("lootDiscoveries"),player.get("inventory"),player.get("equipment"),player.get("exploration"),player.get("level")])
 		"bestiary":
@@ -1750,6 +1754,7 @@ func _render_map(player: Dictionary) -> void:
 		route_map.setup(_state,true)
 		_panel_body.add_child(route_map)
 	_panel_body.add_child(_wrap(current_map.history,14,QUIET))
+	if current_map.has("culture"):_panel_body.add_child(_wrap("Cultura · "+current_map.culture,15,GOLD))
 	if current_map.has("city_quests"):
 		_panel_body.add_child(_label("Lugares e missões exclusivos",17,GOLD,true))
 		for site in current_map.local_sites:
@@ -2902,6 +2907,14 @@ func _render_world_calendar(player:Dictionary)->void:
 		var body:=_entry_body(_panel_body,GOLD if offset==0 else Color("899678"))
 		body.add_child(_wrap(("AGORA · " if offset==0 else "")+Calendar.period_name(player,offset),14,GOLD))
 		body.add_child(_wrap(Calendar.summary(map,player,offset),14))
+	_panel_body.add_child(_wrap("LEGADO · TERRAS ALÉM-MAR",16,GOLD))
+	var chapter:int=Age.chapter(player)
+	var progress:Array=["Nível 45 necessário para embarcar no Porto.","Vença os guardiões de Aurélia e Saffra.","Derrote o Oráculo no Conclave das Âncoras.","Escolha o destino das âncoras na Mesa do Tratado.","Legado concluído."]
+	_panel_body.add_child(_wrap(progress[chapter],14))
+	if chapter==4:
+		var finale:Dictionary=Age.ENDINGS[player.era.ending]
+		_panel_body.add_child(_wrap(finale.name+" · "+finale.text,14,GOLD))
+	_panel_body.add_child(_wrap("Vínculos registrados: %d"%player.get("era",{}).get("bonds",{}).size(),13,QUIET))
 	_panel_body.add_child(_wrap("FRONTEIRAS E GUERRAS",16,GOLD))
 	for id in Politics.Fronts:
 		var spec:Dictionary=Politics.Fronts[id]

@@ -10,6 +10,9 @@ const MAX_DELAY = 240
 const ANCHORS = {"city_relief":[24,33],"city_ledger":[6,45],"harbor_mooring":[35,18],"harbor_manifest":[28,22],"capital_archive":[47,33],"capital_infirmary":[32,33]}
 const SOCIAL_MAPS = ["village","harbor","capital","forest","cave","desert","mountains"]
 const MAP_SCENES = {
+	"auroral_reach":["era_aurora"],
+	"saffron_coast":["era_cistern"],
+	"conclave":["era_treaty"],
 	"verdant_sanctum":["secret_seed"],
 	"ashen_catacomb":["secret_crown"],
 	"echo_grotto":["depth_echo"],
@@ -47,6 +50,9 @@ const MAP_SCENES = {
 }
 const NAMES = ["Iria", "Mael", "Soren", "Nara", "Edrin", "Liora", "Varek", "Talia", "Rovan", "Selene", "Odran", "Mira", "Daren", "Neris", "Valen", "Elara"]
 const SCENES = {
+	"era_aurora":{"title":"O cobre que canta","actor":"Torre de cobre","icon":"traveler","tone":"local","flow":"inspect","intro":"O vento atravessa uma torre. As placas gravadas lembram os antigos acordos dos clãs.","supply":"mana","reward":"rune_fragment","test":"Ler a vibração das placas","prepare":"Revelar as inscrições","check":"lore","good":"Você registra o juramento dos clãs.","bad":"Você registra o juramento dos clãs.","lost":"O vento encobre os sinais.","failure":"O vento encobre os sinais.","origin":"Torre de cobre"},
+	"era_cistern":{"title":"O pacto das águas","actor":"Canal esculpido","icon":"traveler","tone":"local","flow":"inspect","intro":"Os relevos da cisterna indicam como as casas dividiam a água antes da seca.","supply":"torch","reward":"copper","test":"Ler os relevos","prepare":"Iluminar os canais","check":"lore","good":"Você encontra o antigo acordo de partilha.","bad":"Você encontra o antigo acordo de partilha.","lost":"A areia encobre os sinais.","failure":"A areia encobre os sinais.","origin":"Canal esculpido"},
+	"era_treaty":{"title":"A assinatura apagada","actor":"Tabuleta partida","icon":"traveler","tone":"local","flow":"inspect","intro":"Uma tabuleta contém os nomes dos representantes que propuseram a vigília transoceânica.","supply":"mana","reward":"rune_fragment","test":"Restaurar a leitura","prepare":"Canalizar mana na tabuleta","check":"lore","good":"O tratado ganha uma testemunha contemporânea.","bad":"O tratado ganha uma testemunha contemporânea.","lost":"A Bruma apaga os sinais.","failure":"A Bruma apaga os sinais.","origin":"Tabuleta partida"},
 	"secret_seed":{"title":"A semente do Eclipse","actor":"Nicho de sementes","icon":"traveler","tone":"local","flow":"inspect","intro":"Uma semente repousa num nicho coberto de seiva cristalizada.","supply":"mana","reward":"herb","test":"Investigar as camadas de seiva","prepare":"Revelar os anéis de crescimento com mana","check":"lore","good":"A semente preservou marcas do bosque anterior ao Eclipse.","bad":"A semente preservou marcas do bosque anterior ao Eclipse.","lost":"A resina encobre os sinais.","failure":"A resina encobre os sinais.","origin":"Nicho de sementes"},
 	"secret_crown":{"title":"O último juramento do rei","actor":"Inscrição real","icon":"traveler","tone":"local","flow":"inspect","intro":"Uma coroa de pedra cobre uma inscrição que sobrevivia às cinzas.","supply":"torch","reward":"rune_fragment","test":"Decifrar a inscrição","prepare":"Iluminar o brasão","check":"lore","good":"O rei jurou preservar a memória dos que resistiram ao Eclipse.","bad":"O rei jurou preservar a memória dos que resistiram ao Eclipse.","lost":"As cinzas ocultam o juramento.","failure":"As cinzas ocultam o juramento.","origin":"Inscrição real"},
 

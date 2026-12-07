@@ -16,7 +16,7 @@ func setup(state: Dictionary, world: bool = false, detail: bool = false) -> void
 
 func _atlas_point(id:String)->Vector2:
 	var m:Dictionary=C.MAPS[id]
-	if m.has("root_region") and not m.get("public_city",false): m=C.MAPS[m.root_region]
+	if m.has("root_region") and not m.has("continent") and not m.get("public_city",false): m=C.MAPS[m.root_region]
 	return Vector2(float(m.world_pos[0])/10.0,float(m.world_pos[1]+.45)/5.0)*(size-Vector2(32,24))+Vector2(16,12)
 
 func _draw() -> void:
@@ -29,15 +29,15 @@ func _draw() -> void:
 	var flags: Dictionary = player.get("exploration",{}).get("flags",{})
 	var plan:Dictionary=Tracker.plan(_state,Tracker.current(_state))
 	if _world:
-		var region:String=C.MAPS[map_id].get("root_region",map_id) if not C.MAPS[map_id].get("public_city",false) else map_id
+		var region:String=C.MAPS[map_id].get("root_region",map_id) if not C.MAPS[map_id].has("continent") and not C.MAPS[map_id].get("public_city",false) else map_id
 		for id in C.MAPS:
 			var m:Dictionary=C.MAPS[id]
-			if m.has("root_region") and not m.get("public_city",false): continue
+			if m.has("root_region") and not m.has("continent") and not m.get("public_city",false): continue
 			if id in ["home",C.HOMELANDS.HUB]: continue
 			for g in m.exits+m.features:
 				if not g.has("to"): continue
 				var other:Dictionary=C.MAPS[g.to]
-				if g.to in ["home",C.HOMELANDS.HUB] or (other.has("root_region") and not other.get("public_city",false)): continue
+				if g.to in ["home",C.HOMELANDS.HUB] or (other.has("root_region") and not other.has("continent") and not other.get("public_city",false)): continue
 				if g.has("kind") and not g.get("public",false): continue
 				draw_line(_atlas_point(id),_atlas_point(g.to),Color("#65766b"),2)
 		for step in plan.steps:
@@ -46,7 +46,7 @@ func _draw() -> void:
 			if a!=b: draw_line(a,b,Color("#f0c689"),3)
 		for id in C.MAPS:
 			var m:Dictionary=C.MAPS[id]
-			if m.has("root_region") and not m.get("public_city",false): continue
+			if m.has("root_region") and not m.has("continent") and not m.get("public_city",false): continue
 			if id in ["home",C.HOMELANDS.HUB]: continue
 			var a:=_atlas_point(id)
 			var city:bool=id in C.HOMELANDS.BIRTHPLACES.values()

@@ -14,13 +14,13 @@ const ELEMENTS = {
 const GROUPS = {
 	"plant":["mushling","thorn","treant","root_lurker","root_worm"],
 	"animal":["rat","wolf","void_beast","mine_bat","wild_boar","mist_crow","dune_lizard","ash_vulture"],
-	"stone":["sentinel","warden","runeguard","colossus","deep_knight","echo_guard","star_sentry","relic_guard","crystal_larva"],
+	"stone":["saffron_sentinel","sentinel","warden","runeguard","colossus","deep_knight","echo_guard","star_sentry","relic_guard","crystal_larva"],
 	"undead":["undead_necromancer","undead_lich","revenant","shade","bone_sentinel","sepulcher_lord","eclipse_guard","eclipse_lord","void_reaver","abyss_guard","eclipse_mage","night_dragon","beast_king","veil_serpent","wandering_skeleton","chained_wraith","void_larva"],
 	"water":["bog","marsh_hydra","sea_serpent","leviathan","tide_crawler","root_keeper","tide_eel","salt_amphibian"],
 	"venom":["spider","scorpion","crystal_crawler","amber_beetle","sand_wyrm","cave_centipede","giant_wasp","giant_leech","venom_toad","tomb_scarab"],
-	"frost":["frost_wolf","ice_golem","frost_drake","winter_titan","glacial_spider","glacial_colossus","glacial_fox","frost_mite"],
+	"frost":["aurora_stag","frost_wolf","ice_golem","frost_drake","winter_titan","glacial_spider","glacial_colossus","glacial_fox","frost_mite"],
 	"ember":["magma_colossus","ember_lizard","ember_golem","ember_empress","ember_mite"],
-	"spirit":["echo_sprite","echo_keeper","archive_wisp"],
+	"spirit":["conclave_oracle","echo_sprite","echo_keeper","archive_wisp"],
 	"human":["raider","pirate"],
 	"orc":["orc_warrior","orc_shaman","orc_archer","orc_champion"],
 	"goblin":["goblin_scout","goblin_alchemist"],
@@ -45,7 +45,7 @@ const PROFILES = {
 	"dragon":{"mod":{"ice":0.60,"fire":1.35,"physical":0.90},"attack":"ice","reach":1},
 	"demon":{"mod":{"light":1.40,"fire":0.65,"shadow":0.70},"attack":"shadow","reach":1}
 }
-const RANGED = {"orc_archer":4,"goblin_alchemist":3,"troll_hunter":3,"undead_necromancer":4,"undead_lich":4,"dragon_drake":3,"demon_herald":4,"orc_shaman":3,"mist_crow":2,"chained_wraith":3,"ash_vulture":2,"tide_eel":2,"shade":3,"eclipse_mage":4,"eclipse_lord":4,"sepulcher_lord":4,"archive_wisp":3,"echo_sprite":3,"echo_keeper":4,"sand_wyrm":3,"frost_drake":3,"ember_empress":3,"night_dragon":3,"veil_serpent":3}
+const RANGED = {"conclave_oracle":4,"orc_archer":4,"goblin_alchemist":3,"troll_hunter":3,"undead_necromancer":4,"undead_lich":4,"dragon_drake":3,"demon_herald":4,"orc_shaman":3,"mist_crow":2,"chained_wraith":3,"ash_vulture":2,"tide_eel":2,"shade":3,"eclipse_mage":4,"eclipse_lord":4,"sepulcher_lord":4,"archive_wisp":3,"echo_sprite":3,"echo_keeper":4,"sand_wyrm":3,"frost_drake":3,"ember_empress":3,"night_dragon":3,"veil_serpent":3}
 const STATUS = {"burn":{"name":"Queimadura","color":"#ff9364"},"venom":{"name":"Envenenado","color":"#8dd277"},"chill":{"name":"Congelamento","color":"#91e0fa"},"shock":{"name":"Choque","color":"#f5df79"}}
 const STATUS_ELEMENT = {"burn":"fire","venom":"poison","chill":"ice","shock":"lightning"}
 const RESIST_LOOT = {"ember_golem":"emberward_ring","star_sentry":"stormward_ring","sepulcher_lord":"shadeguard_amulet"}

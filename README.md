@@ -1,6 +1,22 @@
-# BRUMAVALE — 1.42.1: Crônicas do Vale
+# BRUMAVALE — 1.50.0: Era de Brumavale
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.43.0–1.50.0 — Era de Brumavale (atualização cumulativa)
+
+- **1.43 — Ecos:** trilhas sintetizadas originais por bioma, ambiente climático contínuo, passos por superfície, oito sons de armas e sons específicos da transformação, bloqueio e golpe carregado.
+- **1.44 — Identidade:** seis temperamentos, valores, alianças e rivalidades determinísticas entre moradores. Eles se aproximam de aliados ou evitam rivais; suas respostas e ajuda mudam uma confiança persistente, limitada a uma decisão por dia de jogo.
+- **1.45 — Ascensão:** novos guardiões regionais e Oráculo das Três Âncoras, com três padrões de ataque e vulnerabilidades que mudam (raio, luz, terra). Desbloqueio da viagem no nível 45.
+- **1.46 — Legado:** derrote os guardiões de Aurélia e Saffra para abrir o Conclave. Escolha entre três destinos definitivos, com recompensas e consequências comerciais ou de defesa territorial. O arco original permanece jogável.
+- **1.47 — Renascimento:** novos sprites de criaturas em quatro quadros, mapas com detalhes regionais, luzes coerentes com os novos relevos, visual de botas/perneiras/set de armadura e indicador das âncoras do Oráculo.
+- **1.48 — Expansão:** duas terras além-mar (Altiplano de Aurélia e Continente de Saffra), Conclave, três criaturas inéditas, seis moradores identificáveis, quinze marcos e três eventos locais. Explore a partir do Porto.
+- **1.49 — Polimento:** decisões dos moradores distribuídas ao longo do tempo para reduzir picos de processamento, migração dos saves v14, testes de progressão, combate, interface, áudio e rotas.
+- **1.50 — Era:** compilação automática Android e Windows x86-64, com pacote de conteúdo compartilhado e atualização automática. Não inclui publicação em lojas nem certificação de hardware.
+
+### Instalação e controles
+- Android: baixe Brumavale.apk na página de releases; permita instalação de fonte externa e mantenha o mesmo aplicativo para receber atualizações.
+- Windows: extraia Brumavale-Windows.zip e abra Brumavale.exe. O jogo pode funcionar offline; o inicializador tenta buscar atualizações gratuitas antes da partida.
+- O modo visitante continua usando o mundo do anfitrião. Faça backup do save antes de instalar versões experimentais. O desempenho em telefones e PCs físicos deve ser validado antes de publicar em lojas.
 
 ## 1.42.1 — conclusão das Crônicas do Vale
 

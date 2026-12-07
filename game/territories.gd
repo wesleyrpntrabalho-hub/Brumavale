@@ -6,6 +6,8 @@ const B=preload("res://game/biomes.gd")
 const D=preload("res://game/depths.gd")
 const L=preload("res://game/living_world.gd")
 const Identity=preload("res://game/city_identity.gd")
+const Population=preload("res://game/population_identity.gd")
+const Regional=preload("res://game/regional_economy.gd")
 const STEPS=[Vector2i.UP,Vector2i.LEFT,Vector2i.DOWN,Vector2i.RIGHT]
 # Dominant ancestry, optional neighbouring ancestry, architectural style.
 const REGIONS={
@@ -388,6 +390,16 @@ static func decorate(maps:Dictionary)->void:
 		m.architecture=spec[2]
 		m.architecture_material=MATERIALS[spec[2]][3]
 		_population(m,spec[0],spec[1],city)
+		if Regional.CULTURES.has(id):
+			var market:Dictionary=Regional.CULTURES[id]
+			m.regional_market=market
+			for i in m.npcs.size():
+				if m.npcs[i].id!=market.merchant:continue
+				m.npcs[i]=m.npcs[i].duplicate(true)
+				if not market.merchant_name.is_empty():m.npcs[i].name=market.merchant_name
+				m.npcs[i].city_role="Mercador"
+				m.npcs[i].color=spec_color(m)
+		Population.decorate(m)
 		if not city:
 			_lodges(m)
 			_local_habitats(m)
@@ -395,4 +407,37 @@ static func decorate(maps:Dictionary)->void:
 		for e in m.enemies:
 			if not e.type in m.local_fauna: m.local_fauna.append(e.type)
 
+	_regional_resources(maps)
 	Identity.clear_cache()
+
+static func spec_color(m:Dictionary)->String:
+	return L.RACES[m.dominant_race].color
+
+static func _regional_resources(maps:Dictionary)->void:
+	# Nodes sit off the public roads; players may gather without blocking travel.
+	for city in Regional.CULTURES:
+		var spec:Dictionary=Regional.CULTURES[city]
+		var m:Dictionary=maps[spec.source]
+		var roads:Dictionary=m.get("road_tiles",{})
+		var taken:=occupied(m)
+		taken[point(m.start)]=true
+		for p in m.get("arrival_cells",[]):taken[p]=true
+		var candidates:Dictionary={}
+		for p:Vector2i in roads:
+			for d in STEPS:
+				var q:Vector2i=p+d
+				if B.walkable(m,q) and not taken.has(q) and not roads.has(q):
+					var free:=0
+					for off in STEPS:
+						if B.walkable(m,q+off) and not taken.has(q+off):free+=1
+					if free>=2:candidates[q]=true
+		for i in 2:
+			var aim:=Vector2i(m.width*(1+i)/3,m.height*(2-i)/3)
+			var p:=closest(candidates,aim,taken)
+			assert(p.x>=0,"Regional resource "+str(city))
+			var node:Dictionary={"id":"regional-"+city+"-"+str(i),"x":p.x,"y":p.y,"kind":spec.kind,"tier":1,"amount":2,"cooldown":100,"material":spec.material,"name":spec.material_name,"color":spec.tint,"regional_city":city}
+			m.resources.append(node)
+			taken[p]=true
+			candidates.erase(p)
+		if not m.has("regional_resources"):m.regional_resources=[]
+		m.regional_resources.append(spec.material)

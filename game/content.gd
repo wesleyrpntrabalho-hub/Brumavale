@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## BRUMAVALE — conteúdo do universo original.
-const CONTENT_VERSION = "1.30.0"
+const CONTENT_VERSION = "1.31.0"
 
 const BASE_MAPS = {
 	"village": {
@@ -7316,6 +7316,7 @@ const BIOMES = preload("res://game/biomes.gd")
 const HOMELANDS=preload("res://game/homelands.gd")
 const TERRITORIES=preload("res://game/territories.gd")
 const CITY_IDENTITY=preload("res://game/city_identity.gd")
+const REGIONAL=preload("res://game/regional_economy.gd")
 const CIVILIZATIONS=preload("res://game/civilization_rules.gd")
 static var MAPS: Dictionary = _expanded_maps()
 
@@ -7404,6 +7405,43 @@ const CLASSES = {
 }
 
 const ITEMS = {
+	"reg_capital_material":{"name":"Aço de Aurora","kind":"material","icon":"material","sell":9,"rarity":"Incomum","description":"Recurso típico da região. Usado nas oficinas de Mercado dos Estandartes.","regional_origin":"capital","regional_tint":"#bd9a68"},
+	"reg_capital_weapon":{"name":"Espada das Torres","kind":"equipment","slot":"weapon","buy":104,"sell":42,"level":7,"icon":"sword","branch":"sword","mastery":3,"attack":17,"rarity":"Incomum","description":"Arma de tradição local, fabricada com aço de aurora.","regional_origin":"capital","regional_tint":"#bd9a68"},
+	"reg_capital_armor":{"name":"Cota dos Estandartes","kind":"equipment","slot":"armor","buy":100,"sell":39,"level":7,"icon":"armor","defense":7,"rarity":"Incomum","resists":{"shadow":0.07},"description":"Vestimenta de proteção tradicional, preparada com aço de aurora.","regional_origin":"capital","regional_tint":"#bd9a68"},
+	"reg_harbor_material":{"name":"Coral cinzento","kind":"material","icon":"material","sell":9,"rarity":"Incomum","description":"Recurso típico da região. Usado nas oficinas de Empório dos Recifes.","regional_origin":"harbor","regional_tint":"#65b0b9"},
+	"reg_harbor_weapon":{"name":"Lança das Correntes","kind":"equipment","slot":"weapon","buy":104,"sell":42,"level":7,"icon":"spear","branch":"spear","mastery":3,"attack":17,"rarity":"Incomum","description":"Arma de tradição local, fabricada com coral cinzento.","regional_origin":"harbor","regional_tint":"#65b0b9","element":"ice"},
+	"reg_harbor_armor":{"name":"Casaco dos Navegantes","kind":"equipment","slot":"armor","buy":100,"sell":39,"level":7,"icon":"armor","defense":7,"rarity":"Incomum","resists":{"ice":0.07},"description":"Vestimenta de proteção tradicional, preparada com coral cinzento.","regional_origin":"harbor","regional_tint":"#65b0b9"},
+	"reg_arvendal_material":{"name":"Fibra de raiz rubra","kind":"material","icon":"material","sell":9,"rarity":"Incomum","description":"Recurso típico da região. Usado nas oficinas de Bazar das Raízes.","regional_origin":"arvendal","regional_tint":"#8baa67"},
+	"reg_arvendal_weapon":{"name":"Arco da Seiva Rubra","kind":"equipment","slot":"weapon","buy":104,"sell":42,"level":7,"icon":"bow","branch":"bow","mastery":3,"attack":17,"rarity":"Incomum","description":"Arma de tradição local, fabricada com fibra de raiz rubra.","regional_origin":"arvendal","regional_tint":"#8baa67","element":"earth"},
+	"reg_arvendal_armor":{"name":"Manto de Fibras","kind":"equipment","slot":"armor","buy":100,"sell":39,"level":7,"icon":"armor","defense":7,"rarity":"Incomum","resists":{"poison":0.07},"description":"Vestimenta de proteção tradicional, preparada com fibra de raiz rubra.","regional_origin":"arvendal","regional_tint":"#8baa67"},
+	"reg_kragtor_material":{"name":"Couro de espinheiro","kind":"material","icon":"material","sell":9,"rarity":"Incomum","description":"Recurso típico da região. Usado nas oficinas de Forja dos Clãs.","regional_origin":"kragtor","regional_tint":"#9e835e"},
+	"reg_kragtor_weapon":{"name":"Machado da Paliçada","kind":"equipment","slot":"weapon","buy":104,"sell":42,"level":7,"icon":"axe","branch":"axe","mastery":3,"attack":17,"rarity":"Incomum","description":"Arma de tradição local, fabricada com couro de espinheiro.","regional_origin":"kragtor","regional_tint":"#9e835e"},
+	"reg_kragtor_armor":{"name":"Couraça do Clã","kind":"equipment","slot":"armor","buy":100,"sell":39,"level":7,"icon":"armor","defense":7,"rarity":"Incomum","resists":{"earth":0.07},"description":"Vestimenta de proteção tradicional, preparada com couro de espinheiro.","regional_origin":"kragtor","regional_tint":"#9e835e"},
+	"reg_khazren_material":{"name":"Bronze de veios fundos","kind":"material","icon":"material","sell":9,"rarity":"Incomum","description":"Recurso típico da região. Usado nas oficinas de Galeria de Cobre.","regional_origin":"khazren","regional_tint":"#bc9667"},
+	"reg_khazren_weapon":{"name":"Montante das Galerias","kind":"equipment","slot":"weapon","buy":136,"sell":55,"level":9,"icon":"greatsword","branch":"greatsword","mastery":3,"attack":21,"rarity":"Incomum","description":"Arma de tradição local, fabricada com bronze de veios fundos.","regional_origin":"khazren","regional_tint":"#bc9667","element":"earth"},
+	"reg_khazren_armor":{"name":"Placas de Basalto","kind":"equipment","slot":"armor","buy":128,"sell":52,"level":9,"icon":"armor","defense":9,"rarity":"Incomum","resists":{"fire":0.07},"description":"Vestimenta de proteção tradicional, preparada com bronze de veios fundos.","regional_origin":"khazren","regional_tint":"#bc9667"},
+	"reg_grimfenda_material":{"name":"Engrenagem de breu","kind":"material","icon":"material","sell":9,"rarity":"Incomum","description":"Recurso típico da região. Usado nas oficinas de Oficina da Catraca.","regional_origin":"grimfenda","regional_tint":"#b6a967"},
+	"reg_grimfenda_weapon":{"name":"Besta da Catraca","kind":"equipment","slot":"weapon","buy":104,"sell":42,"level":7,"icon":"crossbow","branch":"crossbow","mastery":3,"attack":17,"rarity":"Incomum","description":"Arma de tradição local, fabricada com engrenagem de breu.","regional_origin":"grimfenda","regional_tint":"#b6a967"},
+	"reg_grimfenda_armor":{"name":"Colete de Rebites","kind":"equipment","slot":"armor","buy":100,"sell":39,"level":7,"icon":"armor","defense":7,"rarity":"Incomum","resists":{"poison":0.07},"description":"Vestimenta de proteção tradicional, preparada com engrenagem de breu.","regional_origin":"grimfenda","regional_tint":"#b6a967"},
+	"reg_vargom_material":{"name":"Junco de águas negras","kind":"material","icon":"material","sell":9,"rarity":"Incomum","description":"Recurso típico da região. Usado nas oficinas de Mercado das Canoas.","regional_origin":"vargom","regional_tint":"#72a48b"},
+	"reg_vargom_weapon":{"name":"Lança do Junco","kind":"equipment","slot":"weapon","buy":104,"sell":42,"level":7,"icon":"spear","branch":"spear","mastery":3,"attack":17,"rarity":"Incomum","description":"Arma de tradição local, fabricada com junco de águas negras.","regional_origin":"vargom","regional_tint":"#72a48b","element":"poison"},
+	"reg_vargom_armor":{"name":"Manto de Musgo","kind":"equipment","slot":"armor","buy":100,"sell":39,"level":7,"icon":"armor","defense":7,"rarity":"Incomum","resists":{"poison":0.07},"description":"Vestimenta de proteção tradicional, preparada com junco de águas negras.","regional_origin":"vargom","regional_tint":"#72a48b"},
+	"reg_nexadria_material":{"name":"Pó de lápide","kind":"material","icon":"material","sell":9,"rarity":"Incomum","description":"Recurso típico da região. Usado nas oficinas de Casa dos Relicários.","regional_origin":"nexadria","regional_tint":"#aca0bd"},
+	"reg_nexadria_weapon":{"name":"Cajado dos Memorialistas","kind":"equipment","slot":"weapon","buy":136,"sell":55,"level":9,"icon":"staff","branch":"staff","mastery":3,"attack":21,"rarity":"Incomum","description":"Arma de tradição local, fabricada com pó de lápide.","regional_origin":"nexadria","regional_tint":"#aca0bd","element":"shadow"},
+	"reg_nexadria_armor":{"name":"Vestes dos Relicários","kind":"equipment","slot":"armor","buy":128,"sell":52,"level":9,"icon":"armor","defense":9,"rarity":"Incomum","resists":{"shadow":0.07},"description":"Vestimenta de proteção tradicional, preparada com pó de lápide.","regional_origin":"nexadria","regional_tint":"#aca0bd"},
+	"reg_drakhar_material":{"name":"Geada cristalizada","kind":"material","icon":"material","sell":9,"rarity":"Incomum","description":"Recurso típico da região. Usado nas oficinas de Forja das Escamas.","regional_origin":"drakhar","regional_tint":"#a9d4de"},
+	"reg_drakhar_weapon":{"name":"Espada da Crista","kind":"equipment","slot":"weapon","buy":136,"sell":55,"level":9,"icon":"sword","branch":"sword","mastery":3,"attack":21,"rarity":"Incomum","description":"Arma de tradição local, fabricada com geada cristalizada.","regional_origin":"drakhar","regional_tint":"#a9d4de","element":"ice"},
+	"reg_drakhar_armor":{"name":"Cota de Geada","kind":"equipment","slot":"armor","buy":128,"sell":52,"level":9,"icon":"armor","defense":9,"rarity":"Incomum","resists":{"ice":0.07},"description":"Vestimenta de proteção tradicional, preparada com geada cristalizada.","regional_origin":"drakhar","regional_tint":"#a9d4de"},
+	"reg_noxaria_material":{"name":"Vidro de cinza","kind":"material","icon":"material","sell":9,"rarity":"Incomum","description":"Recurso típico da região. Usado nas oficinas de Fundição da Brasa.","regional_origin":"noxaria","regional_tint":"#d48d70"},
+	"reg_noxaria_weapon":{"name":"Cajado do Vidro Negro","kind":"equipment","slot":"weapon","buy":136,"sell":55,"level":9,"icon":"staff","branch":"staff","mastery":3,"attack":21,"rarity":"Incomum","description":"Arma de tradição local, fabricada com vidro de cinza.","regional_origin":"noxaria","regional_tint":"#d48d70","element":"fire"},
+	"reg_noxaria_armor":{"name":"Manto das Cinzas","kind":"equipment","slot":"armor","buy":128,"sell":52,"level":9,"icon":"armor","defense":9,"rarity":"Incomum","resists":{"fire":0.07},"description":"Vestimenta de proteção tradicional, preparada com vidro de cinza.","regional_origin":"noxaria","regional_tint":"#d48d70"},
+	"reg_asterion_material":{"name":"Cristal de lente celeste","kind":"material","icon":"material","sell":9,"rarity":"Incomum","description":"Recurso típico da região. Usado nas oficinas de Oficina das Lentes.","regional_origin":"asterion","regional_tint":"#c5b7df"},
+	"reg_asterion_weapon":{"name":"Cajado do Meridiano","kind":"equipment","slot":"weapon","buy":136,"sell":55,"level":9,"icon":"staff","branch":"staff","mastery":3,"attack":21,"rarity":"Incomum","description":"Arma de tradição local, fabricada com cristal de lente celeste.","regional_origin":"asterion","regional_tint":"#c5b7df","element":"lightning"},
+	"reg_asterion_armor":{"name":"Manto do Zênite","kind":"equipment","slot":"armor","buy":128,"sell":52,"level":9,"icon":"armor","defense":9,"rarity":"Incomum","resists":{"lightning":0.07},"description":"Vestimenta de proteção tradicional, preparada com cristal de lente celeste.","regional_origin":"asterion","regional_tint":"#c5b7df"},
+	"reg_veilhaven_material":{"name":"Fibra de véu","kind":"material","icon":"material","sell":9,"rarity":"Incomum","description":"Recurso típico da região. Usado nas oficinas de Casa das Lanternas.","regional_origin":"veilhaven","regional_tint":"#917ea9"},
+	"reg_veilhaven_weapon":{"name":"Adaga da Penumbra","kind":"equipment","slot":"weapon","buy":136,"sell":55,"level":9,"icon":"dagger","branch":"dagger","mastery":3,"attack":21,"rarity":"Incomum","description":"Arma de tradição local, fabricada com fibra de véu.","regional_origin":"veilhaven","regional_tint":"#917ea9","element":"shadow"},
+	"reg_veilhaven_armor":{"name":"Manto do Véu","kind":"equipment","slot":"armor","buy":128,"sell":52,"level":9,"icon":"armor","defense":9,"rarity":"Incomum","resists":{"shadow":0.07},"description":"Vestimenta de proteção tradicional, preparada com fibra de véu.","regional_origin":"veilhaven","regional_tint":"#917ea9"},
+
 	"civ_goblin":{"name":"Insígnia Goblin","kind":"material","icon":"material","rarity":"Raro","unique":true,"description":"Registro único de vitória sobre um líder territorial. Sem bônus de combate."},
 	"civ_orc":{"name":"Insígnia Orc","kind":"material","icon":"material","rarity":"Raro","unique":true,"description":"Registro único de vitória sobre um líder territorial. Sem bônus de combate."},
 	"civ_troll":{"name":"Marca Troll","kind":"material","icon":"material","rarity":"Raro","unique":true,"description":"Registro único de vitória sobre um líder territorial. Sem bônus de combate."},
@@ -10807,6 +10845,31 @@ const PROFESSIONS = {
 }
 
 const RECIPES = {
+	"reg_capital_weapon":{"item":"reg_capital_weapon","quantity":1,"profession":"smithing","level":3,"materials":{"reg_capital_material":4,"wood":2},"gold":20,"region":"capital"},
+	"reg_capital_armor":{"item":"reg_capital_armor","quantity":1,"profession":"smithing","level":3,"materials":{"reg_capital_material":4,"copper":1},"gold":20,"region":"capital"},
+	"reg_harbor_weapon":{"item":"reg_harbor_weapon","quantity":1,"profession":"smithing","level":3,"materials":{"reg_harbor_material":4,"wood":2},"gold":20,"region":"harbor"},
+	"reg_harbor_armor":{"item":"reg_harbor_armor","quantity":1,"profession":"smithing","level":3,"materials":{"reg_harbor_material":4,"copper":1},"gold":20,"region":"harbor"},
+	"reg_arvendal_weapon":{"item":"reg_arvendal_weapon","quantity":1,"profession":"smithing","level":3,"materials":{"reg_arvendal_material":4,"wood":2},"gold":20,"region":"arvendal"},
+	"reg_arvendal_armor":{"item":"reg_arvendal_armor","quantity":1,"profession":"smithing","level":3,"materials":{"reg_arvendal_material":4,"copper":1},"gold":20,"region":"arvendal"},
+	"reg_kragtor_weapon":{"item":"reg_kragtor_weapon","quantity":1,"profession":"smithing","level":3,"materials":{"reg_kragtor_material":4,"wood":2},"gold":20,"region":"kragtor"},
+	"reg_kragtor_armor":{"item":"reg_kragtor_armor","quantity":1,"profession":"smithing","level":3,"materials":{"reg_kragtor_material":4,"copper":1},"gold":20,"region":"kragtor"},
+	"reg_khazren_weapon":{"item":"reg_khazren_weapon","quantity":1,"profession":"smithing","level":4,"materials":{"reg_khazren_material":4,"wood":2},"gold":28,"region":"khazren"},
+	"reg_khazren_armor":{"item":"reg_khazren_armor","quantity":1,"profession":"smithing","level":4,"materials":{"reg_khazren_material":4,"copper":1},"gold":28,"region":"khazren"},
+	"reg_grimfenda_weapon":{"item":"reg_grimfenda_weapon","quantity":1,"profession":"smithing","level":3,"materials":{"reg_grimfenda_material":4,"wood":2},"gold":20,"region":"grimfenda"},
+	"reg_grimfenda_armor":{"item":"reg_grimfenda_armor","quantity":1,"profession":"smithing","level":3,"materials":{"reg_grimfenda_material":4,"copper":1},"gold":20,"region":"grimfenda"},
+	"reg_vargom_weapon":{"item":"reg_vargom_weapon","quantity":1,"profession":"smithing","level":3,"materials":{"reg_vargom_material":4,"wood":2},"gold":20,"region":"vargom"},
+	"reg_vargom_armor":{"item":"reg_vargom_armor","quantity":1,"profession":"smithing","level":3,"materials":{"reg_vargom_material":4,"copper":1},"gold":20,"region":"vargom"},
+	"reg_nexadria_weapon":{"item":"reg_nexadria_weapon","quantity":1,"profession":"smithing","level":4,"materials":{"reg_nexadria_material":4,"wood":2},"gold":28,"region":"nexadria"},
+	"reg_nexadria_armor":{"item":"reg_nexadria_armor","quantity":1,"profession":"smithing","level":4,"materials":{"reg_nexadria_material":4,"copper":1},"gold":28,"region":"nexadria"},
+	"reg_drakhar_weapon":{"item":"reg_drakhar_weapon","quantity":1,"profession":"smithing","level":4,"materials":{"reg_drakhar_material":4,"wood":2},"gold":28,"region":"drakhar"},
+	"reg_drakhar_armor":{"item":"reg_drakhar_armor","quantity":1,"profession":"smithing","level":4,"materials":{"reg_drakhar_material":4,"copper":1},"gold":28,"region":"drakhar"},
+	"reg_noxaria_weapon":{"item":"reg_noxaria_weapon","quantity":1,"profession":"smithing","level":4,"materials":{"reg_noxaria_material":4,"wood":2},"gold":28,"region":"noxaria"},
+	"reg_noxaria_armor":{"item":"reg_noxaria_armor","quantity":1,"profession":"smithing","level":4,"materials":{"reg_noxaria_material":4,"copper":1},"gold":28,"region":"noxaria"},
+	"reg_asterion_weapon":{"item":"reg_asterion_weapon","quantity":1,"profession":"smithing","level":4,"materials":{"reg_asterion_material":4,"wood":2},"gold":28,"region":"asterion"},
+	"reg_asterion_armor":{"item":"reg_asterion_armor","quantity":1,"profession":"smithing","level":4,"materials":{"reg_asterion_material":4,"copper":1},"gold":28,"region":"asterion"},
+	"reg_veilhaven_weapon":{"item":"reg_veilhaven_weapon","quantity":1,"profession":"smithing","level":4,"materials":{"reg_veilhaven_material":4,"wood":2},"gold":28,"region":"veilhaven"},
+	"reg_veilhaven_armor":{"item":"reg_veilhaven_armor","quantity":1,"profession":"smithing","level":4,"materials":{"reg_veilhaven_material":4,"copper":1},"gold":28,"region":"veilhaven"},
+
 	"craft_antidote":{"item":"antidote","quantity":2,"profession":"alchemy","level":2,"materials":{"herb":2},"gold":3},
 	"craft_torch":{"item":"torch","quantity":2,"profession":"smithing","level":1,"materials":{"wood":2,"herb":1},"gold":2},
 	"craft_stew":{"item":"travel_stew","quantity":2,"profession":"alchemy","level":1,"materials":{"fish":2,"herb":1},"gold":2},

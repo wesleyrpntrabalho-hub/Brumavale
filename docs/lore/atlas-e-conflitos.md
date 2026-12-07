@@ -82,3 +82,24 @@ Os costumes cotidianos, locais e ocupações a seguir não fixam entidades criad
 | Veilhaven | Vielas, pátios de lanternas e casas de abrigo |
 
 Os dons raciais são capacidades mortais de cada povo, não pactos ou poderes divinos. As três variantes cosméticas de cada raça não alteram atributos.
+
+## Povos e Ofícios — 1.31.0
+
+A produção de cada civilização se distingue por materiais e tradições locais. Estes são elementos culturais cotidianos, não novas afirmações sobre entidades divinas, dinastias ou guerras.
+
+| Cidade | Recurso | Oficina / mercado |
+|---|---|---|
+| Vigília de Aurora | Aço de Aurora | Mercado dos Estandartes |
+| Porto da Maré | Coral cinzento | Empório dos Recifes |
+| Arvendal | Fibra de raiz rubra | Bazar das Raízes |
+| Krag-Tor | Couro de espinheiro | Forja dos Clãs |
+| Khazren | Bronze de veios fundos | Galeria de Cobre |
+| Grimfenda | Engrenagem de breu | Oficina da Catraca |
+| Vargom | Junco de águas negras | Mercado das Canoas |
+| Nexádria | Pó de lápide | Casa dos Relicários |
+| Drakhar | Geada cristalizada | Forja das Escamas |
+| Noxária | Vidro de cinza | Fundição da Brasa |
+| Asterion | Cristal de lente celeste | Oficina das Lentes |
+| Refúgio do Véu | Fibra de véu | Casa das Lanternas |
+
+Os habitantes são nomeados e diferenciados visualmente de forma estável. Os poderes inatos continuam ligados à ancestralidade, não à aparência. O jogador pode pertencer a qualquer povo e praticar qualquer classe ou tradição de equipamento.

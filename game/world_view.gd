@@ -476,7 +476,9 @@ func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Textur
 	var accent := _color(appearance.get("accent","#c69a62"),Color("#c69a62"))
 	var eyes := _color(appearance.get("eyes","#b5c9b5"),Color("#b5c9b5"))
 	var heritage:String=str(appearance.get("heritage","0"))
-	var cache_key := "%d/%d/%d/%s/%s/%s/%s/%s/%s/%s/%s/%s" % [class_index, direction, phase, hair.to_html(), skin.to_html(), tunic.to_html(),ancestry,style,detail,accent.to_html(),eyes.to_html(),heritage]
+	var body_type:String=str(appearance.get("bodyType","1"))
+	var outfit:String=str(appearance.get("outfit","adventurer"))
+	var cache_key := "%d/%d/%d/%s/%s/%s/%s/%s/%s/%s/%s/%s/%s/%s" % [class_index, direction, phase, hair.to_html(), skin.to_html(), tunic.to_html(),ancestry,style,detail,accent.to_html(),eyes.to_html(),heritage,body_type,outfit]
 	if _hero_textures.has(cache_key):
 		return _hero_textures[cache_key]
 	if _art_source == null:
@@ -577,6 +579,49 @@ func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Textur
 				image.set_pixel(24+side*12,4,pigment.lightened(.25))
 			if direction==0 and ancestry=="dragonkin":
 				for x in [18,21,26,29]: image.fill_rect(Rect2i(x,16,2,2),skin.darkened(.3))
+	# Civilian silhouettes are made from the same pixel palette, but wear clothing
+	# rather than adventurer armor. Role-specific aprons, coats and tunics.
+	if outfit!="adventurer" and outfit!="guard":
+		_civilian_clothes(image,outfit,tunic,accent,skin,direction,phase)
+	# Make the face and head anatomy visibly distinct at the actual game scale.
+	if direction==0:
+		match ancestry:
+			"dragonkin":
+				for y in range(15,20):
+					image.fill_rect(Rect2i(15+(y-15)/2,y,18-(y-15),1),skin.darkened(.28))
+				image.fill_rect(Rect2i(18,16,13,2),skin.lightened(.27))
+				for x in [20,27]:image.set_pixel(x,18,skin.darkened(.6))
+				image.fill_rect(Rect2i(21,20,8,1),skin.darkened(.65))
+			"demon":
+				for side in [-1,1]:
+					for i in 5:image.fill_rect(Rect2i(24+side*(10+i)-1,7-i,2,3),pigment.darkened(.5))
+				image.fill_rect(Rect2i(19,12,3,2),Color("#f4aa75"))
+				image.fill_rect(Rect2i(27,12,3,2),Color("#f4aa75"))
+			"forgekin":
+				for side in [-1,1]:
+					image.fill_rect(Rect2i(24+side*9-2,14,4,7),skin.darkened(.3))
+					image.fill_rect(Rect2i(24+side*9-1,14,2,4),skin.lightened(.22))
+				image.fill_rect(Rect2i(18,20,12,2),skin.darkened(.40))
+			"tideborn":
+				for side in [-1,1]:
+					for i in 5:image.fill_rect(Rect2i(24+side*(10+i)-1,11+i,2,3),skin.lightened(.16))
+					image.fill_rect(Rect2i(24+side*7-1,16,2,3),skin.darkened(.4))
+			"veiled":
+				for y in range(8,20):
+					for side in [-1,1]:image.fill_rect(Rect2i(24+side*(10-(y-8)/5)-2,y,4,1),pigment.darkened(.58))
+				image.fill_rect(Rect2i(16,17,17,4),pigment.darkened(.47))
+			"astral":
+				for x in [20,28]:
+					image.fill_rect(Rect2i(x,12,3,2),Color("#f3e6b7"))
+				for y in [15,18]:image.set_pixel(24,y,pigment.lightened(.5))
+			"undead":
+				image.fill_rect(Rect2i(19,19,11,3),skin.darkened(.25))
+				for x in [20,23,26,29]:image.fill_rect(Rect2i(x,19,1,2),skin.darkened(.55))
+			"goblin":
+				image.fill_rect(Rect2i(22,14,5,4),skin.lightened(.20))
+			"troll":
+				image.fill_rect(Rect2i(17,18,15,3),skin.darkened(.24))
+				for x in [18,28]:image.fill_rect(Rect2i(x,16,3,6),Color("#cbbf9b"))
 	# Racial anatomy is distinct even with identical clothes and weapons.
 	match ancestry:
 		"forgekin":
@@ -615,7 +660,9 @@ func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Textur
 		for side in [-1,1]:image.fill_rect(Rect2i(24+side*9-1,26,3,2),accent)
 	# Nearest-neighbour scaling inside the original frame keeps collision,
 	# pixel snapping, animation alignment and class sprites intact.
-	var anatomy:Vector2i={"goblin":Vector2i(42,44),"forgekin":Vector2i(51,51),"orc":Vector2i(54,56),"troll":Vector2i(54,58),"sylvan":Vector2i(45,56),"undead":Vector2i(45,56),"draconkin":Vector2i(48,56)}.get(ancestry,Vector2i(48,56))
+	var anatomy:Vector2i={"goblin":Vector2i(39,43),"forgekin":Vector2i(54,49),"orc":Vector2i(55,56),"troll":Vector2i(56,58),"sylvan":Vector2i(43,56),"undead":Vector2i(43,55),"dragonkin":Vector2i(52,56),"demon":Vector2i(47,56),"tideborn":Vector2i(45,55),"veiled":Vector2i(44,54),"astral":Vector2i(45,56)}.get(ancestry,Vector2i(48,56))
+	if body_type=="0":anatomy=Vector2i(anatomy.x-4,anatomy.y-2)
+	elif body_type=="2":anatomy=Vector2i(anatomy.x+4,anatomy.y+1)
 	if anatomy!=Vector2i(48,56):
 		image.resize(anatomy.x,anatomy.y,Image.INTERPOLATE_NEAREST)
 		var frame:=Image.create(48,56,false,Image.FORMAT_RGBA8)
@@ -623,11 +670,64 @@ func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Textur
 		var span:=Vector2i(mini(anatomy.x,48),mini(anatomy.y,56))
 		frame.blit_rect(image,Rect2i(cut,span),Vector2i(maxi(0,(48-span.x)/2),56-span.y))
 		image=frame
-	if _hero_textures.size() >= 128:
+	if _hero_textures.size() >= 512:
 		_hero_textures.clear()
 	var texture := ImageTexture.create_from_image(image)
 	_hero_textures[cache_key] = texture
 	return texture
+
+
+func _civilian_clothes(image:Image,outfit:String,cloth:Color,trim:Color,skin:Color,direction:int,phase:int)->void:
+	# Body aligned with original 48×56 feet and head. No texture filtering.
+	image.fill_rect(Rect2i(0,22,48,34),Color.TRANSPARENT)
+	var dark:=cloth.darkened(.53)
+	var mid:=cloth.darkened(.19)
+	var light:=cloth.lightened(.2)
+	var shoe:=Color("#3d3432")
+	# Boots and legs, alternating stride for future moving residents.
+	for side in [-1,1]:
+		var x:int=24+side*5-3
+		var y:int=48+(1 if phase==1 and side>0 else 0)
+		image.fill_rect(Rect2i(x,39,6,y-39),dark)
+		image.fill_rect(Rect2i(x,y,7,3),shoe)
+		image.fill_rect(Rect2i(x+1,y,5,1),shoe.lightened(.28))
+	for side in [-1,1]:
+		var x:int=24+side*10-3
+		image.fill_rect(Rect2i(x,24,6,13),dark)
+		image.fill_rect(Rect2i(x+1,25,4,10),mid)
+		image.fill_rect(Rect2i(x+1,35,4,4),skin.darkened(.22))
+		image.fill_rect(Rect2i(x+2,35,2,2),skin.lightened(.15))
+	for y in range(22,43 if outfit not in ["robe","merchant"] else 48):
+		var width:int=16+maxi(0,y-36)/2
+		if outfit=="robe":width+=maxi(0,y-29)/2
+		image.fill_rect(Rect2i(24-width/2,y,width,1),dark)
+		image.fill_rect(Rect2i(25-width/2,y,width-2,1),cloth if y%4!=0 else mid)
+	image.fill_rect(Rect2i(20,22,9,2),trim.darkened(.3))
+	image.fill_rect(Rect2i(17,33,14,3),trim.darkened(.38))
+	image.fill_rect(Rect2i(23,33,3,3),trim.lightened(.2))
+	match outfit:
+		"artisan":
+			image.fill_rect(Rect2i(19,27,11,17),trim.darkened(.5))
+			image.fill_rect(Rect2i(20,28,9,16),Color("#70513e"))
+			image.fill_rect(Rect2i(20,26,2,4),trim)
+			image.fill_rect(Rect2i(27,26,2,4),trim)
+			image.fill_rect(Rect2i(21,38,7,4),Color("#9c7959"))
+		"merchant":
+			for y in range(24,46):image.fill_rect(Rect2i(23,y,2,1),trim)
+			for side in [-1,1]:image.fill_rect(Rect2i(24+side*6-1,29,3,6),light)
+			image.fill_rect(Rect2i(31,36,5,6),trim.darkened(.3))
+		"robe":
+			image.fill_rect(Rect2i(22,24,4,5),trim.lightened(.17))
+			for x in [18,29]:image.fill_rect(Rect2i(x,26,2,18),trim.darkened(.15))
+			image.fill_rect(Rect2i(18,45,13,2),trim)
+		"sailor":
+			for y in [26,29,39]:image.fill_rect(Rect2i(17,y,14,1),light)
+			image.fill_rect(Rect2i(17,23,14,3),trim.darkened(.28))
+		_:
+			image.fill_rect(Rect2i(20,25,8,2),light)
+			image.fill_rect(Rect2i(25,27,2,5),trim)
+	if direction!=0:
+		image.fill_rect(Rect2i(21,27,7,2),mid)
 
 
 func _color(value, fallback: Color) -> Color:
@@ -813,33 +913,20 @@ func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: in
 func _draw_npc(foot: Vector2, npc: Dictionary) -> void:
 	var merchant: bool = npc.get("kind", "") == "merchant"
 	var story: bool=npc.get("kind")=="story" and Living.QUESTS.has(npc.id)
-	var appearance: Dictionary=MERCHANT if merchant else ELDER
-	if story:
+	var appearance:Dictionary=npc.get("appearance",MERCHANT if merchant else ELDER)
+	if not npc.has("appearance") and story:
 		appearance=ELDER.duplicate()
 		appearance.race=Living.QUESTS[npc.id].race
 		appearance.tunic=Living.RACES[appearance.race].color
-	if not story and CONTENT.MAPS[_map_id].get("npc_races",{}).has(npc.id):
-		appearance=appearance.duplicate()
-		appearance.race=CONTENT.MAPS[_map_id].npc_races[npc.id]
-		appearance.skin=Living.RACES[appearance.race].get("skin","#c78662")
-		if appearance.race!="human": appearance.tunic=Living.RACES[appearance.race].color
-	if npc.has("city_role"):
-		appearance=MERCHANT.duplicate()
-		appearance.tunic=npc.color
-		if npc.has("race"):
-			appearance.race=npc.race
-			appearance.skin=npc.get("skin","#c78662")
-		if npc.id in ["vale_guard","vale_armorer","vale_smith"] or npc.get("city_role")=="Guarda": appearance.classId="guardian"
-		elif npc.id=="vale_bowyer": appearance.classId="scout"
-	if npc.get("ambient_resident",false) or npc.has("localquest"):
-		var look:Array=Ancestry.look(appearance.get("race","human"))
-		var variation:int=posmod(hash(str(npc.id)),120)
-		appearance.skin=look[1][variation%look[1].size()]
-		appearance.heritage=str((variation/5)%3)
-		appearance.hair=look[3]
-		appearance.eyes=look[4]
-		appearance.hairStyle=["classic","cropped","long"][(variation/3)%3]
 	_draw_hero(foot, appearance, "down", 0)
+	var nearby_player:Dictionary=_state.get("player",{})
+	if not nearby_player.is_empty() and abs(int(nearby_player.x)-int(npc.x))+abs(int(nearby_player.y)-int(npc.y))<=2:
+		var font:=ThemeDB.fallback_font
+		var name:String=str(npc.name)
+		var width:float=font.get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
+		var text_pos:=foot-Vector2(width/2,38)
+		_overlay.draw_rect(Rect2(text_pos+Vector2(-2,-10),Vector2(width+4,12)),Color("#111820df"))
+		_overlay.draw_string(font,text_pos,name,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#e9d5ac"))
 	if npc.get("ambient_resident",false): return
 	if npc.has("city_role"):
 		var badge:=foot-Vector2(0,31)
@@ -1325,7 +1412,7 @@ func _is_boss(id: String) -> bool:
 
 func _draw_resource(foot: Vector2, data: Dictionary) -> void:
 	var available: bool = _state.get("player",{}).get("resourceCooldowns",{}).get(data.id,0) <= Time.get_unix_time_from_system()
-	var color := Color(CONTENT.PROFESSIONS[data.kind].color)
+	var color := Color(data.get("color",CONTENT.PROFESSIONS[data.kind].color))
 	if not available:
 		color = Color("#696f68")
 	_shadow(foot,5)
@@ -1360,7 +1447,7 @@ func _draw_equipment(foot: Vector2, actor: Dictionary) -> void:
 	var metallic := Color("#c5d1ca")
 	var armour: Dictionary = CONTENT.ITEMS.get(worn.get("armor","vest"),{})
 	if armour.get("defense",0)>1:
-		var tint := Color("#b7dce9") if armour.get("set")=="frost" else (Color("#c1a5d8") if armour.get("set")=="eclipse" else metallic)
+		var tint := Color(armour.get("regional_tint","#b7dce9" if armour.get("set")=="frost" else ("#c1a5d8" if armour.get("set")=="eclipse" else metallic.to_html())) )
 		_overlay.draw_texture_rect_region(Visuals.ITEMS,Rect2(foot+Vector2(-6,-16),Vector2(12,13)),Visuals.icon_region("armor"),tint)
 	if worn.has("head"):
 		var hat: Dictionary = CONTENT.ITEMS.get(worn.head,{})
@@ -1368,8 +1455,8 @@ func _draw_equipment(foot: Vector2, actor: Dictionary) -> void:
 		_overlay.draw_texture_rect_region(Visuals.ITEMS,Rect2(foot+Vector2(-6,-26),Vector2(12,12)),Visuals.icon_region("head"),tint)
 	if worn.has("shield"):
 		_overlay.draw_texture_rect_region(Visuals.ITEMS,Rect2(foot+Vector2(-11 if side==1 else 0,-14),Vector2(11,12)),Visuals.icon_region("shield"))
-	var color := Color.WHITE
-	if item.has("element"):
+	var color := Color(item.get("regional_tint","#ffffff"))
+	if item.has("element") and not item.has("regional_tint"):
 		color=Color({"fire":"#ffa37b","ice":"#a4e9ff","lightning":"#f9e985","heal":"#a9fac5","shadow":"#d0a9f4"}.get(item.element,"#ffffff"))
 	var base := foot+Vector2(7*side,-9)
 	var refinement: int = int(actor.get("refinements",{}).get(weapon_id,0))

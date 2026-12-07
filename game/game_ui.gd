@@ -73,6 +73,12 @@ var _style_options: Dictionary = {}
 var _skin_option:OptionButton
 var _heritage_option:OptionButton
 var _preview_race:String=""
+var _body_option:OptionButton
+var _race_card_art:Dictionary={}
+var _class_card_art:Dictionary={}
+var _creator_identity:Label
+var _creator_cache_class:String=""
+var _creator_portrait_key:String=""
 var _title_backdrop: TextureRect
 var _front: VBoxContainer
 var _front_actions: VBoxContainer
@@ -86,7 +92,7 @@ var _title_time := 0.0
 
 var avatar_texture_provider: Callable
 
-var _avatar := {"name": "Ari", "race":"human", "heritage":"0", "classId": "guardian", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77", "accent":"#c69a62", "eyes":"#b5c9b5", "hairStyle":"classic", "detail":"none"}
+var _avatar := {"name": "Ari", "race":"human", "heritage":"0", "bodyType":"1", "classId": "guardian", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77", "accent":"#c69a62", "eyes":"#b5c9b5", "hairStyle":"classic", "detail":"none"}
 var _state: Dictionary = {}
 var _class_buttons: Dictionary = {}
 var _race_buttons: Dictionary = {}
@@ -586,34 +592,38 @@ func _build_menu() -> void:
 	_menu_title = _label("Forje seu destino", 36, PAPER, true)
 	title_block.add_child(_menu_title)
 	title_block.add_child(_label("CONTEÚDO "+Content.CONTENT_VERSION+" · CRÔNICAS DO VALE",12,GOLD))
-	title_block.add_child(_wrap("Escolha sua origem, equipamento inicial e aparência. Sua história será sua.", 15, QUIET))
+	title_block.add_child(_wrap("Escolha um povo, sua classe e seus traços. Cada ancestralidade tem uma cidade natal e um dom próprio.", 15, QUIET))
 	var page := PanelContainer.new()
 	page.add_theme_stylebox_override("panel", _box(Color("1a232aed"), BORDER, 1, 5, 14))
 	_editor_body.add_child(page)
 	var form := _box_column(9)
 	page.add_child(form)
-	var heading := _box_row(12)
+	var heading := _box_row(10)
 	form.add_child(heading)
+	var portrait_frame := PanelContainer.new()
+	portrait_frame.custom_minimum_size = Vector2(128, 150)
+	portrait_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	portrait_frame.add_theme_stylebox_override("panel", _box(Color("#26323c"), Color("#9a8057"), 2, 5, 5))
+	heading.add_child(portrait_frame)
+	_hero_preview = _texture()
+	_hero_preview.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+	portrait_frame.add_child(_hero_preview)
 	var name_box := _box_column(5)
 	name_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(name_box)
-	name_box.add_child(_label("Crie seu personagem", 23, PAPER, true))
-	name_box.add_child(_label("NOME", 11, GOLD))
+	name_box.add_child(_label("Seu personagem",20,PAPER,true))
+	_creator_identity=_wrap("",13,GOLD)
+	name_box.add_child(_creator_identity)
+	form.add_child(_label("NOME DO AVENTUREIRO",11,GOLD))
 	_name_field = LineEdit.new()
 	_name_field.placeholder_text = "Nome do aventureiro"
 	_name_field.max_length = 18
 	_name_field.text = _avatar.name
 	_name_field.custom_minimum_size.y = 38
 	_name_field.text_submitted.connect(func(_text: String): _submit_character())
-	name_box.add_child(_name_field)
-	var portrait_frame := PanelContainer.new()
-	portrait_frame.custom_minimum_size = Vector2(100, 112)
-	portrait_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	portrait_frame.add_theme_stylebox_override("panel", _box(Color("333e48"), Color("7e8177"), 1, 3, 5))
-	heading.add_child(portrait_frame)
-	_hero_preview = _texture()
-	portrait_frame.add_child(_hero_preview)
-	form.add_child(_label("ANCESTRALIDADE · SEM RESTRIÇÃO DE ARMAS",11,GOLD))
+	form.add_child(_name_field)
+	form.add_child(_label("1 · ESCOLHA SEU POVO",13,GOLD,true))
+	form.add_child(_wrap("Selecione uma das 12 ancestralidades. A classe é independente da raça.",12,QUIET))
 	var race_row: HBoxContainer
 	var index:=0
 	for id in Living.RACES:
@@ -621,29 +631,33 @@ func _build_menu() -> void:
 			race_row=_box_row(5)
 			form.add_child(race_row)
 		var ancestry: Dictionary=Living.RACES[id]
-		var option:=_button(ancestry.symbol+"\n"+ancestry.name,_select_race.bind(id),49)
-		option.toggle_mode=true
-		option.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		option.add_theme_font_size_override("font_size",13)
+		var option:=_character_card(ancestry.name,Ancestry.power(id).short,_select_race.bind(id),_race_card_art,id,Color(ancestry.color))
 		_race_buttons[id]=option
 		race_row.add_child(option)
 		index+=1
 	_race_description=_wrap("",13,QUIET)
 	form.add_child(_race_description)
-	form.add_child(_label("CLASSE INICIAL", 11, GOLD))
+	form.add_child(_label("2 · ESCOLHA SEU OFÍCIO DE COMBATE", 13, GOLD,true))
 	var choices := _box_row(5)
 	form.add_child(choices)
 	for class_id in ["guardian", "scout", "mystic"]:
-		var option := _button("%s\n%s" % [CLASS_SYMBOLS[class_id], Content.CLASSES[class_id].name], _select_class.bind(class_id), 53)
-		option.toggle_mode = true
-		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		option.add_theme_font_size_override("font_size", 13)
+		var option := _character_card(Content.CLASSES[class_id].name,["Corpo a corpo","À distância","Magia"][["guardian","scout","mystic"].find(class_id)],_select_class.bind(class_id),_class_card_art,class_id,GOLD)
 		_class_buttons[class_id] = option
 		choices.add_child(option)
 	_class_description = _wrap("", 13, QUIET)
 	_class_description.custom_minimum_size.y = 22
 	form.add_child(_class_description)
-	form.add_child(_label("APARÊNCIA · NÃO ALTERA ATRIBUTOS",11,GOLD))
+	form.add_child(_label("3 · PERSONALIZE SUA APARÊNCIA",13,GOLD,true))
+	form.add_child(_wrap("Porte, traços e vestes não alteram os atributos.",12,QUIET))
+	var body_row:=_box_row(8)
+	form.add_child(body_row)
+	body_row.add_child(_label("PORTE FÍSICO",11,GOLD))
+	_body_option=OptionButton.new()
+	_body_option.custom_minimum_size.y=38
+	_body_option.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	for name in ["Esguio","Equilibrado","Robusto"]:_body_option.add_item(name)
+	_body_option.item_selected.connect(func(index:int):_select_color("bodyType",str(index)))
+	body_row.add_child(_body_option)
 	var styles := _box_row(8)
 	form.add_child(styles)
 	for key in APPEARANCE_CHOICES:
@@ -704,6 +718,36 @@ func _build_menu() -> void:
 	_update_creator()
 
 
+func _character_card(title:String,subtitle:String,action:Callable,art:Dictionary,id:String,accent:Color)->Button:
+	var card:=_button("",action,104)
+	card.toggle_mode=true
+	card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	card.tooltip_text=title+" · "+subtitle
+	card.add_theme_stylebox_override("normal",_box(Color("#18232d"),accent.darkened(.45),1,5,2))
+	card.add_theme_stylebox_override("pressed",_box(Color("#34414a"),accent.lightened(.2),2,5,2))
+	var body:=_box_column(1)
+	body.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	card.add_child(body)
+	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	body.offset_left=3;body.offset_right=-3;body.offset_top=4;body.offset_bottom=-4
+	var pic:=_texture()
+	pic.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+	pic.custom_minimum_size.y=55
+	pic.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	body.add_child(pic)
+	art[id]=pic
+	var title_label:=_label(title,12,PAPER,true)
+	title_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	title_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	title_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	body.add_child(title_label)
+	var sub:=_label(subtitle,10,accent)
+	sub.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	sub.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	body.add_child(sub)
+	return card
+
 func _build_front() -> void:
 	_front = _box_column(7)
 	_front.alignment=BoxContainer.ALIGNMENT_CENTER
@@ -757,6 +801,7 @@ func _randomize_appearance() -> void:
 		_avatar[key]=APPEARANCE_CHOICES[key].pick_random()[0]
 	_avatar.skin=Ancestry.look(_avatar.race)[1].pick_random()
 	_avatar.heritage=str(randi_range(0,2))
+	_avatar.bodyType=str(randi_range(0,2))
 	_update_creator()
 
 
@@ -767,6 +812,7 @@ func _select_race(id: String) -> void:
 	_avatar.hair=look[3]
 	_avatar.eyes=look[4]
 	_avatar.heritage="0"
+	_avatar.bodyType="1"
 	_avatar.tunic=Living.RACES[id].color
 	_avatar.accent="#"+Color(Living.RACES[id].color).darkened(.3).to_html(false)
 	_update_creator()
@@ -796,6 +842,21 @@ func _update_creator() -> void:
 	for i in _skin_option.item_count:
 		if _skin_option.get_item_metadata(i)==_avatar.skin:_skin_option.select(i)
 	_heritage_option.select(int(_avatar.get("heritage","0")))
+	_body_option.select(int(_avatar.get("bodyType","1")))
+	_creator_identity.text=Living.RACES[_avatar.race].name+" · "+Content.CLASSES[_avatar.classId].name+"\n"+Content.MAPS[Content.HOMELANDS.city_for(_avatar.race)].name+"\n✧ "+Ancestry.power(_avatar.race).name
+	if _creator_cache_class!=_avatar.classId:
+		_creator_cache_class=_avatar.classId
+		for id in _race_card_art:
+			var look:Array=Ancestry.look(id)
+			var preview:Dictionary={"race":id,"classId":_avatar.classId,"skin":look[1][0],"hair":look[3],"eyes":look[4],"heritage":"0","bodyType":"1","tunic":Living.RACES[id].color,"accent":"#aa9770"}
+			_set_portrait(_race_card_art[id],preview)
+	var portrait_key:=str(_avatar)
+	if _creator_portrait_key!=portrait_key:
+		_creator_portrait_key=portrait_key
+		for id in _class_card_art:
+			var preview:Dictionary=_avatar.duplicate()
+			preview.classId=id
+			_set_portrait(_class_card_art[id],preview)
 	for key in _style_options:
 		for i in APPEARANCE_CHOICES[key].size():
 			if APPEARANCE_CHOICES[key][i][0]==_avatar[key]: _style_options[key].select(i)
@@ -1199,6 +1260,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	var icon := _texture()
 	icon.texture = Visuals.item_texture(id,item)
 	icon.custom_minimum_size=Vector2(34,34)
+	if item.has("regional_tint"):icon.modulate=Color.WHITE.lerp(Color(item.regional_tint),.55)
 	if item.has("spoils"):
 		if not item.get("unique",false): icon.modulate=Color.WHITE.lerp(Color(item.tint),0.45)
 		icon_frame.add_theme_stylebox_override("panel",_box(Color("152029"),accent,2,6,7))
@@ -1232,6 +1294,7 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 		body.add_child(_wrap(" · ".join(tags), 12, GOLD))
 	body.add_child(_wrap(str(item.get("description", "")), 13, QUIET))
 	if item.has("spoils"): body.add_child(_wrap("Origem: "+Biomes.FAMILIES[item.spoils].name,12,accent))
+	if item.has("regional_origin"):body.add_child(_wrap("Tradição de "+Content.MAPS[item.regional_origin].name,12,Color(item.regional_tint)))
 	if item.get("unique",false):
 		body.add_child(_wrap("✦ "+item.artifact_hint,14,Color("#e7b5f3")))
 		body.add_child(_wrap("Artefato único · amuleto · não vendável nem refinável",12,GOLD))
@@ -1637,6 +1700,14 @@ func _render_map(player: Dictionary) -> void:
 			var card:=_entry_body(_panel_body)
 			card.add_child(_wrap(q.title+" · "+Tracker.STATUS[e.status],14,GOLD))
 			if e.status!="complete":card.add_child(_button("Rastrear missão local",_choose_travel.bind(e.id),34))
+	if current_map.has("regional_market"):
+		var market:Dictionary=current_map.regional_market
+		_panel_body.add_child(_wrap("Economia: "+market.title+" · "+market.material_name,14,GOLD))
+		_panel_body.add_child(_wrap("Coleta em "+Content.MAPS[market.source].name+" · "+Content.ITEMS[market.gear[0]].name+" e "+Content.ITEMS[market.gear[1]].name,13,QUIET))
+	if current_map.has("regional_resources"):
+		var goods:=PackedStringArray()
+		for id in current_map.regional_resources:goods.append(Content.ITEMS[id].name)
+		_panel_body.add_child(_wrap("Recursos regionais: "+", ".join(goods),13,GOLD))
 	if current_map.has("dominant_race"):
 		_panel_body.add_child(_wrap("Povo predominante: "+Living.RACES[current_map.dominant_race].name+" · "+current_map.architecture_material,14,GOLD))
 		var fauna:PackedStringArray=[]
@@ -1835,7 +1906,7 @@ func _select_recipe_filter(key:String)->void:
 
 
 func _recipe_ready(recipe:Dictionary,player:Dictionary,town:bool)->bool:
-	if not town or player.professions[recipe.profession].level<recipe.level or player.gold<recipe.gold: return false
+	if not town or recipe.get("region",_state.mapId)!=_state.mapId or player.professions[recipe.profession].level<recipe.level or player.gold<recipe.gold: return false
 	for material in recipe.materials:
 		if _quest_reserved(material) or int(player.inventory.get(material,0))<recipe.materials[material]: return false
 	return true
@@ -1844,7 +1915,7 @@ func _recipe_ready(recipe:Dictionary,player:Dictionary,town:bool)->bool:
 func _render_recipe(parent: Container,id: String,player: Dictionary,town: bool) -> void:
 	var recipe: Dictionary = Content.RECIPES[id]
 	var spec: Dictionary = Content.ITEMS[recipe.item]
-	var can: bool = town and player.professions[recipe.profession].level >= recipe.level and player.gold >= recipe.gold
+	var can: bool = town and recipe.get("region",_state.mapId)==_state.mapId and player.professions[recipe.profession].level >= recipe.level and player.gold >= recipe.gold
 	var materials := PackedStringArray()
 	for material in recipe.materials:
 		var own: int = player.inventory.get(material,0)
@@ -1852,6 +1923,7 @@ func _render_recipe(parent: Container,id: String,player: Dictionary,town: bool) 
 		can = can and own >= recipe.materials[material] and not _quest_reserved(material)
 	var entry := _entry_body(parent)
 	entry.add_child(_wrap("%s ×%d" % [spec.name,recipe.quantity],15,GOLD))
+	if recipe.has("region"):entry.add_child(_wrap("Oficina exclusiva: "+Content.MAPS[recipe.region].name,12,GOLD))
 	entry.add_child(_wrap("%s Nv. %d · %s · %d moedas" % [Content.PROFESSIONS[recipe.profession].name,recipe.level,", ".join(materials),recipe.gold],13,QUIET))
 	var button := _button("Fabricar",_command.bind("craft",id),36)
 	button.disabled = not can
@@ -1886,7 +1958,7 @@ func _render_factions(player: Dictionary) -> void:
 		else: entry.add_child(_wrap("Não afiliado",12,QUIET))
 	_panel_body.add_child(_wrap("REPUTAÇÃO REGIONAL",17,GOLD))
 	_panel_body.add_child(_wrap("Missões locais e histórias emergentes podem mudar a confiança. A confiança e os serviços locais influenciam descontos nos mercados, independentemente da facção.",13,QUIET))
-	for region in ["village","harbor","capital"]:
+	for region in Trade.MARKETS:
 		var card:=_entry_body(_panel_body)
 		var rep:int=player.get("localReputation",{}).get(region,0)
 		var memory:Dictionary=player.get("adventure",{}).get("regions",{}).get(region,{})
@@ -1965,12 +2037,31 @@ func _refresh_dialog() -> void:
 	_shop_signature = signature
 	var scroll := _dialog_scroll.scroll_vertical
 	_clear_children(_dialog_body)
+	if _notice.has("npc_id") and Content.MAPS.has(_state.get("mapId","")):
+		for npc in Content.MAPS[_state.mapId].npcs:
+			if npc.id!=_notice.npc_id or not npc.has("appearance"):continue
+			var card:=_entry_body(_dialog_body,Color(Living.RACES[npc.race].color))
+			var row:=_box_row(8)
+			card.add_child(row)
+			var portrait:=_texture()
+			portrait.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+			portrait.custom_minimum_size=Vector2(58,70)
+			row.add_child(portrait)
+			_set_portrait(portrait,npc.appearance)
+			var text:=_box_column(3)
+			text.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			row.add_child(text)
+			text.add_child(_wrap(npc.name,17,GOLD))
+			text.add_child(_wrap(npc.bio,12,QUIET))
+			break
 	_dialog_body.add_child(_wrap(str(_notice.get("text", "")), 16))
 	if shop:
 		_dialog_body.add_child(_label("%d moedas na bolsa" % player.get("gold", 0), 13, QUIET))
 		var merchant: String=str(_notice.get("merchant",""))
 		if Content.CITY.SHOPS.has(merchant):
 			_render_city_shop(player,merchant)
+		elif not Content.REGIONAL.profile(merchant).is_empty():
+			_render_regional_shop(player,merchant)
 		else:
 			_dialog_body.add_child(_label("Comprar", 18, GOLD, true))
 			var avatar: Dictionary = player.get("avatar", {})
@@ -2003,6 +2094,42 @@ func _select_city_shop_tab(tab: String) -> void:
 	_dialog_scroll.scroll_vertical=0
 	_refresh_dialog()
 
+
+func _render_regional_shop(player:Dictionary,merchant:String)->void:
+	var market:Dictionary=Content.REGIONAL.profile(merchant)
+	var spec:Dictionary=Content.REGIONAL.CULTURES[market.region]
+	var order:Dictionary=Trade.order(market.region,Trade.day(),Content.ITEMS)
+	var entry:=_entry_body(_dialog_body,Color(spec.tint))
+	entry.add_child(_wrap("Produção local · "+spec.material_name,16,GOLD))
+	entry.add_child(_wrap("Coleta: "+Content.MAPS[spec.source].name+" · Reputação "+str(player.localReputation.get(market.region,0)),13,QUIET))
+	entry.add_child(_wrap("Encomenda de hoje: "+Content.ITEMS[order.id].name+" ×"+str(order.count)+" · "+str(order.gold)+" moedas",13,PAPER))
+	var done:bool=int(player.contracts.get(order.key,-1))==Trade.day()
+	var deliver:=_button("Entregue hoje" if done else "Entregar encomenda",_command.bind("regional_order",market.region),34)
+	deliver.disabled=done or int(player.inventory.get(order.id,0))<order.count or _quest_reserved(order.id)
+	entry.add_child(deliver)
+	var tabs:Dictionary={"buy":"Comprar","sell":"Vender","craft":"Oficina"}
+	var row:=_box_row(4)
+	_dialog_body.add_child(row)
+	if not tabs.has(_city_shop_tab):_city_shop_tab="buy"
+	for id in tabs:
+		var b:=_button(tabs[id],_select_city_shop_tab.bind(id),36)
+		b.toggle_mode=true
+		b.set_pressed_no_signal(_city_shop_tab==id)
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+	match _city_shop_tab:
+		"buy":
+			_dialog_body.add_child(_wrap("Equipamentos típicos",16,GOLD))
+			for id in spec.gear:_dialog_body.add_child(_item_card(id,0,player,"buy"))
+			_dialog_body.add_child(_wrap("Suprimentos",16,GOLD))
+			for id in Lore.shop_items(merchant,Content.SHOP_ITEMS):
+				if not id in spec.gear:_dialog_body.add_child(_item_card(id,0,player,"buy"))
+		"sell":
+			for id in player.inventory:
+				if Content.ITEMS[id].has("sell"):_dialog_body.add_child(_item_card(id,player.inventory[id],player,"sell"))
+		"craft":
+			_dialog_body.add_child(_wrap("Receitas exclusivas desta cidade",16,GOLD))
+			for id in spec.gear:_render_recipe(_dialog_body,id,player,true)
 
 func _render_city_shop(player: Dictionary,merchant: String) -> void:
 	var shop: Dictionary=Content.CITY.SHOPS[merchant]
@@ -2199,7 +2326,7 @@ func _render_commerce(p: Dictionary) -> void:
 		var order:Dictionary=Trade.order(region,Trade.day(),Content.ITEMS)
 		var entry:=_entry_body(_panel_body)
 		var redeemed:bool=int(p.contracts.get(order.key,-1))==Trade.day()
-		entry.add_child(_wrap(Trade.MARKETS[region].name,16,GOLD))
+		entry.add_child(_wrap(Content.MAPS[region].name+" · "+Trade.MARKETS[region].name,16,GOLD))
 		entry.add_child(_wrap("Demanda de hoje: "+Content.ITEMS[order.id].name+" · "+str(order.count)+" unidades · "+str(order.gold)+" moedas. O comerciante também paga mais por esse recurso.",13,QUIET))
 		var b:=_button("Entregue hoje" if redeemed else "Entregar encomenda",_command.bind("regional_order",region),38)
 		b.disabled=redeemed or _state.mapId!=region or int(p.inventory.get(order.id,0))<order.count or _quest_reserved(order.id)
@@ -2238,6 +2365,11 @@ func _render_appearance(p: Dictionary) -> void:
 			card.add_child(button)
 	var ancestry_card:=_entry_body(_panel_body)
 	ancestry_card.add_child(_label("Traços raciais",15,GOLD,true))
+	_panel_body.add_child(_label("Porte físico",15,GOLD))
+	for i in 3:
+		var b:=_button(["Esguio","Equilibrado","Robusto"][i],_command.bind("customize",{"key":"bodyType","value":str(i)}),38)
+		b.disabled=not _town_here() or p.avatar.get("bodyType","1")==str(i)
+		_panel_body.add_child(b)
 	for entry in Ancestry.variants(p.avatar.race):
 		var option:=_button(entry[1],_command.bind("customize",{"key":"heritage","value":entry[0]}),32)
 		option.disabled=not _town_here() or p.avatar.get("heritage","0")==entry[0]
@@ -2613,7 +2745,7 @@ func _render_identity(player: Dictionary) -> void:
 		_entry_body(_panel_body).add_child(_wrap("%s · d20 + %d" % [Lore.CHECKS[key],Lore.check_bonus(player,key)],15,PAPER))
 	_panel_body.add_child(_wrap("O resultado do dado mais o bônus deve atingir a dificuldade do desafio. Uma falha não impede terminar a missão; o sucesso concede reputação extra.",13,QUIET))
 	_panel_body.add_child(_label("Reputação regional",18,GOLD,true))
-	for id in ["village","harbor","capital"]:
+	for id in Trade.MARKETS:
 		var rep: int=int(player.get("localReputation",{}).get(id,0))
 		_entry_body(_panel_body).add_child(_wrap("%s · %d pontos · %d%% de desconto" % [Content.MAPS[id].name,rep,mini(15,(rep/5)*3)],14,GOLD))
 	if not player.get("raceChosen",true):

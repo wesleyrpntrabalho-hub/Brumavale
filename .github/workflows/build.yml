@@ -72,6 +72,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_homelands.gd
           timeout 90 godot --headless --script tests/test_territories.gd
           timeout 120 godot --headless --script tests/test_cultural_identity.gd
+          timeout 150 godot --headless --script tests/test_regional_identity.gd
           timeout 30 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -150,4 +151,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.30.0 • Identidades e Linhagens • conteúdo $REVISION" --notes "Doze cidades com plantas próprias, 37 missões locais, 76 locais de interesse, habitantes e profissões típicos, 12 dons raciais e novas opções de personalização. Preserva campanha, classes, eventos e saves v14. Atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.31.0 • Povos e Ofícios • conteúdo $REVISION" --notes "308 habitantes com aparência individual, galeria visual de raças e classes, três portes físicos, 12 mercados regionais, 24 equipamentos e 12 materiais exclusivos. Comércio, oficinas e reputações locais. Preserva campanha, poderes raciais e saves v14. Atualização automática." --latest

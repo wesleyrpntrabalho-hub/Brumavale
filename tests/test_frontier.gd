@@ -55,9 +55,13 @@ func _run()->void:
 		old_area+=old.width*old.height
 		area+=m.width*m.height
 		mobs+=m.legacy_enemy_count-old.enemies.size()
-		resources+=m.resources.size()-old.resources.size()
+		resources+=m.resources.filter(func(e):return not e.has("regional_city")).size()-old.resources.size()
 		check(m.width==old.width*3 and m.height==old.height*2 and m.tiles.size()==m.height,"sixfold area "+id)
-		check(m.start==old.start and m.exits==old.exits and m.npcs.slice(0,old.npcs.size())==old.npcs,"preserved locations "+id)
+		check(m.start==old.start and m.exits==old.exits,"preserved locations "+id)
+		# New NPC metadata preserves all authored names/IDs/dialogue and positions.
+		for i in old.npcs.size():
+			for key in old.npcs[i]:
+				check(m.npcs[i].get(key)==old.npcs[i][key],"legacy NPC "+id+"/"+str(key))
 		check(m.enemies.slice(0,old.enemies.size())==old.enemies and m.resources.slice(0,old.resources.size())==old.resources,"legacy entities "+id)
 		check(m.zones.size()==5,"five sectors "+id)
 		var cuts: Array=C.FRONTIER.REGIONS[id].cuts

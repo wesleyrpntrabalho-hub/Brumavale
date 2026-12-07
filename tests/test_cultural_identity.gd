@@ -61,6 +61,7 @@ func _run():
 			check(not m.dialogue_choice("finish"),"no duplicate reward")
 			check(m.state.player.cityQuests[q.id].stage=="complete","persisted quest "+q.id)
 			m.dismiss_notice()
+		check(m.state.player.localReputation[map.id]==3*map.city_quests.size(),"reputation from local quests "+race)
 		check(m.restore(JSON.stringify(m.save())),"save local quests "+race)
 		# Every cosmetic variant changes the actual raster, without changing stats.
 		var avatar:Dictionary=m.state.player.avatar.duplicate()

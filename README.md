@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.30.0: Identidades e Linhagens
+# BRUMAVALE — 1.31.0: Povos e Ofícios
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.31.0 — Povos e Ofícios
+
+- Todos os 308 NPCs nas doze cidades têm aparência rasterizada individual, com etnia local predominante, porte, roupa, cabelo, ornamentos e traços próprios. Moradores genéricos recebem nomes estáveis da tradição local. Seis silhuetas de vestuário civil e profissional; retrato e ocupação aparecem nas conversas. Os nomes e IDs dos personagens de campanha permanecem.
+- A criação passa a usar uma galeria visual das doze raças e três classes, prévia ampliada, dom racial, cidade natal e três portes físicos cosméticos. Aprimora rostos, escamas, cristas, presas e proporções no mesmo estilo pixel art. A escolha de porte não altera atributos.
+- Doze mercados com estoque especializado e suprimentos essenciais, 24 equipamentos típicos (12 armas e 12 vestimentas), 12 materiais regionais e 24 fontes de coleta nas regiões ligadas às cidades. As receitas são exclusivas da cidade de origem; qualquer raça ou classe pode adquirir e usar os equipamentos quando atingir os requisitos.
+- Comércio entre cidades com encomendas diárias, produtos de outras terras, oficina diretamente no diálogo do mercador e reputação independente por cidade. +3 por missão local e +2 por encomenda (contribuição mercantil limitada). Preços respeitam o limite contra arbitragem de compras e encomendas.
+- Mantém mapas, campanha, inimigos, cidades natais, habilidades raciais e saves v14. Saves antigos assumem porte equilibrado; missões locais já concluídas contam retroativamente para reputação.
 
 ## Novidades 1.30.0 — Identidades e Linhagens
 

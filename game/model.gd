@@ -789,6 +789,7 @@ func _normalize_avatar(avatar: Dictionary) -> Dictionary:
 		"classId": class_id if Content.CLASSES.has(class_id) else "guardian",
 		"race": Lore.race_id(avatar),
 		"heritage":Ancestry.variant(avatar.get("heritage","0")),
+		"bodyType":str(avatar.get("bodyType","1")) if str(avatar.get("bodyType","1")) in ["0","1","2"] else "1",
 		"skin": _color(avatar.get("skin"), "#c78662"),
 		"hair": _color(avatar.get("hair"), "#3b2630"),
 		"tunic": _color(avatar.get("tunic"), "#527d73"),
@@ -1133,7 +1134,12 @@ func _open_notice(kind: String, title: String, message: String) -> void:
 	state.notice = {"kind": kind, "title": title, "text": message}
 
 
-func _open_npc(npc: Dictionary) -> void:
+func _open_npc(npc:Dictionary)->void:
+	_open_npc_content(npc)
+	if state.notice!=null:
+		state.notice.npc_id=npc.id
+
+func _open_npc_content(npc: Dictionary) -> void:
 	_progress_city_task("talk",npc.id)
 	if npc.has("localquest"):
 		_open_city_quest(npc.localquest)
@@ -1145,6 +1151,7 @@ func _open_npc(npc: Dictionary) -> void:
 		var shop: Dictionary=Lore.shop_profile(npc.id)
 		_open_notice("shop",npc.name,str(shop.get("title","Comércio"))+" · "+str(shop.get("description","Estoque regional e preços informados. A confiança na região pode conceder desconto.")))
 		state.notice["merchant"]=npc.id
+		if npc.has("bio"):state.notice.text+="\n"+npc.bio
 		var memory: Dictionary=Adventure.region(_player.adventure,_terrain.get("root_region",state.mapId))
 		if memory.trust>=4: state.notice.text+="\nReconheço suas boas ações. Posso oferecer preços melhores."
 		elif memory.trust<0: state.notice.text+="\nOuvi histórias sobre você. Prefiro manter nossas negociações estritamente comerciais."
@@ -1157,7 +1164,7 @@ func _open_npc(npc: Dictionary) -> void:
 		if Content.QUESTS.has(state.mapId) and Content.QUESTS[state.mapId].npc == npc.id:
 			_open_expedition(npc)
 			return
-		_open_notice("dialog", npc.name, npc.get("dialogue", "Tome cuidado com as criaturas, viajante."))
+		_open_notice("dialog", npc.name, npc.get("dialogue", "Tome cuidado com as criaturas, viajante.") + ("\n\n"+npc.bio if npc.has("bio") else ""))
 		return
 	var dialogue: String
 	match _quest.stage:
@@ -2000,6 +2007,12 @@ func _prepare_player(player: Dictionary) -> void:
 	player.trackedQuest=tracked if tracked is String and Tracker.valid_id(tracked) else ""
 	_prepare_living_player(player)
 	_prepare_city_quests(player)
+	var raw_trade:Variant=player.get("regionalTrade",{})
+	player.regionalTrade={}
+	if raw_trade is Dictionary:
+		for id in Trade.MARKETS:
+			player.regionalTrade[id]=int(_finite_bounded(raw_trade.get(id,0),0,25))
+	_rebuild_local_reputation(player)
 	_prepare_adventure(player)
 	player.afflictions = _normalized_status(player.get("afflictions",{}))
 	player.wardTime = _finite_bounded(player.get("wardTime",0),0,12)
@@ -2117,7 +2130,7 @@ func gather(id: String) -> bool:
 	if _player.professions[node.kind].level < 1 + (tier-1)*3:
 		_record("Treine %s até o nível %d." % [Content.PROFESSIONS[node.kind].name,1+(tier-1)*3])
 		return false
-	var material: String = Content.PROFESSIONS[node.kind].materials[tier-1]
+	var material: String = node.get("material",Content.PROFESSIONS[node.kind].materials[tier-1])
 	var climate_bonus:int=Calendar.yield_bonus(_terrain,_player,node.kind)
 	var amount: int = node.amount + climate_bonus + Trade.yield_bonus(_player.professions[node.kind].level) + (1 if _player.pet == "fox" else 0) + (int(Lore.race(_player.avatar).get("fish",0)) if node.kind=="fishing" else 0)
 	_add_item(material,amount)
@@ -2139,6 +2152,9 @@ func craft(id: String) -> bool:
 	var merchant: String = _specialist()
 	if not merchant.is_empty() and id not in Content.CITY.recipe_ids(merchant,Content.RECIPES,Content.ITEMS): return false
 	var recipe: Dictionary = Content.RECIPES[id]
+	if recipe.has("region") and recipe.region!=state.mapId:
+		_record("Fabricado exclusivamente em "+Content.MAPS[recipe.region].name+".")
+		return false
 	if _player.professions[recipe.profession].level < recipe.level or _player.gold < recipe.gold:
 		return false
 	for material in recipe.materials:
@@ -2445,8 +2461,10 @@ func regional_order(region: String) -> bool:
 	for i in order.count: _remove_item(order.id)
 	_player.gold+=order.gold
 	_player.contracts[order.key]=date
+	_player.regionalTrade[region]=mini(25,int(_player.regionalTrade.get(region,0))+2)
+	_rebuild_local_reputation(_player)
 	for profession in Content.PROFESSIONS:
-		if order.id in Content.PROFESSIONS[profession].materials:
+		if order.id in Content.PROFESSIONS[profession].materials or (not Content.REGIONAL.material_city(order.id).is_empty() and Content.REGIONAL.CULTURES[Content.REGIONAL.material_city(order.id)].kind==profession):
 			_profession_xp(profession,18)
 			break
 	_reputation("traders",3)
@@ -2753,7 +2771,7 @@ func harvest(plot: int) -> bool:
 
 
 func customize_appearance(key: String, value: String) -> bool:
-	if state.is_empty() or not _town() or not key in ["skin","hair","accent","eyes","hairStyle","detail","heritage"]:
+	if state.is_empty() or not _town() or not key in ["skin","hair","accent","eyes","hairStyle","detail","heritage","bodyType"]:
 		return false
 	var candidate: Dictionary=_player.avatar.duplicate()
 	candidate[key]=value
@@ -3297,11 +3315,17 @@ func _prepare_living_player(player: Dictionary) -> void:
 		else: player.affixes[id]=current
 	for id in player.rareDefeats.keys():
 		if not Living.RARE.has(id) or not _nonnegative_integer(player.rareDefeats[id]): player.rareDefeats.erase(id)
-	_rebuild_local_reputation(player)
 
 
 func _rebuild_local_reputation(player: Dictionary) -> void:
-	player.localReputation={"village":0,"harbor":0,"capital":0}
+	player.localReputation={}
+	for id in Trade.MARKETS:player.localReputation[id]=0
+	for id in player.get("cityQuests",{}):
+		var q:=Content.CITY_IDENTITY.quest(Content.MAPS,str(id))
+		if not q.is_empty() and player.cityQuests[id].get("stage")=="complete":
+			player.localReputation[q.map]+=3
+	for id in player.get("regionalTrade",{}):
+		if player.localReputation.has(id):player.localReputation[id]+=mini(25,int(player.regionalTrade[id]))
 	for id in player.sideQuests:
 		var progress: Dictionary=player.sideQuests[id]
 		if progress.stage!="complete": continue
@@ -3358,6 +3382,7 @@ func _open_city_quest(id:String)->void:
 		return
 	state.notice.quest_id=id
 	state.notice.npc=npc.id
+	state.notice.npc_id=npc.id
 
 
 func _progress_city_task(kind:String,id:String)->bool:
@@ -3409,10 +3434,11 @@ func _city_choice(option:String)->bool:
 		return true
 	if option=="finish" and p.get("stage")=="active" and p.step>=q.steps.size():
 		p.stage="complete"
+		_rebuild_local_reputation(_player)
 		_player.gold+=int(q.gold)
 		_award_xp(int(q.xp))
 		_record("Missão local concluída · "+q.title,"reward")
-		_open_notice("dialog",q.title,"Trabalho concluído · %d moedas · %d XP"%[q.gold,q.xp])
+		_open_notice("dialog",q.title,"Trabalho concluído · %d moedas · %d XP · +3 reputação local"%[q.gold,q.xp])
 		return true
 	return false
 

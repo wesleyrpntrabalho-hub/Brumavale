@@ -1,5 +1,6 @@
 extends RefCounted
 const Trade=preload("res://game/trade_rules.gd")
+const Regional=preload("res://game/regional_economy.gd")
 const Data=preload("res://game/living_world.gd")
 const City=preload("res://game/city.gd")
 const LootRules=preload("res://game/loot_rules.gd")
@@ -18,10 +19,13 @@ static func check_bonus(player: Dictionary,skill: String) -> int:
 	return racial+mini(4,floori(float(int(player.get("level",1)))/10))
 
 static func shop_profile(merchant: String) -> Dictionary:
-	return City.SHOPS.get(merchant,Data.SHOPS.get(merchant,{}))
+	var local:=Regional.profile(merchant)
+	return local if not local.is_empty() else City.SHOPS.get(merchant,Data.SHOPS.get(merchant,{}))
 
 static func shop_items(merchant: String,base: Array) -> Array:
 	if City.SHOPS.has(merchant): return City.SHOPS[merchant].stock.duplicate()
+	var stock:=Regional.stock(merchant)
+	if not stock.is_empty():return stock
 	return base+Data.SHOPS.get(merchant,{}).get("stock",[])
 
 static func buy_price(merchant: String,id: String,item: Dictionary,player: Dictionary) -> int:
@@ -32,7 +36,10 @@ static func buy_price(merchant: String,id: String,item: Dictionary,player: Dicti
 	var rep: int=int(player.get("localReputation",{}).get(shop.get("region",""),0))
 	var trust: int=int(player.get("adventure",{}).get("regions",{}).get(shop.get("region",""),{}).get("trust",0))
 	var discount: float=minf(0.15,floori(float(rep)/5)*0.03) + minf(0.05,maxi(0,trust)/4*0.01)
-	return maxi(int(item.get("sell",0))+1,roundi(base*factor*(1.0-discount)))
+	var floor_factor:=1.0
+	for region in Trade.MARKETS:
+		if id in Trade.MARKETS[region].goods:floor_factor=1.5;break
+	return maxi(ceili(int(item.get("sell",0))*floor_factor)+1,roundi(base*factor*(1.0-discount)))
 
 static func sell_price(merchant: String,id: String,item: Dictionary) -> int:
 	var factor:=1.0

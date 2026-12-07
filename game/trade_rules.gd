@@ -2,8 +2,18 @@ extends RefCounted
 ## Regional demand changes once per UTC day. Orders are personal, not network auctions.
 const MARKETS={
 	"village":{"name":"Cidade do Vale","merchant":"vale_broker","goods":["copper","wood","herb","oak","iron_ore"]},
-	"harbor":{"name":"Porto das Marés","merchant":"harbor_merchant","goods":["fish","salmon","deep_fish","moon_fish","wood"]},
-	"capital":{"name":"Vigília de Aurora","merchant":"capital_merchant","goods":["iron_ore","silver_ore","star_ore","ancient_wood","sunpetal"]},
+	"capital":{"name":"Mercado dos Estandartes","merchant":"capital_merchant","goods":["iron_ore","silver_ore","star_ore","ancient_wood","reg_asterion_material"]},
+	"harbor":{"name":"Empório dos Recifes","merchant":"harbor_merchant","goods":["fish","salmon","deep_fish","moon_fish","reg_vargom_material"]},
+	"arvendal":{"name":"Bazar das Raízes","merchant":"arvendal-merchant","goods":["wood","oak","herb","reg_vargom_material","reg_kragtor_material"]},
+	"kragtor":{"name":"Forja dos Clãs","merchant":"kragtor-merchant","goods":["wood","copper","iron_ore","reg_arvendal_material","reg_khazren_material"]},
+	"khazren":{"name":"Galeria de Cobre","merchant":"khazren-merchant","goods":["iron_ore","silver_ore","copper","reg_grimfenda_material","reg_noxaria_material"]},
+	"grimfenda":{"name":"Oficina da Catraca","merchant":"grimfenda-merchant","goods":["copper","wood","iron_ore","reg_khazren_material","reg_capital_material"]},
+	"vargom":{"name":"Mercado das Canoas","merchant":"vargom-merchant","goods":["fish","herb","sage","reg_harbor_material","reg_arvendal_material"]},
+	"nexadria":{"name":"Casa dos Relicários","merchant":"nexadria-merchant","goods":["silver_ore","herb","copper","reg_veilhaven_material","reg_noxaria_material"]},
+	"drakhar":{"name":"Forja das Escamas","merchant":"drakhar-merchant","goods":["iron_ore","silver_ore","star_ore","reg_khazren_material","reg_harbor_material"]},
+	"noxaria":{"name":"Fundição da Brasa","merchant":"noxaria-merchant","goods":["iron_ore","silver_ore","herb","reg_nexadria_material","reg_drakhar_material"]},
+	"asterion":{"name":"Oficina das Lentes","merchant":"asterion-merchant","goods":["star_ore","silver_ore","sunpetal","reg_capital_material","reg_veilhaven_material"]},
+	"veilhaven":{"name":"Casa das Lanternas","merchant":"veilhaven-merchant","goods":["herb","nightflower","wood","reg_nexadria_material","reg_asterion_material"]},
 }
 
 static func day()->int:

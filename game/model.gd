@@ -2,6 +2,7 @@ extends RefCounted
 ## Simulação do RPG em quadrículas. A interface cuida dos controles e dos arquivos de save.
 
 const Content = preload("res://game/content.gd")
+const Classes = preload("res://game/class_rules.gd")
 const Trials = preload("res://game/trial_rules.gd")
 const Legends = preload("res://game/legendary_rules.gd")
 const Allies = preload("res://game/ally_rules.gd")
@@ -94,6 +95,8 @@ func tick(seconds: float) -> void:
 		if current_weather!=Calendar.weather(_terrain,_player,-1):
 			_record("O tempo mudou: "+Calendar.NAMES[current_weather]+". Consulte Mundo Vivo no menu.")
 	_player.stamina = minf(100.0,float(_player.stamina)+dt*(8.0 if _nearest_enemy(4).is_empty() else 4.0))
+	for id in state.get("classCooldowns",{}):
+		state.classCooldowns[id]=maxf(0,float(state.classCooldowns[id])-dt)
 	state.cooldowns.advanced = maxf(0,float(state.cooldowns.advanced)-dt)
 	state.cooldowns.dodge = maxf(0,float(state.cooldowns.dodge)-dt)
 	state.cooldowns.guard = maxf(0,float(state.cooldowns.guard)-dt)
@@ -131,6 +134,8 @@ func tick(seconds: float) -> void:
 		_player.mana = mini(_player.maxMana,_player.mana+regen+(int(Lore.race(_player.avatar).get("regen",0)) if not danger else 0)+(int(_player.passives.get("arcane",0))/2 if not danger else 0)+(2 if _player.faction=="ancients" and _player.reputation>=100 and not danger else 0))
 		if not danger:
 			_player.hp = mini(_player.maxHp,_player.hp+(maxi(3,int(_player.maxHp*0.025)) if safe else 1))
+	_auto_attack()
+	if state.notice!=null:return
 	var active_map: String = state.mapId
 	for enemy in state.enemies:
 		_update_enemy(enemy, dt)
@@ -143,7 +148,7 @@ func move(dx: int, dy: int) -> bool:
 	var delta = Vector2i(dx, dy)
 	if state.is_empty() or state.notice != null or not delta in DIRECTIONS:
 		return false
-	_clear_action()
+	_clear_motion()
 	if _movement_wait > 0:
 		return false
 	_movement_wait = _step_delay()
@@ -153,7 +158,7 @@ func move(dx: int, dy: int) -> bool:
 func go_to(point: Vector2i) -> bool:
 	if state.is_empty() or state.notice != null or not _walkable(point):
 		return false
-	_clear_action()
+	_clear_motion()
 	_action = {"kind": "walk", "point": point}
 	_follow_action()
 	return not _action.is_empty()
@@ -238,6 +243,57 @@ func attack() -> bool:
 	var enemy: Dictionary = _target_or_nearest()
 	return not enemy.is_empty() and _target_enemy(enemy)
 
+
+func cast_class_skill(id:String)->bool:
+	if state.is_empty() or state.notice!=null or state.cooldowns.skill>0 or _has_status(_player,"shock"):return false
+	var spec:Dictionary=Classes.ability(_player.avatar.classId,id)
+	if spec.is_empty() or _player.level<spec.level or float(state.classCooldowns.get(id,0))>0:return false
+	var data:Dictionary=_discipline_skill(spec.duplicate())
+	if _player.mana<data.cost:return false
+	var enemy:Dictionary={}
+	if data.has("heal"):
+		if _player.hp>=_player.maxHp:return false
+	elif not data.has("guard"):
+		enemy=_find_id(state.enemies,state.targetId)
+		if enemy.is_empty() or not enemy.alive or not _within_range(_point(_player),_point(enemy),data.reach):
+			_record("Selecione um inimigo dentro do alcance.","combat")
+			return false
+	_player.mana-=data.cost
+	state.classCooldowns[id]=data.delay
+	state.cooldowns.skill=1.0
+	if data.has("heal"):
+		var healed:int=mini(_player.maxHp-_player.hp,maxi(1,roundi(_player.maxHp*float(data.heal))))
+		_player.hp+=healed
+		_effect("heal",_player,"+%d"%healed)
+		_practice_passive("arcane")
+		return true
+	if data.has("guard"):
+		state.cooldowns.guard=data.guard
+		_effect("heal",_player,"Guarda")
+		return true
+	_face(_player,_point(enemy))
+	if _player.avatar.classId=="mystic" or data.element=="earth":
+		state.effects.append({"kind":"rune_burst","element":data.element,"x":enemy.x,"y":enemy.y,"originX":_player.x,"originY":_player.y,"ttl":0.5,"area":int(data.get("area",0)),"text":""})
+	else:
+		_strike_effect(enemy,"ability")
+		if data.id=="whirl":_effect("blast",_player)
+	var raw:int=roundi((_player.attack*float(data.factor)+4)*float(Discipline.modifiers(_player).skill))
+	var center:Vector2i=_point(_player) if _player.avatar.classId=="guardian" else _point(enemy)
+	var others:Array=state.enemies.duplicate()
+	if data.has("slow"):enemy.slow=maxf(enemy.slow,float(data.slow))
+	if data.has("stun"):_stun_enemy(enemy,float(data.stun))
+	var dealt:int=_element_hit(enemy,raw,"skill",data.element,true)
+	if int(data.get("area",0))>0 and state.notice==null:
+		for other in others:
+			if other.id!=enemy.id and other.alive and not Biomes.neutral(other) and _within_range(center,_point(other),int(data.area)):
+				_element_hit(other,maxi(1,roundi(raw*0.65)),"skill",data.element,false)
+	var branch:String=_weapon_branch()
+	_practice_weapon_hit(branch,2)
+	if dealt>0:
+		_practice_technique(branch)
+		if data.level>=20: _practice_technique(branch,true)
+		_practice_discipline(branch,"technique")
+	return true
 
 func skill() -> bool:
 	return cast_skill(_player.get("selectedSkill","basic")) if not state.is_empty() else false
@@ -393,6 +449,7 @@ func _discipline_skill(data:Dictionary)->Dictionary:
 
 func can_select_discipline()->bool:
 	if state.is_empty(): return false
+	if state.get("classCooldowns",{}).values().any(func(cd):return float(cd)>0):return false
 	return _nearest_enemy(5).is_empty() and state.cooldowns.combat<=0 and state.cooldowns.attack<=0 and state.cooldowns.skill<=0 and state.cooldowns.advanced<=0
 
 func select_discipline(branch:String,path:String)->bool:
@@ -593,6 +650,9 @@ func restore(value: Variant) -> bool:
 				saved.worlds[id].enemies.append_array(_map_spawns(map).slice(int(map.base_enemy_count)))
 			if old_version < 12 and not _migrate_biomes(map,saved.worlds[id],old_version):
 				return false
+			var extra_count:int=int(map.get("race_spawn_count",0))
+			if extra_count>0 and saved.worlds[id] is Dictionary and saved.worlds[id].get("enemies") is Array and saved.worlds[id].enemies.size()==map.enemies.size()-extra_count:
+				saved.worlds[id].enemies.append_array(_map_spawns(map).slice(-extra_count))
 		saved.version = SAVE_VERSION
 	var map_id = saved.get("mapId")
 	if not Content.MAPS.has(map_id) or not _valid_player(Content.MAPS[map_id], saved.get("player")):
@@ -652,7 +712,7 @@ func _load_state(saved: Dictionary) -> void:
 	_next_loot_id = saved.nextLootId
 	state = {
 		"mapId": saved.mapId, "player": _player, "quest": _quest,
-		"time": 0.0, "effects": [], "notice": null, "path": [], "targetId": null,
+		"time": 0.0, "effects": [], "notice": null, "path": [], "targetId": null, "classCooldowns":{},
 		"log": saved.log, "cooldowns": {"attack": 0.0, "skill": 0.0,"advanced":0.0,"dodge":0.0,"guard":0.0,"evade":0.0,"healthPotion":0.0,"manaPotion":0.0,"combat":0.0,"rune":0.0,"antidote":0.0},
 		"enemies": _worlds[saved.mapId].enemies, "loot": _worlds[saved.mapId].loot,
 	}
@@ -723,6 +783,7 @@ func _migrate_biomes(map: Dictionary, world: Variant, old_version: int) -> bool:
 	if not world is Dictionary or not world.get("enemies") is Array: return false
 	var canonical: Array = _map_spawns(map)
 	var old: Array = world.enemies
+	if map.get("race_spawn_count",0)>0 and old.size()<canonical.size(): canonical=canonical.slice(0,canonical.size()-int(map.race_spawn_count))
 	if old.size()!=canonical.size() and (old_version==11 or old.size()!=int(map.legacy_enemy_count)): return false
 	for i in old.size():
 		var e = old[i]
@@ -848,10 +909,10 @@ func _update_stats() -> void:
 	_player.leech=gear.leech
 	_player.bonusResists=gear.resists
 	_player.setCounts=gear.sets
-	_player.range = int(branch_spec.get("range", combat.range))
+	_player.range = int(Classes.BASIC[_player.avatar.classId].range)
 	_player.attackDelay = float(branch_spec.get("attackDelay", combat.attackDelay))
 	_player.element = weapon.get("element", "")
-	_player.combatClass = combat_class
+	_player.combatClass = _player.avatar.classId
 	var advanced_branch: String = _player.advancedBranch
 	if not _skill_compatible(advanced_branch) or int(_player.advancedRanks.get(advanced_branch,0)) <= 0:
 		advanced_branch = branch
@@ -967,11 +1028,27 @@ func _award_xp(amount: int) -> void:
 		_update_quest()
 
 
-func _clear_action() -> void:
+func _clear_motion() -> void:
 	_action = {}
-	state.targetId = null
 	state.path = []
 	_route_wait = 0
+
+func _clear_action() -> void:
+	_clear_motion()
+	state.targetId = null
+
+func _clear_combat_target() -> void:
+	state.targetId = null
+	if _action.get("kind")=="attack": _clear_motion()
+
+func _auto_attack() -> void:
+	if state.targetId==null:return
+	var foe:Dictionary=_find_id(state.enemies,state.targetId)
+	if foe.is_empty() or not foe.alive:
+		_clear_combat_target()
+		return
+	_basic_attack(foe)
+
 
 
 func _destination(id: String, spawn: Dictionary) -> void:
@@ -1318,7 +1395,7 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 	_award_xp(xp_earned)
 	if challenge:
 		if first: _record("Crônicas dos Nove Selos: "+str(enemy.encounter_name)+" derrotado.","reward")
-		if state.targetId==enemy.id: _clear_action()
+		if state.targetId==enemy.id: _clear_combat_target()
 		return
 	_progress_story_hunt(enemy.type)
 	if state.mapId=="cave" and enemy.type!="warden":
@@ -1341,7 +1418,7 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		_record("Recolha o selo no espólio do guardião e volte à vila.", "quest")
 	_update_quest()
 	if state.targetId == enemy.id:
-		_clear_action()
+		_clear_combat_target()
 
 
 func _damage_enemy(enemy: Dictionary, amount: int, kind: String, element: String = "", multiplier: float = 1.0) -> void:
@@ -1367,12 +1444,14 @@ func _basic_attack(enemy: Dictionary) -> void:
 		return
 	_face(_player, _point(enemy))
 	state.cooldowns.attack = _player.attackDelay
-	_strike_effect(enemy, "strike")
+	if _player.avatar.classId=="mystic":
+		state.effects.append({"kind":"enemy_bolt","element":Classes.attack_element(_player),"x":enemy.x,"y":enemy.y,"originX":_player.x,"originY":_player.y,"ttl":0.3,"area":0,"text":""})
+	else:_strike_effect(enemy,"strike")
 	var damage: int = _player.attack + randi_range(0, 3)
 	if randf() < minf(0.50,0.05 + int(_player.passives.get("precision",0)) * 0.03 + float(_player.get("critBonus",0.0))):
 		damage *= 2
 	damage=roundi(damage*float(Discipline.modifiers(_player).basic))
-	var dealt: int = _element_hit(enemy,damage,"damage",Rules.weapon_element(_player.element),true)
+	var dealt: int = _element_hit(enemy,damage,"damage",Classes.attack_element(_player),true)
 	_practice_weapon_hit(_weapon_branch())
 	if dealt>0: _practice_discipline(_weapon_branch(),"strike")
 	if dealt>0 and _player.element=="shadow":
@@ -1462,7 +1541,7 @@ func _follow_action() -> void:
 		_:
 			var point: Vector2i = _action.point
 			if origin == point:
-				_clear_action()
+				_clear_motion()
 				return
 			goal = func(next: Vector2i): return next == point
 	if _route_wait > 0:
@@ -1471,7 +1550,8 @@ func _follow_action() -> void:
 	var path = _find_path(goal)
 	if path == null and kind != "attack":
 		_record("Não há caminho até ali.")
-		_clear_action()
+		if kind=="walk": _clear_motion()
+		else: _clear_action()
 		return
 	state.path = [] if path == null else path
 
@@ -3419,7 +3499,7 @@ func _legendary_defeat(enemy:Dictionary)->void:
 		_award_xp(spec.xp)
 		_record("Caçada lendária concluída: "+spec.name+". Troféu exclusivo recebido.","reward")
 		_open_notice("dialog",spec.title,"Troféu recebido: "+Content.ITEMS[spec.trophy].name+"\n%d moedas · %d XP. Esta vitória permanecerá no histórico."%[spec.gold,spec.xp])
-	if state.targetId==enemy.id: _clear_action()
+	if state.targetId==enemy.id: _clear_combat_target()
 	_legendary_enemy={}
 	_sync_legendary()
 
@@ -3502,7 +3582,7 @@ func _trial_defeat(enemy:Dictionary)->void:
 	if _trial.left<=0 or _distance(_point(_player),_point(spec))>spec.radius:
 		_fail_trial("limite da prova excedido")
 		return
-	if state.targetId==enemy.id:_clear_action()
+	if state.targetId==enemy.id:_clear_combat_target()
 	if int(_trial.wave)+1<spec.waves.size():
 		_ally_participation.erase(enemy.id)
 		_trial.wave+=1

@@ -15,6 +15,7 @@ const Rules = preload("res://game/combat_rules.gd")
 const AI = preload("res://game/enemy_ai.gd")
 const LootRules = preload("res://game/loot_rules.gd")
 const Biomes = preload("res://game/biomes.gd")
+const Classes = preload("res://game/class_rules.gd")
 const Trials = preload("res://game/trial_rules.gd")
 const Tracker = preload("res://game/quest_tracker.gd")
 
@@ -378,7 +379,7 @@ func update_state(state: Dictionary) -> void:
 					advice="! "+AI.MOVES.get(enemy.get("warningKind","burst"),AI.MOVES.burst).name+" · "+AI.MOVES.get(enemy.get("warningKind","burst"),AI.MOVES.burst).hint
 				elif float(enemy.get("shotTimer",0))>0: advice="! Disparo · saia da marca"
 				_target_label.text = "%s · %d/%d PV\n%s" % [(Lore.enemy_name(enemy,enemy_spec.get("name","Alvo")) if enemy.has("legendaryEvent") or enemy.has("trialEvent") else ("Ameaça: "+enemy_spec.get("name","Alvo") if enemy.get("eventEnemy",false) else Lore.enemy_name(enemy,enemy_spec.get("name", "Alvo")))), enemy.get("hp", 0), enemy.get("maxHp", 0), advice]
-				_target_label.tooltip_text = Biomes.rank_name(enemy)+" · "+str(enemy.get("encounter_lore",""))+"\nFraquezas: "+Rules.affinity_text(enemy.type,true)+"\nResistências: "+Rules.affinity_text(enemy.type,false)+"\nAtaque: "+Rules.element_name(Rules.attack_element(enemy.type))+"\n"+AI.description(enemy.type)
+				_target_label.tooltip_text = Rules.family_name(enemy.type)+" · "+Biomes.rank_name(enemy)+" · "+str(enemy.get("encounter_lore",""))+"\nFraquezas: "+Rules.affinity_text(enemy.type,true)+"\nResistências: "+Rules.affinity_text(enemy.type,false)+"\nAtaque: "+Rules.element_name(Rules.attack_element(enemy.type))+"\n"+AI.description(enemy.type)
 				found_target = true
 				break
 	_target.visible = found_target
@@ -875,7 +876,7 @@ func _build_play() -> void:
 	_objective_label.max_lines_visible=2
 	_objective_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	objective_stack.add_child(_objective_label)
-	_keyboard_tip = _label("WASD ou setas  ·  Espaço ataca  ·  Q habilidade  ·  E interage", 11, QUIET)
+	_keyboard_tip = _label("Clique no inimigo para atacar · 1–6 poderes · E interage", 11, QUIET)
 	_keyboard_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	objective_stack.add_child(_keyboard_tip)
 	_play.add_child(_objective)
@@ -918,33 +919,26 @@ func _build_controls() -> void:
 	_play.add_child(_hotbar_plate)
 	_extra_combat = _box_row(4)
 	_play.add_child(_extra_combat)
-	for spec in [["basic","Poder","power"],["weapon","Nv.10","weapon"],["advanced","Nv.20","advanced"],["shield","Escudo","shield"],["shieldAdvanced","Muralha","shield"],["dodge","Esquiva","dodge"]]:
-		var button := _icon_button(spec[1],spec[2],_hotbar_action.bind(spec[0]),55)
-		_hotbar[spec[0]] = button
+	for i in range(6):
+		var button:=_icon_button("Magia","power",_class_slot.bind(i),55)
+		_hotbar["class"+str(i)]=button
 		_extra_combat.add_child(button)
 	_combat = _box_row(4)
 	_play.add_child(_combat)
-	for spec in [["attack","Atacar","weapon"],["health","Vida","potion"],["mana","Mana","mana"],["rune","Runa","rune"],["torch","Tocha","tool"],["interact","Interagir","interact"]]:
+	for spec in [["health","Vida","potion"],["mana","Mana","mana"],["rune","Runa","rune"],["torch","Tocha","tool"],["interact","Interagir","interact"]]:
 		var button := _icon_button(spec[1],spec[2],_hotbar_action.bind(spec[0]),54)
 		_hotbar[spec[0]] = button
 		_combat.add_child(button)
-	_hotbar.attack.theme_type_variation = "AttackButton"
-	_hotbar.shield.hide()
-	_hotbar.shieldAdvanced.hide()
+
+func _class_slot(index:int)->void:
+	var player:Dictionary=_state.get("player",{})
+	var list:Array=Classes.SKILLS.get(player.get("avatar",{}).get("classId","guardian"),[])
+	if index<list.size():_command("class_skill",list[index].id)
 
 
 func _hotbar_action(slot: String) -> void:
 	var player: Dictionary = _state.get("player",{})
-	var hotbar: Dictionary = player.get("hotbar",{})
-	if _state.get("network",{}).get("mode")=="client" and slot=="basic":
-		_command("skill")
-		return
 	match slot:
-		"basic": _command("cast_skill","basic")
-		"weapon": _command("cast_skill",hotbar.get("branch","sword"))
-		"shield": _command("cast_skill","shield")
-		"advanced": _command("cast_advanced",hotbar.get("branch","sword"))
-		"shieldAdvanced": _command("cast_advanced","shield")
 		"health": _command("quick_potion",true)
 		"mana": _command("quick_potion",false)
 		"rune":
@@ -957,31 +951,20 @@ func _hotbar_action(slot: String) -> void:
 
 
 func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
-	var hotbar: Dictionary = player.get("hotbar",{})
-	var cds: Dictionary = state.get("cooldowns",{})
-	var guest: bool = state.get("network",{}).get("mode")=="client"
-	var has_shield: bool = hotbar.get("branch")=="sword" and player.get("equipment",{}).has("shield")
-	for slot in ["basic","weapon","advanced","shield","shieldAdvanced"]:
-		var button: Button = _hotbar[slot]
-		var ability: Dictionary = hotbar.get(slot,{})
-		if slot=="basic" and guest:
-			ability=player.get("ability",{})
-		var shield_slot: bool = slot in ["shield","shieldAdvanced"]
-		button.visible = (not shield_slot or has_shield) and (not guest or slot=="basic")
-		var advanced_slot: bool = slot in ["advanced","shieldAdvanced"]
-		var cooldown: float = float(cds.get("advanced" if advanced_slot else "skill",0))
-		var locked: bool = ability.is_empty()
-		var label: String = ("Muralha 20" if slot=="shieldAdvanced" else "Nv.20") if advanced_slot else ("Escudo 10" if slot=="shield" else ("Nv.10" if slot!="basic" else "Poder"))
-		if not locked: label = str(ability.get("short",ability.get("name","Poder")))
-		if cooldown>0 and not locked: label = "%.1fs %s" % [cooldown,label]
-		if button.text!=label: button.text=label
-		button.tooltip_text = ("Técnica liberada automaticamente por nível e prática; consulte Habilidades." if locked else "%s · %d mana · %s · recarga compartilhada por grupo" % [ability.get("name","Poder"),ability.get("cost",0),ability.get("description",ability.get("desc",""))])
-		button.disabled = locked or cooldown>0 or player.get("mana",0)<ability.get("cost",0) or player.get("afflictions",{}).has("shock")
-	var dodge_cd: float = float(cds.get("dodge",0))
-	_hotbar.dodge.text = "Esquiva %.1fs" % dodge_cd if dodge_cd>0 else "Esquiva %d" % int(player.get("stamina",100))
-	var dodge_cost:int=25-int(LootRules.artifact_value(player,Content.ITEMS,"dodge_cost"))
-	_hotbar.dodge.disabled = guest or dodge_cd>0 or player.get("stamina",100)<dodge_cost
-	_hotbar.dodge.tooltip_text = "Esquiva: %d de vigor; afaste-se do inimigo." % dodge_cost
+	var cds:Dictionary=state.get("cooldowns",{})
+	var guest:bool=state.get("network",{}).get("mode")=="client"
+	var list:Array=Classes.SKILLS.get(player.get("avatar",{}).get("classId","guardian"),[])
+	for i in range(6):
+		var button:Button=_hotbar["class"+str(i)]
+		button.visible=i<list.size()
+		if i>=list.size():continue
+		var spec:Dictionary=list[i]
+		var locked:bool=player.level<spec.level
+		var cooldown:float=float(state.get("classCooldowns",{}).get(spec.id,0))
+		button.text="Nv.%d"%spec.level if locked else ("%s %.0fs"%[spec.short,ceilf(cooldown)] if cooldown>0 else spec.short)
+		button.tooltip_text="%s · Nível %d · %d mana · %s"%[spec.name,spec.level,spec.cost,spec.desc]
+		button.disabled=locked or cooldown>0 or float(cds.get("skill",0))>0 or player.mana<spec.cost or player.get("afflictions",{}).has("shock")
+		if spec.has("heal"):button.disabled=button.disabled or player.hp>=player.maxHp
 	var inv: Dictionary = player.get("inventory",{})
 	for slot in ["health","mana"]:
 		var num: int = int(inv.get(slot,0))+int(inv.get("greater_"+slot,0))
@@ -1006,7 +989,6 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 	_hotbar.torch.text = "Tocha %ds" % ceili(left) if player.get("torchLit",false) else ("Acender" if left>0 else "Tocha ×%d" % int(inv.get("torch",0)))
 	_hotbar.torch.disabled = guest or (left<=0 and int(inv.get("torch",0))<=0)
 	_hotbar.torch.tooltip_text = "Ilumina cavernas e noites. Toque de novo para apagar e conservar a tocha."
-	_hotbar.attack.tooltip_text = "Atacar alvo próximo"
 	_hotbar.interact.tooltip_text = "Conversar ou recolher itens próximos"
 
 
@@ -1368,7 +1350,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("◎ Grupo online",toggle_panel.bind("coop")))
 			_panel_body.add_child(_button("Ativar som" if _state.get("muted",false) else "Silenciar som",_command.bind("sound")))
 			_panel_body.add_child(_wrap("Toque no chão para andar. Toque em alguém para conversar, num monstro para atacar ou num prêmio para coletar."))
-			_panel_body.add_child(_wrap("Teclado · WASD ou setas para andar, Espaço para atacar, Q para a habilidade, E para interagir, B para a mochila, J para o diário e 3 para a runa.", 13, QUIET))
+			_panel_body.add_child(_wrap("Teclado · WASD ou setas para andar, clique no inimigo para atacar, 1–6 para poderes de classe, E para interagir, B para a mochila, J para o diário, H/N para poções e U para a runa.", 13, QUIET))
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
 			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
 			_panel_body.add_child(_button("Salvar e voltar ao início", _command.bind("return_menu")))
@@ -1409,13 +1391,16 @@ func _render_skills(player: Dictionary) -> void:
 	var level: int = int(player.get("level",1))
 	var mastery: Dictionary = player.get("mastery",{})
 	var skills: Dictionary = player.get("skills",{})
-	var selected: String = player.get("selectedSkill","basic")
 	var weapon: String = Content.ITEMS[player.equipment.weapon].get("branch","sword")
-	_panel_body.add_child(_label("Maestria viva",20,GOLD,true))
-	_panel_body.add_child(_wrap("Use suas armas e poderes para evoluir. XP aumenta o nível do personagem; a prática aumenta as habilidades. Não há pontos para gastar.",13,QUIET))
-	var basic := _button("✓ Habilidade inicial" if selected == "basic" else "Selecionar habilidade inicial",_command.bind("select_skill","basic"),34)
-	basic.disabled = selected == "basic"
-	_panel_body.add_child(basic)
+	var class_id:String=player.avatar.classId
+	_panel_body.add_child(_label(Content.CLASSES[class_id].name+" · Poderes de classe",20,GOLD,true))
+	_panel_body.add_child(_wrap("Toque no inimigo para atacar automaticamente com "+Classes.BASIC[class_id].name+". Toque no chão para andar sem perder o alvo. As magias são liberadas pelo nível e usam mana.",13,QUIET))
+	for spec in Classes.SKILLS[class_id]:
+		var card:=_entry_body(_panel_body,GOLD if level>=spec.level else Color("899678"))
+		card.add_child(_wrap(("%s · "%("✓" if level>=spec.level else "Nv.%d"%spec.level))+spec.name,15,GOLD))
+		card.add_child(_wrap("%s · %d mana · %.1fs de recarga"%[spec.desc,spec.cost,spec.delay],13,QUIET))
+	_panel_body.add_child(_label("Maestria de equipamentos",18,GOLD,true))
+	_panel_body.add_child(_wrap("As maestrias e especializações antigas são preservadas. Acertos e poderes de classe continuam treinando a arma equipada.",13,QUIET))
 	var active_discipline:Dictionary=player.get("discipline",{})
 	_panel_body.add_child(_wrap("Especialização atual: "+("Neutra" if active_discipline.is_empty() else Model.Discipline.name_of(active_discipline.branch,active_discipline.path))+". Mude apenas fora de combate, após as recargas. A evolução começa no nível 10 e maestria 5.",13,GOLD))
 	var neutral:=_button("✓ Postura neutra" if active_discipline.is_empty() else "Voltar à postura neutra",_command.bind("select_discipline",{"branch":"","path":""}),34)
@@ -1434,9 +1419,7 @@ func _render_skills(player: Dictionary) -> void:
 		body.add_child(_wrap(spec.description,12,QUIET))
 		if rank:
 			_practice_bar(body,int(player.get("techniquePractice",{}).get(id,0)),Model.technique_required(rank),"Usos da técnica",rank>=Model.TECHNIQUE_CAP)
-			var equip := _button("✓ Técnica selecionada" if selected == id else "Selecionar técnica",_command.bind("select_skill",id),34)
-			equip.disabled = not compatible or selected == id
-			body.add_child(equip)
+
 		else:
 			body.add_child(_wrap("Liberação automática: nível %d/10 · maestria %d/5." % [mini(level,10),mini(m,5)],12,QUIET))
 		var adv: Dictionary = Content.ADVANCED[id]
@@ -1445,10 +1428,7 @@ func _render_skills(player: Dictionary) -> void:
 		body.add_child(_wrap(adv.desc,12,QUIET))
 		if advanced_rank:
 			_practice_bar(body,int(player.get("advancedPractice",{}).get(id,0)),Model.advanced_required(advanced_rank),"Usos da técnica avançada",advanced_rank>=Model.ADVANCED_CAP)
-			var active: bool = player.get("advancedBranch")==id
-			var use_adv := _button("✓ Avançada selecionada" if active else "Selecionar avançada",_command.bind("select_advanced",id),32)
-			use_adv.disabled = active or not compatible
-			body.add_child(use_adv)
+
 		else:
 			body.add_child(_wrap("Liberação automática: nível %d/20 · maestria %d/10 · técnica %d/3." % [mini(level,20),mini(m,10),mini(rank,3)],12,QUIET))
 		body.add_child(_wrap("Especializações · "+("golpes recebidos de inimigos" if id=="shield" else "ataques básicos acertados")+" / técnicas da arma",14,GOLD))
@@ -2413,6 +2393,7 @@ func _render_bestiary(p: Dictionary) -> void:
 		if bestiary.has(id):
 			var entry:=_entry_body(_panel_body)
 			entry.add_child(_wrap("%s · %d derrotado(s) · %d+ PV base · %d XP base" % [spec.name,bestiary[id],maxi(400,roundi(float(spec.hp)*2.0)) if Biomes.legacy_boss(id,spec) else maxi(400,roundi(float(spec.hp)*1.8)),spec.xp],14,GOLD if spec.get("boss",false) else PAPER))
+			entry.add_child(_wrap("Família: "+Rules.family_name(id),13,GOLD))
 			entry.add_child(_wrap("Fraquezas: "+Rules.affinity_text(id,true),13,Color("#afe0a3")))
 			entry.add_child(_wrap("Resistências: "+Rules.affinity_text(id,false),13,Color("#b7c4d9")))
 			entry.add_child(_wrap("Ataque: "+Rules.element_name(Rules.attack_element(id))+(" · À distância (%d passos)" % Rules.reach(id) if Rules.reach(id)>1 else " · Corpo a corpo"),12,QUIET))
@@ -2420,7 +2401,7 @@ func _render_bestiary(p: Dictionary) -> void:
 			if Rules.RESIST_LOOT.has(id): entry.add_child(_wrap("Joia rara: "+Content.ITEMS[Rules.RESIST_LOOT[id]].name,12,QUIET))
 			if Content.HUNT_DROPS.has(id): entry.add_child(_wrap("Espólio raro: "+Content.ITEMS[Content.HUNT_DROPS[id].item].name,12,QUIET))
 		else:
-			_entry_body(_panel_body,Color("546252")).add_child(_wrap("??? · não encontrada",13,QUIET))
+			_entry_body(_panel_body,Color("546252")).add_child(_wrap("??? · "+Rules.family_name(id)+" · não encontrada",13,QUIET))
 
 func _category_for(item: Dictionary) -> String:
 	match item.kind:
@@ -2508,7 +2489,7 @@ func _render_combat(player: Dictionary) -> void:
 		var amount: int = roundi(Rules.resistance(player,element,Content.ITEMS)*100)
 		_entry_body(_panel_body).add_child(_wrap("%s · %d%%" % [Rules.element_name(element),amount],14,Color(Rules.ELEMENTS[element].color)))
 	_panel_body.add_child(_label("Runas de combate",18,GOLD,true))
-	_panel_body.add_child(_wrap("Compre nas lojas, fabrique em Alquimia ou recolha espólios. Prepare uma runa na Mochila → Runas e use o botão Runa (tecla 3). Cada uso consome 1 runa e mana; a recarga do grupo é de 5,5s. Nível e arcanismo fortalecem as runas, e maestria de cajado também.",13,QUIET))
+	_panel_body.add_child(_wrap("Compre nas lojas, fabrique em Alquimia ou recolha espólios. Prepare uma runa na Mochila → Runas e use o botão Runa (tecla U). Cada uso consome 1 runa e mana; a recarga do grupo é de 5,5s. Nível e arcanismo fortalecem as runas, e maestria de cajado também.",13,QUIET))
 	for id in Content.SHOP_ITEMS:
 		var item: Dictionary = Content.ITEMS[id]
 		if item.kind!="rune": continue

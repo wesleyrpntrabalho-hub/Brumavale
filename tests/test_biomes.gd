@@ -21,7 +21,7 @@ func _run() -> void:
 	var species: Dictionary={}
 	var elite_families: Dictionary={}
 	var saved: Dictionary=model.save()
-	check(C.ENEMY_TYPES.size()==73 and B.NEW_SPECIES.size()==20 and B.FAMILIES.size()==9 and B.REGIONS.size()==32,"20 species, 9 families, 32 maps")
+	check(C.ENEMY_TYPES.size()==75 and B.NEW_SPECIES.size()==20 and B.FAMILIES.size()==9 and B.REGIONS.size()==32,"20 species, 9 families, 32 maps")
 	check(C.MAPS.cave.pawn_hp==400,"starting pawn PV")
 	for id in C.MAPS:
 		var map: Dictionary=C.MAPS[id]
@@ -34,7 +34,7 @@ func _run() -> void:
 		var occupied: Dictionary={}
 		for e in map.npcs+map.exits+map.resources+map.features+map.enemies.slice(0,map.legacy_enemy_count):
 			occupied[B.point(e)]=true
-		for e in spawns.slice(map.legacy_enemy_count):
+		for e in spawns.slice(map.legacy_enemy_count,spawns.size()-int(map.get("race_spawn_count",0))):
 			ranks[e.rank]+=1
 			check(e.optional_encounter and not occupied.has(B.point(e)) and B.walkable(map,B.point(e)),"new spawn walkable, non-overlapping "+e.id)
 			check(e.hp==map.pawn_hp*B.RANKS[e.rank].hp and e.maxHp==e.hp,"regional rank HP "+e.id)
@@ -97,7 +97,7 @@ func _run() -> void:
 	check(wounded.hp==roundi(5.0/float(former.worlds.cave.enemies[0].maxHp)*wounded.maxHp),"old fractional health")
 	check(not migrated.worlds.cave.enemies[C.MAPS.cave.base_enemy_count-1].alive and migrated.quest.bossDefeated,"old story defeat preserved")
 	var wrong: Dictionary=migrated.duplicate(true)
-	wrong.worlds.forest.enemies.back().rank="pawn"
+	wrong.worlds.forest.enemies.filter(func(e):return e.rank=="elite")[0].rank="pawn"
 	check(not model.restore(wrong),"immutable rank validated")
 	# An elite standing next to a player does not start an involuntary fight.
 	var loc: String=B.FAMILIES.forest.host

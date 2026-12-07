@@ -3,6 +3,7 @@ extends Node
 const PORT := 24520
 const C = preload("res://game/content.gd")
 const M = preload("res://game/model.gd")
+const Classes=preload("res://game/class_rules.gd")
 const B = preload("res://game/biomes.gd")
 var mode := "offline"
 var status := "Desconectado"
@@ -83,13 +84,14 @@ func request_join(avatar: Dictionary) -> void:
 		return
 	var hero: Dictionary = _model.state.player.duplicate(true)
 	hero.avatar = _model._normalize_avatar(avatar)
-	hero.avatar.classId = _model.state.player.combatClass
+	hero.combatClass=hero.avatar.classId
+	hero.range=Classes.BASIC[hero.avatar.classId].range
 	hero.hp = hero.maxHp
 	hero.mana = hero.maxMana
 	hero.peer = id
 	hero.x = _model.state.player.x
 	hero.y = _model.state.player.y
-	_guests[id] = {"hero":hero,"move":0.0,"attack":0.0,"skill":0.0,"path":[],"target":null,"hurt":0.0}
+	_guests[id] = {"hero":hero,"move":0.0,"attack":0.0,"skill":0.0,"classCooldowns":{},"path":[],"target":null,"hurt":0.0}
 	_send_snapshot(id)
 
 func tick(model, dt: float) -> void:
@@ -112,7 +114,9 @@ func tick(model, dt: float) -> void:
 		guest.move = maxf(0,guest.move-dt)
 		guest.attack = maxf(0,guest.attack-dt)
 		guest.skill = maxf(0,guest.skill-dt)
+		for spell in guest.classCooldowns:guest.classCooldowns[spell]=maxf(0,float(guest.classCooldowns[spell])-dt)
 		guest.hurt = maxf(0,guest.hurt-dt)
+		guest.guard=maxf(0,float(guest.get("guard",0))-dt)
 		if guest.move <= 0 and not guest.path.is_empty():
 			var next: Vector2i = guest.path.pop_front()
 			if not _guest_step(guest,next):
@@ -128,7 +132,7 @@ func tick(model, dt: float) -> void:
 				if enemy.alive and not B.neutral(enemy) and model._distance(model._point(enemy),model._point(guest.hero)) <= 1:
 					var spec: Dictionary = C.ENEMY_TYPES[enemy.type]
 					var damage: int=roundi(B.regional_damage(C.MAPS[model.state.mapId],spec,spec.damage)*B.rank_damage(enemy))
-					guest.hero.hp = maxi(0,guest.hero.hp-maxi(2,damage-guest.hero.defense))
+					guest.hero.hp = maxi(0,guest.hero.hp-maxi(2,roundi((damage-guest.hero.defense)*(0.45 if guest.guard>0 else 1.0))))
 					guest.hurt = 1.2
 					if guest.hero.hp == 0:
 						guest.hero.hp = guest.hero.maxHp
@@ -162,6 +166,7 @@ func _send_snapshot(id: int) -> void:
 	data.targetId = guest.target
 	data.path = guest.path
 	data.cooldowns = {"attack":guest.attack,"skill":guest.skill}
+	data.classCooldowns=guest.classCooldowns
 	data.network = {"mode":"client","status":"Conectado · %d jogadores" % (_guests.size()+1)}
 	receive_snapshot.rpc_id(id,data)
 
@@ -195,7 +200,6 @@ func command(name: String, payload: Variant) -> void:
 		"move":
 			if payload is Vector2i and payload in M.DIRECTIONS and guest.move <= 0:
 				guest.path.clear()
-				guest.target = null
 				_guest_step(guest,pos+payload)
 		"touch":
 			if not payload is Vector2i or guest.move > 0:
@@ -205,8 +209,9 @@ func command(name: String, payload: Variant) -> void:
 					guest.target = enemy.id
 					guest.path = _guest_path(pos,payload,hero.range)
 					return
-			guest.target = null
 			guest.path = _guest_path(pos,payload,0)
+		"class_skill":
+			if payload is String:_guest_class_skill(guest,payload)
 		"attack", "skill":
 			var selected: Dictionary = {}
 			var min_distance := 100
@@ -273,4 +278,35 @@ func _guest_attack(guest: Dictionary, enemy: Dictionary, skill: bool) -> void:
 		hero.mana -= ability.cost
 		damage = damage*2+4+ability.rank*6
 	_model.state.effects.append({"kind":"ability" if skill else "strike","x":enemy.x,"y":enemy.y,"originX":hero.x,"originY":hero.y,"classId":hero.combatClass,"ttl":0.25,"text":""})
-	_model._element_hit(enemy,damage,"skill" if skill else "damage","physical",false)
+	_model._element_hit(enemy,damage,"skill" if skill else "damage",Classes.attack_element(hero),false)
+
+func _guest_class_skill(guest:Dictionary,id:String)->void:
+	var hero:Dictionary=guest.hero
+	var spec:Dictionary=Classes.ability(hero.avatar.classId,id)
+	if spec.is_empty() or hero.level<spec.level or guest.skill>0 or guest.classCooldowns.get(id,0)>0 or hero.mana<spec.cost:return
+	var foe:Dictionary={}
+	if spec.has("heal"):
+		if hero.hp>=hero.maxHp:return
+	elif not spec.has("guard"):
+		foe=_model._find_id(_model.state.enemies,guest.target)
+		if foe.is_empty() or not foe.alive or not _model._within_range(_model._point(hero),_model._point(foe),spec.reach):return
+	hero.mana-=spec.cost
+	guest.skill=1.0
+	guest.classCooldowns[id]=spec.delay
+	if spec.has("heal"):
+		hero.hp=mini(hero.maxHp,hero.hp+roundi(hero.maxHp*float(spec.heal)))
+		return
+	if spec.has("guard"):
+		guest.guard=spec.guard
+		return
+	_model._face(hero,_model._point(foe))
+	_model.state.effects.append({"kind":"ability","x":foe.x,"y":foe.y,"originX":hero.x,"originY":hero.y,"classId":hero.combatClass,"ttl":0.25,"text":""})
+	var raw:int=roundi(hero.attack*float(spec.factor)+4)
+	if spec.has("stun"):_model._stun_enemy(foe,float(spec.stun))
+	if spec.has("slow"):foe.slow=maxf(foe.slow,float(spec.slow))
+	var center:Vector2i=_model._point(hero) if hero.avatar.classId=="guardian" else _model._point(foe)
+	_model._element_hit(foe,raw,"skill",spec.element,false)
+	if int(spec.get("area",0))>0 and _model.state.notice==null:
+		for enemy in _model.state.enemies.duplicate():
+			if enemy.id!=foe.id and enemy.alive and not B.neutral(enemy) and _model._within_range(center,_model._point(enemy),int(spec.area)):
+				_model._element_hit(enemy,maxi(1,roundi(raw*0.65)),"skill",spec.element,false)

@@ -7,7 +7,7 @@ const PACKS={
 	"wild_boar":"boars","raider":"raiders","pirate":"pirates","wandering_skeleton":"skeletons",
 	"giant_wasp":"wasps","tomb_scarab":"scarabs",
 }
-const BRUTES=["mushling","thorn","sentinel","treant","warden","runeguard","colossus","deep_knight","echo_guard","star_sentry","relic_guard","bone_sentinel","eclipse_guard","abyss_guard","ice_golem","winter_titan","glacial_colossus","magma_colossus","ember_golem","root_keeper","root_worm","leviathan","marsh_hydra"]
+const BRUTES=["orc_warrior","mushling","thorn","sentinel","treant","warden","runeguard","colossus","deep_knight","echo_guard","star_sentry","relic_guard","bone_sentinel","eclipse_guard","abyss_guard","ice_golem","winter_titan","glacial_colossus","magma_colossus","ember_golem","root_keeper","root_worm","leviathan","marsh_hydra"]
 const STYLE={
 	"pack":{"name":"Matilha","hint":"Alerta um aliado próximo da mesma família. Separe as criaturas; use gargalos."},
 	"brute":{"name":"Pesado","hint":"Carrega golpes lentos em uma área marcada. Afaste-se e contra-ataque."},

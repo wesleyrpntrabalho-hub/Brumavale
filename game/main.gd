@@ -159,10 +159,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_start_move(key, DIRECTIONS[key])
 	else:
 		match key:
-			KEY_SPACE: handle_action("attack")
-			KEY_Q: handle_action("skill")
-			KEY_R: handle_action("advanced")
-			KEY_SHIFT: handle_action("dodge")
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6: ui._class_slot(key-KEY_1)
 			KEY_E: handle_action("interact")
 			KEY_B: ui.toggle_panel("inventory")
 			KEY_J: ui.toggle_panel("journal")
@@ -173,9 +170,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				if not ui.cancel_top():
 					ui.toggle_panel("settings")
-			KEY_1: handle_action("quick_potion", true)
-			KEY_2: handle_action("quick_potion", false)
-			KEY_3: handle_action("cast_rune")
+			KEY_H: handle_action("quick_potion", true)
+			KEY_N: handle_action("quick_potion", false)
+			KEY_U: handle_action("cast_rune")
 			KEY_T: handle_action("torch")
 			_: return
 	get_viewport().set_input_as_handled()
@@ -212,7 +209,7 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		return
 	if network.mode in ["joining","client"]:
 		match name:
-			"attack","skill","interact": network.send(name,payload)
+			"attack","skill","interact","class_skill": network.send(name,payload)
 			"move_start": _start_move(payload,payload)
 			"move_end": _directions.erase(payload)
 			"return_menu":
@@ -237,6 +234,8 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"move_end": _directions.erase(payload)
 		"attack": _run_action(model.attack, "Aproxime-se de um monstro para atacar.")
 		"skill": _run_action(model.skill, "A habilidade ainda está recarregando.")
+		"class_skill":
+			if _playing and not _blocking_input() and not ui.is_inventory_open():model.cast_class_skill(str(payload))
 		"cast_skill":
 			if not ui.is_inventory_open(): model.cast_skill(str(payload))
 		"cast_advanced":

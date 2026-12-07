@@ -114,7 +114,7 @@ def main():
     out=rgba(768,96*math.ceil(len(C)/2))
     out.paste(original,(0,0))
     for i,(id,spec) in enumerate(C.items()):
-        if i<BASE_COUNT: continue
+        if i<BASE_COUNT or i>=BASE_COUNT+20: continue
         for frame in range(4):
             n=i*4+frame
             out.paste(new_creature(id,spec,i,frame),((n%8)*96,(n//8)*96))

@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.24.0: Provações do Vale
+# BRUMAVALE — 1.25.0: Vocação e Raças
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.25.0 — Vocação e Raças
+
+- Toque no inimigo para fixar o alvo e atacar automaticamente. Toque no chão para andar e continuar atacando dentro do alcance e com visibilidade, sem voltar automaticamente ao inimigo após andar. Selecione novamente o inimigo para persegui-lo. Não há esquiva automática invulnerável.
+- Classes fixas: Guerreiro (espada, corpo a corpo), Arqueiro (flecha, distância) e Mago (Faísca, distância). Poderes liberados por nível, com mana e recargas independentes e intervalo compartilhado. Cura do mago desde o nível 1, fogo, gelo, terra, morte e raio; Guerreiro libera ataque pesado, redemoinho, guarda, ruptura e tremor; Arqueiro libera flechas especiais.
+- Barra de poderes de classe sem botões Atacar/Esquiva. Poções, runas, tocha e interação em fila auxiliar. Atalhos 1–6 para poderes e H/N/U para poções e runa.
+- Novos Orc Guerreiro e Orc Xamã na floresta e deserto, com comportamentos e resistências distintos. Bestiário e alvo indicam famílias, incluindo dracônicos, orcs, mortos-vivos e outras criaturas.
+- Saves v14 preservados, novas criaturas acrescentadas sem alterar registros anteriores. Maestrias, itens e especializações permanecem; alcance básico pertence à classe, mesmo ao equipar outra arma. As Caçadas Lendárias mantêm o calendário original.
 
 ## Novidades 1.24.0 — Provações do Vale
 

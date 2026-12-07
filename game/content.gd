@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## BRUMAVALE — conteúdo do universo original.
-const CONTENT_VERSION = "1.24.0"
+const CONTENT_VERSION = "1.25.0"
 
 const BASE_MAPS = {
 	"village": {
@@ -7337,6 +7337,11 @@ static func _expanded_maps() -> Dictionary:
 	BIOMES.decorate(result)
 	MYSTERIES.decorate(result)
 	DEPTHS.decorate(result)
+	for id in ["forest","desert"]:
+		var map:Dictionary=result[id]
+		var entries:Array=[{"id":id+"-orc-warrior","type":"orc_warrior","x":65,"y":43},{"id":id+"-orc-shaman","type":"orc_shaman","x":68,"y":44}] if id=="forest" else [{"id":id+"-orc-warrior","type":"orc_warrior","x":64,"y":35},{"id":id+"-orc-shaman","type":"orc_shaman","x":67,"y":43}]
+		map.race_spawn_count=entries.size()
+		map.enemies.append_array(entries)
 	return result
 
 const PUZZLES = {"archive":{"order":["archive_sun","archive_moon","archive_star"],"flag":"archive_solved"}}
@@ -7345,7 +7350,7 @@ const BLOCKED_TILES = "~T^HWD#Fbocx"
 
 const CLASSES = {
 	"guardian": {
-		"name": "Guardião",
+		"name": "Guerreiro",
 		"description": "Luta de perto e aguenta mais golpes.",
 		"hp": 112,
 		"mana": 34,
@@ -7360,7 +7365,7 @@ const CLASSES = {
 		"skillDelay": 4
 	},
 	"scout": {
-		"name": "Batedor",
+		"name": "Arqueiro",
 		"description": "Dispara à distância e ataca mais rápido.",
 		"hp": 88,
 		"mana": 45,
@@ -7375,7 +7380,7 @@ const CLASSES = {
 		"skillDelay": 3.7
 	},
 	"mystic": {
-		"name": "Místico",
+		"name": "Mago",
 		"description": "Usa magia à distância e atinge grupos de inimigos.",
 		"hp": 79,
 		"mana": 73,
@@ -10404,7 +10409,9 @@ const ENEMY_TYPES = {
 	"tide_eel": {"name": "Enguia das Marés","hp": 200,"damage": 23,"xp": 92,"gold": 18,"drop": "fang","radius": 4,"speed": 0.7,"respawn": 23,"art": "eel","tint": "#6cabae","boss": false},
 	"salt_amphibian": {"name": "Anfíbio Salino","hp": 200,"damage": 30,"xp": 138,"gold": 27,"drop": "fang","radius": 4,"speed": 0.7,"respawn": 23,"art": "toad","tint": "#72a6a3","boss": false},
 	"ember_mite": {"name": "Ácaro de Brasa","hp": 200,"damage": 66,"xp": 480,"gold": 96,"drop": "shard","radius": 4,"speed": 0.7,"respawn": 23,"art": "beetle","tint": "#c46e46","boss": false},
-	"void_larva": {"name": "Larva do Véu","hp": 200,"damage": 58,"xp": 420,"gold": 84,"drop": "shard","radius": 4,"speed": 0.7,"respawn": 23,"art": "larva","tint": "#9c73b9","boss": false}
+	"void_larva": {"name": "Larva do Véu","hp": 200,"damage": 58,"xp": 420,"gold": 84,"drop": "shard","radius": 4,"speed": 0.7,"respawn": 23,"art": "larva","tint": "#9c73b9","boss": false},
+	"orc_warrior":{"name":"Orc Guerreiro","hp":400,"damage":18,"xp":60,"gold":10,"drop":"shard","radius":4,"speed":0.67,"respawn":24,"art":"humanoid","tint":"#83ac58","boss":false},
+	"orc_shaman":{"name":"Orc Xamã","hp":400,"damage":15,"xp":65,"gold":11,"drop":"rune_fragment","radius":4,"speed":0.74,"respawn":27,"art":"mage","tint":"#a4bc68","boss":false}
 }
 
 # Drops exclusive to specific creatures, independent of regional equipment rolls.

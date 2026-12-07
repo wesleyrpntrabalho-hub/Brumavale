@@ -40,6 +40,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_chronicle.gd
           timeout 90 godot --headless --script tests/test_completion.gd
           XDG_DATA_HOME="$(mktemp -d)" timeout 90 godot --headless --script tests/test_hotfix.gd
+          XDG_DATA_HOME="$(mktemp -d)" timeout 150 godot --headless --script tests/test_runtime.gd
           timeout 90 godot --headless --script tests/test_era.gd
           timeout 90 godot --headless --script tests/test_game.gd
           timeout 90 godot --headless --script tests/test_quests.gd
@@ -91,6 +92,7 @@ jobs:
           mkdir -p dist
           if command -v xvfb-run >/dev/null && command -v xauth >/dev/null; then
             LIBGL_ALWAYS_SOFTWARE=1 timeout 90 xvfb-run -a -s "-screen 0 1280x800x24" godot --audio-driver Dummy --rendering-method gl_compatibility --script tests/render_visuals.gd
+            XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s "-screen 0 800x1280x24" godot --audio-driver Dummy --rendering-method gl_compatibility --script tests/test_runtime.gd
           else
             echo "Software display unavailable; headless visual tests passed."
           fi
@@ -173,4 +175,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.50.1 • Estabilidade e saque automático • conteúdo $REVISION" --notes "Correção 1.50.1: saque automático padrão, renderização Android mais leve, recuperação de inicialização, limitação de tentativas de áudio. Saves v14 preservados; versão cumulativa." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.50.2 • Estabilidade em sessões Android • conteúdo $REVISION" --notes "Correção 1.50.2: perfil Android a 30 FPS, sem pós-processamento de tela, cache reduzido, áudio conservador, HUD e autosaves otimizados, diagnóstico local de sessão. Saque automático e saves v14 preservados." --latest

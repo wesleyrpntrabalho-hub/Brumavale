@@ -14,7 +14,9 @@ var _last_tile: Vector2i=Vector2i(-1,-1)
 var _last_map: String=""
 var _next_music_retry := 0
 var _next_ambience_retry := 0
-var _safe_audio := bool(ProjectSettings.get_setting("brumavale/safe_mode",false))
+var _safe_audio := OS.has_feature("android") or bool(ProjectSettings.get_setting("brumavale/safe_mode",false))
+var session_silent:=false
+var _last_sfx_msec:=0
 var _last_weather: String=""
 var _last_form: float=0.0
 var _last_charge: float=0.0
@@ -61,7 +63,10 @@ func _ready() -> void:
 	_sounds.guard=_tone(.15,800,190,true)
 
 func toggle() -> void:
-	muted = not muted
+	if session_silent:
+		session_silent=false
+		muted=false
+	else: muted = not muted
 	if muted:
 		_music.stop()
 		_sfx.stop()
@@ -72,14 +77,14 @@ func toggle() -> void:
 	config.save("user://brumavale-options.cfg")
 
 func tick(state: Dictionary) -> void:
-	if muted: return
+	if muted or session_silent: return
 	var map_id:String=str(state.get("mapId",""))
 	var map:Dictionary=C.MAPS.get(map_id,{})
 	var p:Dictionary=state.get("player",{})
 	var weather:String=Cal.weather(map,p) if not map.is_empty() else "clear"
 	var family:String=str(map.get("biome","safe"))
 	var now := Time.get_ticks_msec()
-	if map_id!=_last_map:
+	if map_id!=_last_map and not _safe_audio:
 		_music.stop()
 		_music.stream=MUSIC.duplicate() if family=="safe" or _safe_audio else _region_music(family)
 		if _music.stream is AudioStreamOggVorbis:_music.stream.loop=true
@@ -97,7 +102,7 @@ func tick(state: Dictionary) -> void:
 			_ambience.play()
 			_next_ambience_retry=now+1500
 	var tile:=Vector2i(int(p.get("x",-1)),int(p.get("y",-1)))
-	if tile!=_last_tile and map_id==_last_map and tile.x>=0 and tile.y>=0 and not map.is_empty() and tile.y<map.height and tile.x<map.width:
+	if not _safe_audio and tile!=_last_tile and map_id==_last_map and tile.x>=0 and tile.y>=0 and not map.is_empty() and tile.y<map.height and tile.x<map.width:
 		var token:String=map.tiles[tile.y][tile.x]
 		var surface:String="wood" if token in ["=","p"] else ("sand" if weather=="sand" else ("stone" if map.theme=="cave" or token=="." else "grass"))
 		_steps.stream=_sounds[surface];_steps.play()
@@ -132,8 +137,14 @@ func tick(state: Dictionary) -> void:
 			_play("loot" if log[0].kind=="loot" else "reward")
 
 func _play(id: String) -> void:
-	if muted: return
-	_sfx.stream = _sounds[id]
+	if muted or session_silent: return
+	if _safe_audio:
+		var now:=Time.get_ticks_msec()
+		# Do not interrupt a playing synthesized clip on a mobile audio thread.
+		if _sfx.playing or now-_last_sfx_msec<160: return
+		_last_sfx_msec=now
+	if _sfx.stream!=_sounds[id]:
+		_sfx.stream = _sounds[id]
 	_sfx.play()
 
 func _tone(duration: float,start: float,finish: float,noise: bool) -> AudioStreamWAV:

@@ -69,6 +69,7 @@ var _playfield_rect := Rect2()
 var _menu := true
 var _art_source: Image
 var _hero_textures: Dictionary = {}
+var _hero_texture_order: Array[String] = []
 var _movement: Dictionary = {}
 var _actors: Array[Dictionary] = []
 var _state: Dictionary = {}
@@ -130,14 +131,14 @@ func _ready() -> void:
 	if not _safe_rendering: _create_motes()
 	_hero_light = _new_light(140, Color("#ffe3b0"))
 	_configure_light_shadow(_hero_light)
-	for i in (2 if _mobile_rendering else 4):
+	for i in (0 if _safe_rendering else (2 if _mobile_rendering else 4)):
 		_gate_lights.append(_new_light(92, Color("#ffcb7a")))
-	for i in (4 if _mobile_rendering else 7):
+	for i in (0 if _safe_rendering else (4 if _mobile_rendering else 7)):
 		var light := _new_light(90, Color("#ffcb7a"))
 		if not _mobile_rendering and i < 2:
 			_configure_light_shadow(light)
 		_scene_lights.append(light)
-	for i in (2 if _mobile_rendering else 3):
+	for i in (0 if _safe_rendering else (2 if _mobile_rendering else 3)):
 		var light:=_new_light(74,Color.WHITE)
 		light.shadow_enabled=false
 		_spell_lights.append(light)
@@ -219,6 +220,7 @@ func _layer_for(map_id: String) -> TileMapLayer:
 
 
 func _prepare_map_chunks(id: String) -> void:
+	_clear_blood()
 	for sprite in _chunk_nodes.values():
 		sprite.free()
 	_chunk_nodes.clear()
@@ -243,7 +245,12 @@ func _make_chunk(id: String, cell: Vector2i) -> Dictionary:
 	var m: Dictionary=CONTENT.MAPS[id]
 	var pos:=cell*CHUNK
 	var rect:=Rect2i(pos,Vector2i(mini(CHUNK,m.width-pos.x),mini(CHUNK,m.height-pos.y)))
-	var texture:=ImageTexture.create_from_image(Visuals.terrain_image(m,rect))
+	var terrain_image:Image = Visuals.terrain_image(m,rect)
+	# Keep all logical tiles and collision. Half-resolution ground reduces
+	# each chunk's GPU storage by 75%; character/monster sprites stay intact.
+	if _safe_rendering:
+		terrain_image.resize(rect.size.x*16,rect.size.y*16,Image.INTERPOLATE_NEAREST)
+	var texture:=ImageTexture.create_from_image(terrain_image)
 	var props: Array[Dictionary]=[]
 	var water: Array[Vector2i]=[]
 	var lamps: Array[Dictionary]=[]
@@ -263,7 +270,7 @@ func _make_chunk(id: String, cell: Vector2i) -> Dictionary:
 			if detail>=0:
 				props.append({"kind":"detail","row":detail,"foot":_foot(Vector2(tile)),"seed":_seed(tile)})
 				if detail==7 or detail==12: lamps.append({"cell":tile,"cold":detail==12})
-	return {"texture":texture,"rect":rect,"props":props,"water":water,"lamps":lamps,"occluders":_terrain_occluders(m,rect)}
+	return {"texture":texture,"rect":rect,"props":props,"water":water,"lamps":lamps,"occluders":[] if _safe_rendering else _terrain_occluders(m,rect)}
 
 
 func _terrain_occluders(map: Dictionary, rect: Rect2i) -> Array[Rect2]:
@@ -319,6 +326,7 @@ func _update_ground_chunks() -> void:
 				sprite.centered=false
 				sprite.texture=data.texture
 				sprite.position=Vector2(data.rect.position*32)
+				if _safe_rendering: sprite.scale=Vector2(2,2)
 				_ground.add_child(sprite)
 				_chunk_nodes[key]=sprite
 			props.append_array(data.props)
@@ -497,6 +505,8 @@ func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Textur
 	var outfit:String=str(appearance.get("outfit","adventurer"))
 	var cache_key := "%d/%d/%d/%s/%s/%s/%s/%s/%s/%s/%s/%s/%s/%s" % [class_index, direction, phase, hair.to_html(), skin.to_html(), tunic.to_html(),ancestry,style,detail,accent.to_html(),eyes.to_html(),heritage,body_type,outfit]
 	if _hero_textures.has(cache_key):
+		_hero_texture_order.erase(cache_key)
+		_hero_texture_order.append(cache_key)
 		return _hero_textures[cache_key]
 	if _art_source == null:
 		_art_source = HERO_PALETTE.get_image()
@@ -687,10 +697,11 @@ func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Textur
 		var span:=Vector2i(mini(anatomy.x,48),mini(anatomy.y,56))
 		frame.blit_rect(image,Rect2i(cut,span),Vector2i(maxi(0,(48-span.x)/2),56-span.y))
 		image=frame
-	if _hero_textures.size() >= 512:
-		_hero_textures.clear()
+	while _hero_textures.size() >= (128 if _safe_rendering else 512) and not _hero_texture_order.is_empty():
+		_hero_textures.erase(_hero_texture_order.pop_front())
 	var texture := ImageTexture.create_from_image(image)
 	_hero_textures[cache_key] = texture
+	_hero_texture_order.append(cache_key)
 	return texture
 
 
@@ -778,6 +789,7 @@ func _draw_foreground() -> void:
 	_draw_water()
 	_draw_scenery_shadows()
 	_draw_lamp_halos()
+	if _safe_rendering: _draw_lightweight_blood()
 	_draw_path()
 	_draw_danger_tiles()
 	for actor in _actors:
@@ -1165,6 +1177,16 @@ func _shadow(foot: Vector2, radius: float) -> void:
 	_overlay.draw_texture_rect(_contact_shadow, Rect2(foot + Vector2(1.5, 0.75) - stretch / 2.0, stretch), false)
 
 func _create_fog() -> void:
+	_fog = ColorRect.new()
+	_fog.name = "BrumaEmCamadas"
+	_fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fog.z_index = 2
+	add_child(_fog)
+	# Screen-sampling shaders require a screen-size GPU copy every frame.
+	# On Android use a normal alpha overlay with the same regional palette.
+	if _safe_rendering:
+		_fog.color=Color(0,0,0,0)
+		return
 	var clouds := FastNoiseLite.new()
 	clouds.seed = 647
 	clouds.frequency = 0.021
@@ -1178,12 +1200,7 @@ func _create_fog() -> void:
 	_fog_material.shader = FOG_SHADER
 	_fog_material.set_shader_parameter("cloud_pattern", pattern)
 	_fog_material.set_shader_parameter("fine_wisps", not _mobile_rendering)
-	_fog = ColorRect.new()
-	_fog.name = "BrumaEmCamadas"
-	_fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fog.material = _fog_material
-	_fog.z_index = 2
-	add_child(_fog)
 
 func _torch_active(player: Dictionary) -> bool:
 	return bool(player.get("torchLit", false)) and float(player.get("torchTime", 0)) > 0
@@ -1194,6 +1211,13 @@ func _update_fog(foot: Vector2, weather: String) -> void:
 	_fog.position = visible.position
 	_fog.size = visible.size
 	var density: float = FOG_DENSITY.get(weather, 0.18)
+	_horror = _regional_horror(_map_id,weather)
+	if _safe_rendering:
+		var color:Color=FOG_COLOR.get(weather,FOG_COLOR.clear)
+		var lit:=not _menu and _torch_active(_state.get("player",{}))
+		color.a=density*(0.18 if lit else 0.38)
+		_fog.color=color
+		return
 	_fog_material.set_shader_parameter("camera_origin", _camera)
 	_fog_material.set_shader_parameter("camera_extent", _viewport_size / _zoom)
 	_fog_material.set_shader_parameter("traveler", foot - _camera)
@@ -1683,7 +1707,7 @@ func _update_lighting(player: Dictionary, hero: Vector2, weather: String) -> voi
 	if _menu:
 		color = Color("#bdc6d5")
 	_ambient.color = color
-	_sun.enabled = not _menu and weather not in ["cave", "ash"]
+	_sun.enabled = not _safe_rendering and not _menu and weather not in ["cave", "ash"]
 	_sun.energy = 0.045 + sunlight * 0.055 if _sun.enabled else 0.0
 	var lit := not _menu and _torch_active(player)
 	var dark: bool = sunlight < 0.65 or weather in ["cave", "ash", "storm"]
@@ -2127,7 +2151,7 @@ func _update_motes(foot: Vector2, weather: String) -> void:
 
 func _clear_blood() -> void:
 	for entry in _blood:
-		entry.node.free()
+		if is_instance_valid(entry.get("node")): entry.node.free()
 	_blood.clear()
 	_blood_seen.clear()
 
@@ -2146,6 +2170,10 @@ func _update_blood() -> void:
 			continue
 		current[key] = true
 		if _blood_seen.has(key):
+			continue
+		if _safe_rendering:
+			_blood.append({"foot":_foot(_at(effect)),"strength":float(effect.blood),"born":_time})
+			if _blood.size()>MAX_BLOOD: _blood.pop_front()
 			continue
 		var decal := ColorRect.new()
 		decal.name = "Sangue"
@@ -2167,11 +2195,21 @@ func _update_blood() -> void:
 		var entry: Dictionary = _blood[i]
 		var age := _time-float(entry.born)
 		if age > 40.0:
-			entry.node.free()
+			if is_instance_valid(entry.get("node")): entry.node.free()
 			_blood.remove_at(i)
-		else:
+		elif not _safe_rendering:
 			entry.node.material.set_shader_parameter("freshness", clampf(1.0-age/14.0,0.0,1.0))
 			entry.node.material.set_shader_parameter("opacity",1.0-smoothstep(30.0,40.0,age))
+
+func _draw_lightweight_blood() -> void:
+	for entry in _blood:
+		var age:=_time-float(entry.born)
+		var alpha:=1.0-smoothstep(30.0,40.0,age)
+		var foot:Vector2=entry.foot
+		var radius:=2.0+clampf(float(entry.strength),0.0,1.0)*3.0
+		_overlay.draw_circle(foot,radius,Color(0.38,0.065,0.075,alpha*0.75))
+		_overlay.draw_rect(Rect2(foot+Vector2(-radius-2,1),Vector2(3,2)),Color(0.5,0.08,0.09,alpha*0.65))
+
 
 func _update_spell_lights()->void:
 	var active:Array=[]

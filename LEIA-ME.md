@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.50.1: Correção de estabilidade e saque automático
+# BRUMAVALE — 1.50.2: Estabilidade em sessões Android
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.50.2 — Estabilidade em sessões Android
+
+- Perfil Android dedicado: 30 FPS, renderização em resolução lógica, terreno com cache menor e sem cópia da tela para efeitos de névoa.
+- Iluminação da tocha mantida; névoa, sangue e luzes decorativas simplificados, sem shaders de pós-processamento em tempo real.
+- Música original contínua, sem troca de loops sintetizados durante a sessão. HUD e salvamento automático com frequência reduzida no Android.
+- Diagnóstico local de última sessão, acessível em “Copiar diagnóstico”. Após uma interrupção inesperada, a próxima sessão inicia sem áudio para ajudar a isolar falhas. Nada é transmitido automaticamente.
+- Saves, saque automático e conteúdo cumulativo preservados.
 
 ## 1.50.1 — Estabilidade e saque automático
 

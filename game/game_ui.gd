@@ -792,6 +792,8 @@ func _build_front() -> void:
 	_front_actions.add_child(_front_continue)
 	_front_actions.add_child(_button("Nova aventura   ✦",_show_creator,42,"GoldButton"))
 	_front_actions.add_child(_button("Importar progresso",_command.bind("import_save"),35))
+	if OS.has_feature("android"):
+		_front_actions.add_child(_button("Copiar diagnóstico",_command.bind("copy_diagnostics"),32))
 	_front_status=_label("",13,QUIET)
 	_front_status.clip_text=true
 	_front_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -1543,6 +1545,8 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_wrap("Teclado · WASD ou setas para andar, clique no inimigo para atacar, 1–6 para magias raciais, 7 para a magia suprema, E para interagir, B para a mochila, J para o diário, H/N para poções e U para a runa.", 13, QUIET))
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
 			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
+			if OS.has_feature("android"):
+				_panel_body.add_child(_button("Copiar diagnóstico",_command.bind("copy_diagnostics")))
 			_panel_body.add_child(_button("Salvar e voltar ao início", _command.bind("return_menu")))
 	if _active_panel in ["journal","map","relics","world","commerce","factions","mysteries","legendary","trials","civilizations"]:
 		_fit_planner_width(_panel_body)

@@ -11,8 +11,9 @@ config_version=5
 [application]
 
 config/name="Brumavale"
-config/version="1.50.1"
+config/version="1.50.2"
 run/main_scene="res://boot/launcher.tscn"
+run/max_fps.android=30
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://assets/ui/crest.png"
 
@@ -23,6 +24,7 @@ window/size/viewport_height=640
 window/size/window_width_override=1152
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
+window/stretch/mode.android="viewport"
 window/stretch/aspect="expand"
 window/stretch/scale_mode="fractional"
 window/handheld/orientation=6

@@ -5,8 +5,11 @@ const WorldView = preload("res://game/world_view.gd")
 const GameUI = preload("res://game/game_ui.gd")
 const Network = preload("res://game/network.gd")
 const Sound = preload("res://game/audio.gd")
+const RuntimeHealth=preload("res://game/runtime_health.gd")
 
 const SAVE_INTERVAL := 3.0
+const ANDROID_SAVE_INTERVAL := 8.0
+const ANDROID_HUD_INTERVAL := 0.10
 const BOOT_PENDING := "user://brumavale-boot-pending.json"
 const SAVE_MAX_BYTES := 4 * 1024 * 1024
 const DIRECTIONS := {
@@ -22,6 +25,12 @@ var world = WorldView.new()
 var ui = GameUI.new()
 var network = Network.new()
 var audio = Sound.new()
+var _android_runtime:=OS.has_feature("android")
+var _health:=RuntimeHealth.new()
+var _heartbeat:=0.0
+var _hud_wait:=0.0
+var _recovered_session:=false
+var _last_runtime_action:="none"
 
 var _playing := false
 var _boot_stable_time := 0.0
@@ -40,6 +49,12 @@ var _pending_import: Dictionary = {}
 
 
 func _ready() -> void:
+	if _android_runtime:
+		# Export override reduces actual pixel workload on high-DPI phones.
+		Engine.max_fps=30
+		_recovered_session=_health.recover()
+		if _recovered_session:
+			audio.session_silent=true
 	network.name = "Coop"
 	add_child(network)
 	add_child(audio)
@@ -57,12 +72,13 @@ func _ready() -> void:
 		_fit_android_ui.call_deferred()
 	_build_dialogs()
 	_has_save = _has_valid_save()
-	ui.show_menu(_has_save)
+	ui.show_menu(_has_save,"Sessão interrompida. Áudio temporariamente desligado." if _recovered_session else "")
 	ui.show_title()
 	_boot_pending = not OS.has_feature("editor") and FileAccess.file_exists(BOOT_PENDING)
 
 
 func _process(delta: float) -> void:
+	_hud_wait=maxf(0.0,_hud_wait-delta)
 	if _boot_pending:
 		_boot_stable_time += minf(delta,0.1)
 		_boot_frames += 1
@@ -78,15 +94,16 @@ func _process(delta: float) -> void:
 			network.send("move",_directions.values().back())
 		if not network.snapshot.is_empty():
 			world._update_view(network.snapshot,delta)
-			network.snapshot.muted = audio.muted
+			network.snapshot.muted = audio.muted or audio.session_silent
 			audio.tick(network.snapshot)
-			ui.update_state(network.snapshot)
+			_update_hud(network.snapshot)
 		else:
 			model.state.network = network.info()
-			ui.update_state(model.state)
+			_update_hud(model.state)
+		_runtime_tick(delta)
 		return
 	model.state.network = network.info()
-	model.state.muted = audio.muted
+	model.state.muted = audio.muted or audio.session_silent
 	var inventory_open: bool = ui.is_inventory_open()
 	var planner_open: bool = ui.is_planner_open()
 	var paused: bool = (inventory_open or planner_open) and network.mode=="offline"
@@ -99,14 +116,60 @@ func _process(delta: float) -> void:
 			var direction: Vector2i = _directions.values().back()
 			model.move(direction.x, direction.y)
 		model.tick(delta)
+	var changed_map:bool=world._map_id!=model.state.mapId
+	if _android_runtime and changed_map:
+		_runtime_sample("map_transition")
 	world.update_world(model,0.0 if paused else delta)
 	audio.tick(model.state)
 	_sync_ui()
 	_autosave += delta
-	if _autosave >= SAVE_INTERVAL:
+	_runtime_tick(delta)
+	if (_android_runtime and changed_map) or _autosave >= (ANDROID_SAVE_INTERVAL if _android_runtime else SAVE_INTERVAL):
 		_autosave = 0.0
 		_save_game()
 
+
+func _update_hud(state:Dictionary,force:bool=false)->void:
+	# Simulation and touch commands remain realtime; only expensive HUD
+	# rebuilding (tooltips, quest panel, hotbar labels) is throttled.
+	if not _android_runtime or force or _hud_wait<=0:
+		_hud_wait=ANDROID_HUD_INTERVAL
+		ui.update_state(state)
+
+func _runtime_sample(stage:String)->void:
+	if not _android_runtime or not _health.active:return
+	_health.sample(stage,{
+		"version":Model.Content.CONTENT_VERSION,
+		"map":str(model.state.get("mapId","")),
+		"fps":Engine.get_frames_per_second(),
+		"memory_mb":snappedf(float(Performance.get_monitor(Performance.MEMORY_STATIC))/(1024.0*1024.0),0.1),
+		"video_mb":snappedf(float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED))/(1024.0*1024.0),0.1),
+		"nodes":int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		"chunks":world._ground_cache.size(),
+		"avatars":world._hero_textures.size(),
+		"effects":model.state.get("effects",[]).size(),
+		"last_action":_last_runtime_action,
+		"combat":float(model.state.get("cooldowns",{}).get("combat",0))>0,
+		"audio_disabled":audio.muted or audio.session_silent,
+		"profile":"android_stable",
+	})
+
+func _runtime_tick(delta:float)->void:
+	if not _android_runtime or not _health.active:return
+	_heartbeat+=delta
+	if _heartbeat>=3.0:
+		_heartbeat=0.0
+		_runtime_sample("playing")
+
+func _runtime_start()->void:
+	if not _android_runtime:return
+	_health.begin()
+	_heartbeat=0.0
+	_runtime_sample("entering_world")
+
+func _runtime_end(stage:String)->void:
+	if not _android_runtime:return
+	_health.finish(stage)
 
 # Watch the first frames after a save is opened as well as the title screen.
 func _guard_game_entry() -> void:
@@ -133,12 +196,15 @@ func _notification(what: int) -> void:
 	# A clean background/exit after rendered frames is not a startup crash.
 	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_CLOSE_REQUEST] and _boot_frames>=3:
 		_finish_boot()
-	if what == NOTIFICATION_APPLICATION_RESUMED and OS.has_feature("android") and ui.is_inside_tree():
+	if what == NOTIFICATION_APPLICATION_RESUMED and _android_runtime and ui.is_inside_tree():
 		_fit_android_ui.call_deferred()
+		if _playing and not _health.active:_runtime_start()
 	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
 		_directions.clear()
 		if _playing:
 			_save_game()
+		if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_CLOSE_REQUEST]:
+			_runtime_end("backgrounded")
 
 
 func _fit_android_ui() -> void:
@@ -232,6 +298,12 @@ func _start_move(key: Variant, direction: Vector2i) -> void:
 
 
 func handle_action(name: String, payload: Variant = null) -> void:
+	if _android_runtime and name!="copy_diagnostics":_last_runtime_action=name
+	if name=="copy_diagnostics":
+		DisplayServer.clipboard_set(_health.report())
+		if _playing:ui.show_toast("Diagnóstico copiado. Cole no chat para enviar.")
+		else:ui._front_status.text="Diagnóstico copiado. Cole no chat."
+		return
 	if name == "sound":
 		audio.toggle()
 		return
@@ -458,7 +530,7 @@ func _sync_ui() -> void:
 		_seen_log = state.log.front().duplicate(true)
 		if _notice.is_empty():
 			ui.show_toast(str(_seen_log.get("text", "")))
-	ui.update_state(state)
+	_update_hud(state)
 
 
 func _start_game(avatar: Dictionary) -> void:
@@ -480,6 +552,7 @@ func _continue_game() -> void:
 
 func _enter_game() -> void:
 	_playing = true
+	_runtime_start()
 	_directions.clear()
 	_notice.clear()
 	_seen_log = model.state.log.front().duplicate(true) if not model.state.log.is_empty() else {}
@@ -487,6 +560,7 @@ func _enter_game() -> void:
 	ui.show_play()
 	world.set_playfield(ui.playfield_rect())
 	world.update_world(model, 0.0)
+	_hud_wait=0.0
 	_sync_ui()
 	_save_game()
 
@@ -497,6 +571,7 @@ func _return_menu() -> void:
 	if not saved:
 		ui.show_toast("Não foi possível salvar. Exporte o progresso antes de sair.")
 		return
+	_runtime_end("returned_to_menu")
 	_playing = false
 	_directions.clear()
 	_notice.clear()
@@ -587,21 +662,27 @@ func _save_game() -> bool:
 		return true
 	if not _playing:
 		return false
+	_runtime_sample("saving")
 	var temporary := save_path + ".tmp"
 	if not _write_json(temporary, model.save()):
+		_runtime_sample("save_failed")
 		return false
 	var target := ProjectSettings.globalize_path(save_path)
 	var backup := target + ".bak"
 	var moved_old := false
 	if FileAccess.file_exists(target):
 		if DirAccess.rename_absolute(target, backup) != OK:
+			_runtime_sample("save_failed")
 			return false
 		moved_old = true
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(temporary), target) != OK:
 		if moved_old:
 			DirAccess.rename_absolute(backup, target)
+		_runtime_sample("save_failed")
 		return false
 	_has_save = true
+	_autosave=0.0
+	_runtime_sample("saved")
 	return true
 
 

@@ -24,14 +24,18 @@ func _run()->void:
 		world.update_world(m,0.1)
 		check(world.avatar_texture(m.state.player.avatar).get_size()==Vector2(48,56),"humanoid avatar "+race)
 		var route:=T.route(city,"village",m.state.player)
-		check(not route.is_empty() and route[0].to==C.HOMELANDS.HUB,"safe caravan route "+race)
+		check(not route.is_empty() and route.all(func(e):return e.to!=C.HOMELANDS.HUB),"integrated regional route "+race)
 		for edge in route:
-			check(C.MAPS[edge.to].get("town",edge.to=="village"),"no hostile region")
-			if edge.kind=="passage":
-				var f:Dictionary=C.MAPS[m.state.mapId].features.filter(func(x):return x.kind=="passage" and T.point(x)==edge.point)[0]
-				check(m._activate_feature(f),"real passage "+race)
-			else:
-				check(m._take_step(edge.point),"real gate "+race)
+			check(edge.from==m.state.mapId,"ordered physical route")
+			m.dismiss_notice()
+			var source:String=m.state.mapId
+			if edge.kind=="passage": m.interact(edge.point)
+			else: m.go_to(edge.point)
+			for step in 2500:
+				if m.state.mapId!=source or m.state.notice!=null: break
+				m.tick(0.12)
+			check(m.state.mapId==edge.to,"actual walking "+race+" "+source+" -> "+edge.to)
+			if m.state.mapId!=edge.to: break
 		check(m.state.mapId=="village","reaches campaign "+race)
 		check(m.restore(m.save()) and m.state.player.birthplace==city,"origin persisted "+race)
 		m._lose_fight()

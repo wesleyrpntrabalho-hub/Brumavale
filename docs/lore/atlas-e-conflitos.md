@@ -55,3 +55,8 @@ Nenhuma origem específica, fronteira soberana, nome de rei ou conflito deste ra
 | Demônio | Noxária | Terras do Eclipse |
 
 Os dracônicos são uma raça humanoide descendente de dragões. Dragões verdadeiros, de vários tamanhos, permanecem criaturas distintas. As cidades são seguras para o nível 1 e ligadas por um entreposto neutro de caravanas. Os nomes de cidades novas são provisórios, sem estabelecer soberanos, guerras ou origens divinas específicas. Todas as classes podem ser escolhidas por qualquer raça.
+
+
+## Integração territorial — 1.29.0
+
+Cada cidade está ligada à sua fronteira real, e as antigas regiões funcionam como caminhos entre civilizações. As entradas a Arvendal e Krag-Tor ficam em setores distintos do Bosque; Nexádria e o Refúgio do Véu têm entradas distintas nas criptas. O Entreposto das Caravanas é uma parada local da Vila do Vale, não uma rede de teletransporte. O Atlas dentro do jogo é a referência funcional das conexões. A maioria dos habitantes pertence ao povo predominante; visitantes de povos vizinhos, NPCs históricos e grupos hostis não representam toda uma raça. A arquitetura e a fauna expressam o clima e os materiais locais; nenhum novo conflito, governante ou patrono foi definido como cânone.

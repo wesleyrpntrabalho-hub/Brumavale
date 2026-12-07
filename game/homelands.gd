@@ -92,7 +92,7 @@ static func settlement(id:String,spec:Array,world_pos:Array,hub:bool=false)->Dic
 		"npcs":[],"enemies":[],"resources":[],"exits":[],"features":[],"zones":[],"town":true,"public_city":true,"home_race":race,
 		"root_region":spec[1],"world_pos":world_pos.duplicate(),"theme":"cave" if style in ["forge","mine","crypt"] else "village","weather":spec[3],"tint":color,"color":color,
 		"min_level":1,"max_level":1,"loot_tier":1,"base_width":W,"base_height":H,"base_enemy_count":0,"legacy_enemy_count":0,"biome":"safe","pawn_hp":400,"history":spec[6],"encounters":[]}
-	var advisory:String="As caravanas levam ao Vale e a todas as cidades. A saída regional conduz a terras perigosas; veja o nível no Atlas."
+	var advisory:String="As estradas regionais ligam as cidades vizinhas. Siga a rota no Atlas; longe das estradas existem criaturas perigosas."
 	map.npcs.append(resident(id+"-guide","Guia de "+str(spec[0]),"Guia",race,color,Vector2i(27,18),advisory))
 	map.npcs.append(resident(id+"-merchant","Mercador de "+str(spec[0]),"Mercador",race,color,Vector2i(34,24),"Suprimentos para sua viagem.",true))
 	map.npcs.append(resident(id+"-guard","Vigia local","Guarda",race,color,Vector2i(26,24),"A cidade é um abrigo. As estradas de fora podem ser perigosas."))
@@ -115,11 +115,11 @@ static func decorate(maps:Dictionary)->void:
 	for id in CITIES:
 		var spec:Array=CITIES[id]
 		maps[id]=settlement(id,spec,maps[spec[1]].world_pos)
-	var hub_spec:Array=["Entreposto das Caravanas","village","human","clear","#bdab87","camp","Estradas protegidas entre os povos; ponto de viagem ao Vale."]
+	var hub_spec:Array=["Entreposto das Caravanas","village","human","clear","#bdab87","camp","Parada de mercadores nos arredores da Vila do Vale. O comércio continua pelas estradas regionais."]
 	maps[HUB]=settlement(HUB,hub_spec,maps.village.world_pos,true)
 	var hub:Dictionary=maps[HUB]
 	# Routes to existing settlements are public, but do not overwrite any original gate.
-	var destinations:Array=["village","capital","harbor"]+CITIES.keys()
+	var destinations:Array=["village"]
 	for i in destinations.size():
 		var id:String=destinations[i]
 		var city:Dictionary=maps[id]
@@ -129,13 +129,3 @@ static func decorate(maps:Dictionary)->void:
 		var arrive:=Vector2i(p.x,6)
 		hub.exits.append({"x":p.x,"y":p.y,"to":id,"spawn":xy(pair[1])})
 		city.features.append(passage(id+"-caravan","Caravana → Entreposto",pair[0],HUB,arrive))
-		if not CITIES.has(id): continue
-		var region:String=CITIES[id][1]
-		var parent:Dictionary=maps[region]
-		# Two-way local connection, near the old regional start. No terrain edits.
-		var entry:Array[Vector2i]=D.pair(maps,parent,parent.start)
-		assert(entry.size()==2,"Regional entrance "+id)
-		var local:Array[Vector2i]=D.pair(maps,city,{"x":30,"y":35})
-		assert(local.size()==2,"City regional gate "+id)
-		parent.features.append(passage(region+"-to-"+id,"Estrada de "+city.name,entry[0],id,local[1]))
-		city.features.append(passage(id+"-to-"+region,"Saída regional → "+parent.name,local[0],region,entry[1]))

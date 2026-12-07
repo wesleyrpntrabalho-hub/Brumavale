@@ -1566,6 +1566,12 @@ func _render_map(player: Dictionary) -> void:
 		route_map.setup(_state,true)
 		_panel_body.add_child(route_map)
 	_panel_body.add_child(_wrap(current_map.history,14,QUIET))
+	if current_map.has("dominant_race"):
+		_panel_body.add_child(_wrap("Povo predominante: "+Living.RACES[current_map.dominant_race].name+" · "+current_map.architecture_material,14,GOLD))
+		var fauna:PackedStringArray=[]
+		for id in current_map.local_fauna: fauna.append(Content.ENEMY_TYPES[id].name)
+		if not fauna.is_empty(): _panel_body.add_child(_wrap("Criaturas da região: "+", ".join(fauna),13,QUIET))
+		if not current_map.get("town",false): _panel_body.add_child(_wrap("Estradas de pedra ligam as saídas e cidades. Viajantes abaixo do nível regional podem percorrê-las sem iniciar combate; fora delas, as criaturas são perigosas.",13,QUIET))
 	_panel_body.add_child(_button("História e desafios",toggle_panel.bind("chronicles"),40))
 	_panel_body.add_child(_wrap("%d × %d quadrículas · %d setores novos" % [current_map.width,current_map.height,current_map.zones.size()],13,QUIET))
 	_panel_body.add_child(_label("Mapa geral",15,GOLD,true))
@@ -1591,6 +1597,7 @@ func _render_map(player: Dictionary) -> void:
 	_render_exploration(player)
 	_destinations_heading=_label("Regiões da superfície e entradas",17,GOLD,true)
 	_panel_body.add_child(_destinations_heading)
+	_panel_body.add_child(_wrap("Quadrados coloridos: cidades dos povos · círculos: regiões de fronteira · linhas: estradas terrestres.",13,QUIET))
 	if planned.steps.is_empty():
 		var atlas := MapView.new()
 		atlas.setup(_state,true)
@@ -1611,7 +1618,7 @@ func _render_map(player: Dictionary) -> void:
 		card.add_child(_wrap(Living.RACES[id].name+" · "+Content.MAPS[city].name+" · Cidade segura · "+Content.MAPS[Content.MAPS[city].get("root_region",city)].name,14,GOLD))
 		_travel_button(card,city)
 	var caravan:=_entry_body(_panel_body)
-	caravan.add_child(_wrap(Content.MAPS[Content.HOMELANDS.HUB].name+" · Todas as cidades",14,GOLD))
+	caravan.add_child(_wrap(Content.MAPS[Content.HOMELANDS.HUB].name+" · Arredores do Vale",14,GOLD))
 	_travel_button(caravan,Content.HOMELANDS.HUB)
 	_panel_body.add_child(_label("Andares descobertos",17,GOLD,true))
 	for id in Content.MAPS:

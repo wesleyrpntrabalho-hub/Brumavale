@@ -654,9 +654,10 @@ func restore(value: Variant) -> bool:
 				return false
 			var extra_count:int=int(map.get("race_spawn_count",0))
 			var civ_count:int=int(map.get("civilization_spawn_count",0))
+			var territory_count:int=int(map.get("territory_spawn_count",0))
 			if extra_count>0 and saved.worlds[id] is Dictionary and saved.worlds[id].get("enemies") is Array:
 				var count:int=saved.worlds[id].enemies.size()
-				if count in [map.enemies.size()-extra_count,map.enemies.size()-civ_count]:
+				if count in [map.enemies.size()-extra_count,map.enemies.size()-civ_count,map.enemies.size()-territory_count,map.enemies.size()-civ_count-territory_count] and count<map.enemies.size():
 					saved.worlds[id].enemies.append_array(_map_spawns(map).slice(count))
 		saved.version = SAVE_VERSION
 	var map_id = saved.get("mapId")
@@ -971,7 +972,7 @@ func _update_quest() -> void:
 	if _terrain.has("explore_hint"):
 		_quest.objective = str(_terrain.explore_hint)
 	if _quest.stage=="available" and (state.mapId==_player.get("birthplace") and state.mapId!="village" or _terrain.get("public_city",false)):
-		_quest.objective="Explore sua origem ou siga a caravana ao Vale para falar com Amara."
+		_quest.objective="Explore sua origem ou trace a rota pelas estradas até o Vale para falar com Amara."
 
 
 func _add_item(id: String, amount: int) -> void:
@@ -1235,7 +1236,7 @@ func _take_step(point: Vector2i) -> bool:
 	return true
 
 
-func _find_path(goal: Callable) -> Variant:
+func _find_path(goal: Callable, road_only:bool=false) -> Variant:
 	var first: Vector2i = _point(_player)
 	var previous: Dictionary = {first: first}
 	var queue: Array[Vector2i] = [first]
@@ -1263,7 +1264,7 @@ func _find_path(goal: Callable) -> Variant:
 			continue
 		for delta in DIRECTIONS:
 			var next: Vector2i = point + delta
-			if _walkable(next) and not previous.has(next) and not obstacles.has(next):
+			if _walkable(next) and not previous.has(next) and not obstacles.has(next) and (not road_only or _terrain.get("road_tiles",{}).has(next)):
 				previous[next] = point
 				queue.append(next)
 	return null
@@ -1439,6 +1440,8 @@ func _damage_enemy(enemy: Dictionary, amount: int, kind: String, element: String
 	if not enemy.alive:
 		return
 	enemy.hp = maxi(0, enemy.hp - amount)
+	if amount>0 and _terrain.get("road_tiles",{}).has(_point(_player)) and _player.level<int(_terrain.get("min_level",1)):
+		state.cooldowns.combat=maxf(state.cooldowns.combat,5.0)
 	if _within_range(_point(enemy),_point(_player),int(Content.ENEMY_TYPES[enemy.type].radius)+2):
 		AI.remember(enemy,_point(_player),AI.memory(enemy.type))
 	if element.is_empty() or element=="physical" and is_equal_approx(multiplier,1.0):
@@ -1564,7 +1567,12 @@ func _follow_action() -> void:
 	if _route_wait > 0:
 		return
 	_route_wait = 0.26 if kind == "attack" else 0.45
-	var path = _find_path(goal)
+	var path = null
+	# Use the physical road network whenever a walking destination can be
+	# reached along it. Combat, gathering and exploration keep normal paths.
+	if (kind in ["walk","track_walk"] or (kind=="feature" and str(_action.get("id","")).contains("-to-"))) and _terrain.get("road_tiles",{}).has(origin):
+		path=_find_path(goal,true)
+	if path==null: path=_find_path(goal)
 	if path == null and kind != "attack":
 		_record("Não há caminho até ali.")
 		if kind=="walk": _clear_motion()
@@ -1697,6 +1705,10 @@ func _resolve_enemy_warning(enemy:Dictionary,spec:Dictionary,player_pos:Vector2i
 	if hit: _enemy_hit(enemy,roundi(float(spec.damage)*power),not heavy)
 
 
+func _guarded_traveler()->bool:
+	return not _terrain.get("town",false) and _player.level<int(_terrain.get("min_level",1)) and _terrain.get("road_tiles",{}).has(_point(_player)) and state.targetId==null and state.cooldowns.combat<=0 and _trial.is_empty()
+
+
 func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	var spec: Dictionary = Content.ENEMY_TYPES[enemy.type]
 	var home:=Vector2i(int(enemy.homeX),int(enemy.homeY))
@@ -1745,6 +1757,11 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			enemy.dotWait=1.0
 			_damage_enemy(enemy,int(enemy.dotDamage),"skill")
 			if not enemy.alive: return
+	if _guarded_traveler():
+		AI.clear_warning(enemy)
+		enemy.aiMemory=0.0
+		enemy.attackWait=maxf(enemy.attackWait,0.6)
+		return
 	enemy.stun=maxf(0,enemy.stun-dt)
 	enemy.slow=maxf(0,enemy.slow-dt)
 	enemy.moveWait-=dt
@@ -3055,6 +3072,7 @@ func _tick_player_afflictions(dt: float) -> void:
 
 
 func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false) -> void:
+	if _guarded_traveler(): return
 	var element: String = Rules.attack_element(enemy.type)
 	var resist: float = Rules.resistance(_player,element,Content.ITEMS)
 	var spec: Dictionary = Content.ENEMY_TYPES[enemy.type]

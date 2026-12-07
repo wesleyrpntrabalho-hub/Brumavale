@@ -38,7 +38,7 @@ func _run() -> void:
 	var player: Dictionary=model.state.player
 	var map: Dictionary=C.MAPS.village
 	var original: Dictionary=C.FRONTIER.REGIONS.village
-	check(map.npcs.size()==C.BASE_MAPS.village.npcs.size()+C.LORE.NPCS.village.size()+9,"nine physical city NPCs")
+	check(map.npcs.size()==C.BASE_MAPS.village.npcs.size()+C.LORE.NPCS.village.size()+9+18,"original services and eighteen residents")
 	check(map.enemies.is_empty(),"safe city")
 	for y in 26:
 		check(map.tiles[y].substr(0,36)==original.tiles[y].substr(0,36),"old center preserved")

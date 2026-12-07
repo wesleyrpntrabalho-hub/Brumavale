@@ -68,6 +68,7 @@ static func row(map: Dictionary, x: int,y: int) -> int:
 		if id in ["root_lake","root_vault","sanctuary"]: return 22
 		if id in ["frosthold","frozen_depths"]: return 21
 		return 4 if masonry else 3
+	if map.get("architecture","")=="ash" and map.get("public_city",false): return 7
 	match weather:
 		"snow": return 6
 		"sand": return 5
@@ -78,6 +79,80 @@ static func row(map: Dictionary, x: int,y: int) -> int:
 
 static func tile_index(x: int,y: int) -> int:
 	return posmod(x * 37 + y * 83 + x*y*13,8)
+
+const Territories=preload("res://game/territories.gd")
+static var _architecture_cache:Dictionary={}
+static func _regional_building(style:String,t:String,seed:int,tile_row:int)->Image:
+	var key:=style+":"+t+":"+str(seed)
+	if _architecture_cache.has(key): return _architecture_cache[key]
+	var palette:Array=Territories.MATERIALS[style]
+	var material:=Color(palette[0] if t=="H" else palette[1])
+	var image:=_tile_source.get_region(Rect2i(seed*32,tile_row*32,32,32))
+	for y in 32:
+		for x in 32:
+			var base:=image.get_pixel(x,y)
+			var light:=base.get_luminance()
+			var tint:=material.lightened(maxf(0.0,(light-.42)*.65)).darkened(maxf(0.0,(.42-light)*.9))
+			image.set_pixel(x,y,Color(base.lerp(tint,.74),base.a))
+	# Regional architectural insignia and materials, on the original pixel tiles.
+	var accent:=Color(palette[1])
+	var shadow:=Color(palette[2])
+	if t=="H":
+		match style:
+			"ice","ash","keep","crypt","forge","mine":
+				for i in [5,17,29]:
+					image.fill_rect(Rect2i(i,2,2,28),shadow)
+					image.fill_rect(Rect2i(i+2,3,1,25),accent.darkened(.23))
+			"grove","wetland","camp","coast":
+				for y in [5,15,25]:
+					image.fill_rect(Rect2i(3,y,26,2),shadow)
+				for x in [8,23]: image.fill_rect(Rect2i(x,2,2,28),accent.darkened(.28))
+			"star","veil":
+				image.fill_rect(Rect2i(15,4,2,24),accent)
+				image.fill_rect(Rect2i(5,15,22,2),accent.darkened(.25))
+				image.fill_rect(Rect2i(12,12,8,8),shadow)
+				image.fill_rect(Rect2i(15,15,2,2),accent.lightened(.2))
+	elif t=="W":
+		if style=="wetland":
+			# Raised stilt structure: separate legs and a damp open base.
+			image.fill_rect(Rect2i(0,23,32,9),Color("#304947"))
+			for x in [5,24]: image.fill_rect(Rect2i(x,19,4,13),shadow)
+			image.fill_rect(Rect2i(2,20,28,3),accent.darkened(.27))
+		elif style in ["ice","ash","crypt","keep","forge","star"]:
+			image.fill_rect(Rect2i(12,6,8,14),shadow)
+			image.fill_rect(Rect2i(14,5,4,2),accent)
+			image.fill_rect(Rect2i(15,9,2,8),accent.darkened(.15))
+		elif style in ["grove","camp","wetland","coast","veil"]:
+			image.fill_rect(Rect2i(3,2,3,29),shadow)
+			image.fill_rect(Rect2i(26,2,3,29),shadow)
+			image.fill_rect(Rect2i(10,8,12,9),shadow)
+			image.fill_rect(Rect2i(11,9,10,7),accent.darkened(.25))
+	_architecture_cache[key]=image
+	return image
+
+static func _road_stones(image:Image,p:Vector2i,seed:int)->void:
+	# Paint only a narrow cobbled ribbon over the existing walkable terrain.
+	var dark:=Color("#514e45")
+	var stone:=Color("#8b8774")
+	for y in [3,13,23]:
+		for x in [5,16,25]:
+			var offset:=Vector2i(x+(seed+y)%3-1,y+(seed+x)%2)
+			image.fill_rect(Rect2i(p+offset,Vector2i(6,4)),dark)
+			image.fill_rect(Rect2i(p+offset+Vector2i(1,0),Vector2i(4,2)),stone.lightened(float((x+y+seed)%3)*.08))
+
+static func _lodge(image:Image,p:Vector2i,style:String)->void:
+	var palette:Array=Territories.MATERIALS[style]
+	var roof:=Color(palette[0])
+	var wall:=Color(palette[1]).darkened(.24)
+	var dark:=Color(palette[2])
+	image.fill_rect(Rect2i(p+Vector2i(5,15),Vector2i(22,15)),dark)
+	image.fill_rect(Rect2i(p+Vector2i(7,15),Vector2i(18,12)),wall)
+	for i in 9:
+		var width:int=8+i*2
+		image.fill_rect(Rect2i(p+Vector2i((32-width)/2,5+i),Vector2i(width,2)),roof.lightened(float(8-i)*.035))
+	image.fill_rect(Rect2i(p+Vector2i(12,19),Vector2i(8,11)),dark)
+	image.fill_rect(Rect2i(p+Vector2i(9,17),Vector2i(3,3)),Color(palette[1]))
+	image.fill_rect(Rect2i(p+Vector2i(22,17),Vector2i(3,3)),Color(palette[1]))
 
 static func terrain_image(map: Dictionary, area := Rect2i()) -> Image:
 	if area.size == Vector2i.ZERO:
@@ -94,6 +169,15 @@ static func terrain_image(map: Dictionary, area := Rect2i()) -> Image:
 			var seed := tile_index(x, y)
 			built.blit_rect(_tile_source, Rect2i(seed * 32, row(map, x, y) * 32, 32, 32), p)
 			var t := token(map, x, y)
+			var style:String=map.get("architecture","")
+			if not style.is_empty() and t in ["H","W","D"]:
+				built.blit_rect(_regional_building(style,t,seed,row(map,x,y)),Rect2i(0,0,32,32),p)
+			var cell:=Vector2i(x,y)
+			if map.get("road_tiles",{}).has(cell) and not map.get("town",false):
+				_road_stones(built,p,seed)
+			if map.get("roadside_lodges",{}).has(cell):
+				_lodge(built,p,style)
+				continue
 			var north := token(map, x, y - 1)
 			var west := token(map, x - 1, y)
 			if t == "~":

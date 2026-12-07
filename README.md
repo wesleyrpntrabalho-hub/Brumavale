@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.28.0: Povos e Territórios
+# BRUMAVALE — 1.29.0: Estradas e Civilizações
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.29.0 — Estradas e Civilizações
+
+- As doze cidades natais estão integradas fisicamente ao mundo: a viagem passa pelas regiões existentes, com estradas demarcadas, entradas locais, nomes de destinos e rotas no Atlas. O Entreposto das Caravanas continua como parada local do Vale e não oferece atalhos globais.
+- Mercadores, habitantes, artesãos e vigias das ancestralidades locais predominam nas cidades e fronteiras. NPCs e missões pré-existentes permanecem. As regiões dracônicas têm dracônicos como população dominante.
+- Casas e abrigos regionais possuem materiais, paletas, ornamentos e formas diferentes, sem substituir o estilo pixel art nem bloquear o terreno antes caminhável. O Atlas mostra a ancestralidade dominante e criaturas do local.
+- Novos grupos de fauna e inimigos típicos em áreas de caça, afastados das estradas. A proteção de viagem vale apenas para personagens abaixo do nível recomendado da região, na estrada e sem combate; entrar em combate cancela a proteção.
+- Salvamentos anteriores preservam o personagem, seus itens, missões, inimigos existentes e posição. Personagens que estejam no antigo Entreposto podem retornar à Vila do Vale.
 
 ## Novidades 1.28.0 — Povos e Territórios
 

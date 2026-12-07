@@ -240,11 +240,11 @@ func _make_chunk(id: String, cell: Vector2i) -> Dictionary:
 		for x in range(rect.position.x,rect.end.x):
 			var tile:=Vector2i(x,y)
 			var token: String=m.tiles[y][x]
-			if PROP_IDS.has(token):
+			if PROP_IDS.has(token) and not m.get("roadside_lodges",{}).has(tile):
 				props.append({"kind":"prop","token":token,"foot":_foot(Vector2(tile)),"seed":_seed(tile)})
 			elif token=="~": water.append(tile)
 			if token=="!" or token=="D" or (token=="c" and _seed(tile)%3==0): lamps.append({"cell":tile,"cold":token=="c"})
-			var decor: String=Visuals.wall_decor(m,x,y)
+			var decor: String="" if m.get("roadside_lodges",{}).has(tile) else Visuals.wall_decor(m,x,y)
 			if not decor.is_empty():
 				props.append({"kind":"prop","token":decor,"foot":_foot(Vector2(tile)),"seed":_seed(tile)})
 				lamps.append({"cell":tile,"cold":decor=="c"})
@@ -605,6 +605,8 @@ func _draw_foreground() -> void:
 			_overlay.draw_rect(Rect2(position - Vector2(5, 10), Vector2(10, 7)), Color("#f1d79c99"))
 			_overlay.draw_line(position - Vector2(5, 10), position + Vector2(0, -15), Color("#f4e8ce"), 1.5)
 			_overlay.draw_line(position + Vector2(0, -15), position + Vector2(5, -10), Color("#f4e8ce"), 1.5)
+			if _at(_state.get("player",{})).distance_to(Vector2(gate.x,gate.y))<=4:
+				_road_label(position,CONTENT.MAPS[gate.to].name)
 	if _map_id.is_empty():
 		return
 	if _map_id=="home": _draw_farm()
@@ -768,6 +770,11 @@ func _draw_npc(foot: Vector2, npc: Dictionary) -> void:
 		appearance=ELDER.duplicate()
 		appearance.race=Living.QUESTS[npc.id].race
 		appearance.tunic=Living.RACES[appearance.race].color
+	if not story and CONTENT.MAPS[_map_id].get("npc_races",{}).has(npc.id):
+		appearance=appearance.duplicate()
+		appearance.race=CONTENT.MAPS[_map_id].npc_races[npc.id]
+		appearance.skin=Living.RACES[appearance.race].get("skin","#c78662")
+		if appearance.race!="human": appearance.tunic=Living.RACES[appearance.race].color
 	if npc.has("city_role"):
 		appearance=MERCHANT.duplicate()
 		appearance.tunic=npc.color
@@ -777,6 +784,7 @@ func _draw_npc(foot: Vector2, npc: Dictionary) -> void:
 		if npc.id in ["vale_guard","vale_armorer","vale_smith"] or npc.get("city_role")=="Guarda": appearance.classId="guardian"
 		elif npc.id=="vale_bowyer": appearance.classId="scout"
 	_draw_hero(foot, appearance, "down", 0)
+	if npc.get("ambient_resident",false): return
 	if npc.has("city_role"):
 		var badge:=foot-Vector2(0,31)
 		_overlay.draw_rect(Rect2(badge-Vector2(7,7),Vector2(14,12)),Color("#151e24ed"))
@@ -1540,6 +1548,13 @@ func _draw_torch(foot: Vector2) -> void:
 		_overlay.draw_rect(Rect2(spark,Vector2.ONE),Color("#ffd7a0"))
 
 # Native pixel-aligned exploration props; secret entrances remain subtle until visited.
+func _road_label(foot:Vector2,text:String)->void:
+	var font:=ThemeDB.fallback_font
+	var width:=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
+	var p:=foot-Vector2(width/2,24)
+	_overlay.draw_rect(Rect2(p-Vector2(3,10),Vector2(width+6,14)),Color("#151e24e8"))
+	_overlay.draw_string(font,p,text,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#e4cd9e"))
+
 func _draw_feature(foot: Vector2, data: Dictionary) -> void:
 	if data.kind=="adventure":
 		_draw_adventure_site(foot,data)
@@ -1618,6 +1633,7 @@ func _draw_feature(foot: Vector2, data: Dictionary) -> void:
 				_overlay.draw_line(origin+Vector2(-4,-11),origin+Vector2(4,-11),gold,2)
 				_overlay.draw_line(origin+Vector2(1,-13),origin+Vector2(4,-11),gold,1)
 				_overlay.draw_line(origin+Vector2(4,-11),origin+Vector2(1,-9),gold,1)
+				if _at(_state.get("player",{})).distance_to(Vector2(data.x,data.y))<=4: _road_label(origin,CONTENT.MAPS[data.to].name)
 			elif mode=="rope":
 				_overlay.draw_circle(origin-Vector2(0,4),8,metal)
 				_overlay.draw_circle(origin-Vector2(0,4),6,dark)

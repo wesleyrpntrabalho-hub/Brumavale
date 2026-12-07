@@ -70,6 +70,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_classes.gd
           timeout 90 godot --headless --script tests/test_civilizations.gd
           timeout 90 godot --headless --script tests/test_homelands.gd
+          timeout 90 godot --headless --script tests/test_territories.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -148,4 +149,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.28.0 • Povos e Territórios • conteúdo $REVISION" --notes "Doze raças jogáveis, cidades natais, onze novos mapas, atlas de destinos, caravanas e dragões jovens e adultos. Preserva campanha, classes, eventos e saves v14. Atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.29.0 • Estradas e Civilizações • conteúdo $REVISION" --notes "Doze cidades conectadas por estradas regionais, populações locais, arquitetura regional e novos habitats de criaturas. Preserva campanha, classes, eventos e saves v14. Atualização automática." --latest

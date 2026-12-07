@@ -14,6 +14,11 @@ func setup(state: Dictionary, world: bool = false, detail: bool = false) -> void
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	queue_redraw()
 
+func _atlas_point(id:String)->Vector2:
+	var m:Dictionary=C.MAPS[id]
+	if m.has("root_region") and not m.get("public_city",false): m=C.MAPS[m.root_region]
+	return Vector2(float(m.world_pos[0])/10.0,float(m.world_pos[1]+.45)/5.0)*(size-Vector2(32,24))+Vector2(16,12)
+
 func _draw() -> void:
 	if _state.is_empty():
 		return
@@ -24,38 +29,36 @@ func _draw() -> void:
 	var flags: Dictionary = player.get("exploration",{}).get("flags",{})
 	var plan:Dictionary=Tracker.plan(_state,Tracker.current(_state))
 	if _world:
-		var region: String = C.MAPS[map_id].get("root_region",map_id)
+		var region:String=C.MAPS[map_id].get("root_region",map_id) if not C.MAPS[map_id].get("public_city",false) else map_id
 		for id in C.MAPS:
-			var m: Dictionary = C.MAPS[id]
-			if m.has("root_region"): continue
-			var a := Vector2(m.world_pos[0]/9.0,m.world_pos[1]/4.0) * (size-Vector2(48,36)) + Vector2(24,18)
-			for gate in m.exits:
-				var other: Dictionary = C.MAPS[gate.to]
-				if other.has("root_region"): continue
-				var b := Vector2(other.world_pos[0]/9.0,other.world_pos[1]/4.0) * (size-Vector2(48,36)) + Vector2(24,18)
-				draw_line(a,b,Color("#65766b"),2)
+			var m:Dictionary=C.MAPS[id]
+			if m.has("root_region") and not m.get("public_city",false): continue
+			if id in ["home",C.HOMELANDS.HUB]: continue
+			for g in m.exits+m.features:
+				if not g.has("to"): continue
+				var other:Dictionary=C.MAPS[g.to]
+				if g.to in ["home",C.HOMELANDS.HUB] or (other.has("root_region") and not other.get("public_city",false)): continue
+				if g.has("kind") and not g.get("public",false): continue
+				draw_line(_atlas_point(id),_atlas_point(g.to),Color("#65766b"),2)
 		for step in plan.steps:
-			var source:Dictionary=C.MAPS[C.MAPS[step.from].get("root_region",step.from)]
-			var target:Dictionary=C.MAPS[C.MAPS[step.to].get("root_region",step.to)]
-			if source.id==target.id: continue
-			var a:=Vector2(source.world_pos[0]/9.0,source.world_pos[1]/4.0)*(size-Vector2(48,36))+Vector2(24,18)
-			var b:=Vector2(target.world_pos[0]/9.0,target.world_pos[1]/4.0)*(size-Vector2(48,36))+Vector2(24,18)
-			draw_line(a,b,Color("#f0c689"),3)
+			var a:=_atlas_point(step.from)
+			var b:=_atlas_point(step.to)
+			if a!=b: draw_line(a,b,Color("#f0c689"),3)
 		for id in C.MAPS:
-			var m: Dictionary = C.MAPS[id]
-			if m.has("root_region"): continue
-			var a := Vector2(m.world_pos[0]/9.0,m.world_pos[1]/4.0) * (size-Vector2(48,36)) + Vector2(24,18)
-			draw_circle(a,7 if id == region else 5,Color("#f5d78a") if id == region else (Color(m.color) if discovered.has(id) else Color("#43504f")))
-			draw_string(ThemeDB.fallback_font,a+Vector2(-4,-9),str(C.MAPS.keys().find(id)+1),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
-		var clusters:Dictionary={}
-		for race in C.HOMELANDS.BIRTHPLACES:
-			var city:String=C.HOMELANDS.city_for(race)
-			var m:Dictionary=C.MAPS[city]
-			var parent:Dictionary=C.MAPS[m.get("root_region",city)]
-			var p:=Vector2(parent.world_pos[0]/9.0,parent.world_pos[1]/4.0)*(size-Vector2(48,36))+Vector2(24,18)
-			var count:int=int(clusters.get(parent.id,0))
-			clusters[parent.id]=count+1
-			draw_circle(p+Vector2(10+count*7,6),3,Color(C.LORE.RACES[race].color))
+			var m:Dictionary=C.MAPS[id]
+			if m.has("root_region") and not m.get("public_city",false): continue
+			if id in ["home",C.HOMELANDS.HUB]: continue
+			var a:=_atlas_point(id)
+			var city:bool=id in C.HOMELANDS.BIRTHPLACES.values()
+			if city:
+				var race:String=m.get("dominant_race","human")
+				draw_rect(Rect2(a-Vector2(6,6),Vector2(12,12)),Color("#151e24"))
+				draw_rect(Rect2(a-Vector2(4,4),Vector2(8,8)),Color(C.LORE.RACES[race].color))
+				if id==region: draw_rect(Rect2(a-Vector2(7,7),Vector2(14,14)),Color("#f5d78a"),false,2)
+			else:
+				draw_circle(a,5,Color("#f5d78a") if id==region else Color(m.color))
+			if not city or not m.get("public_city",false):
+				draw_string(ThemeDB.fallback_font,a+Vector2(-4,-7),str(C.MAPS.keys().find(id)+1),HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
 	else:
 		var m: Dictionary = C.MAPS[map_id]
 		var area := Rect2i(0,0,m.width,m.height)
@@ -81,6 +84,7 @@ func _draw() -> void:
 						color = Color("#34483b") if token != "~" else Color("#416f85")
 					elif token == ".": color = Color("#b09b74")
 					elif token in [":",","]: color=Color("#8d9975")
+					if m.get("road_tiles",{}).has(Vector2i(x,y)): color=Color("#b9ae83")
 					draw_rect(Rect2(origin+Vector2(x,y)*scale_factor,Vector2.ONE*scale_factor),color)
 		# Outlines indicate sectors; unexplored terrain stays dark.
 		for zone in m.zones:
@@ -105,7 +109,7 @@ func _draw() -> void:
 			if f.kind=="survey": color=Color("#78debb") if flags.get(f.id,false) else Color("#b9dcf3")
 			draw_circle(origin+(Vector2(f.x,f.y)+Vector2(.5,.5))*scale_factor,2.6,color)
 		for npc in m.npcs:
-			if npc.has("city_role") and area.has_point(Vector2i(npc.x,npc.y)):
+			if npc.has("city_role") and not npc.get("ambient_resident",false) and area.has_point(Vector2i(npc.x,npc.y)):
 				var center:=origin+(Vector2(npc.x,npc.y)+Vector2(.5,.5))*scale_factor
 				draw_circle(center,4.3,Color("#101b20"))
 				draw_circle(center,3.1,Color(npc.color))

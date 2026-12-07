@@ -29,6 +29,7 @@ const GOLD := Color("f0c689")
 const COPPER := Color("a38359")
 const BORDER := Color("637167")
 const PANEL := Color("1a232a")
+const Politics=preload("res://game/frontier_sim.gd")
 const Chronicle=preload("res://game/world_chronicle.gd")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
@@ -406,6 +407,9 @@ func update_state(state: Dictionary) -> void:
 		if Rules.STATUS.has(code):
 			statuses.append("%s %ds" % [Rules.STATUS[code].name,ceili(float(player.afflictions[code].left))])
 	if float(player.get("wardTime",0))>0: statuses.append("Proteção %ds" % ceili(float(player.wardTime)))
+	var injury:Dictionary=player.get("injury",{})
+	if float(injury.get("left",0))>0:statuses.append("%s %ds" % ["Fratura" if injury.kind=="fracture" else "Trauma",ceili(float(injury.left))])
+	if float(state.get("cooldowns",{}).get("form",0))>0:statuses.append("%s %ds" % [Evolution.form(player).name,ceili(float(state.cooldowns.form))])
 	_status_label.text = " · ".join(statuses)
 	_status.visible = not statuses.is_empty()
 	_update_hotbar(player,state)
@@ -1049,6 +1053,11 @@ func _build_controls() -> void:
 	var supreme:=_icon_button("Ascensão","power",_ascendance_slot,54)
 	_hotbar["ascendance"]=supreme
 	_combat.add_child(supreme)
+	var charge:=_icon_button("Carga","weapon",func():pass,54)
+	_hotbar["charge"]=charge
+	charge.button_down.connect(func():_command("charge_start"))
+	charge.button_up.connect(func():_command("charge_release"))
+	_combat.add_child(charge)
 
 func _ascendance_slot()->void:
 	var spec:Dictionary=Evolution.signature(_state.get("player",{}))
@@ -1079,6 +1088,9 @@ func _hotbar_action(slot: String) -> void:
 
 
 func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
+	var wound:Dictionary=player.get("injury",{})
+	if float(wound.get("left",0))>0:
+		_hotbar.health.tooltip_text=("Fratura" if wound.get("kind")=="fracture" else "Trauma")+" · %ds"%ceili(float(wound.left))
 	var cds:Dictionary=state.get("cooldowns",{})
 	var guest:bool=state.get("network",{}).get("mode")=="client"
 	var list:Array=Lineages.skills(player.get("avatar",{}).get("race","human"))
@@ -1150,6 +1162,11 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 	_hotbar.guard.text="%.1fs"%guard_cd if guard_cd>0 else "Bloq."
 	_hotbar.guard.disabled=guest or guard_cd>0 or float(player.get("stamina",0))<30
 	_hotbar.guard.tooltip_text="Bloqueio · 30 vigor · reduz dano direto por 1,25s (G)"
+	var charge:float=float(state.get("charge",0))
+	var cd:float=float(cds.get("chargeReady",0))
+	_hotbar.charge.text=("%d%%"%roundi(minf(1.0,charge/1.5)*100)) if charge>0 else ("%.1fs"%cd if cd>0 else "Carga")
+	_hotbar.charge.disabled=guest or (charge<=0 and (cd>0 or float(player.get("stamina",0))<20))
+	_hotbar.charge.tooltip_text="Segure 0,65–1,5s e solte (C). Custa 20 vigor."
 
 
 func _build_panel() -> void:
@@ -1399,7 +1416,7 @@ func _refresh_panel() -> void:
 		"identity":
 			signature += str([player.get("avatar"),player.get("raceChosen"),player.get("level"),player.get("localReputation"),_state.mapId])
 		"skills":
-			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch"),player.get("disciplines"),player.get("discipline"),player.get("lineageMastery"),player.get("exploration",{}).get("flags"),_state.mapId,_state.get("classCooldowns",{}).values().any(func(cd):return float(cd)>0),float(_state.get("cooldowns",{}).get("combat",0))>0])
+			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch"),player.get("disciplines"),player.get("discipline"),player.get("lineageMastery"),player.get("exploration",{}).get("flags"),ceili(float(_state.get("cooldowns",{}).get("formReady",0))),_state.mapId,_state.get("classCooldowns",{}).values().any(func(cd):return float(cd)>0),float(_state.get("cooldowns",{}).get("combat",0))>0])
 		"map":
 			signature += str([_state.mapId,player.x,player.y,player.get("exploration"),_state.get("adventureSites"),player.get("trackedQuest"),quest,player.get("inventory"),player.get("sideQuests"),player.get("level")])
 		"professions":
@@ -1426,7 +1443,7 @@ func _refresh_panel() -> void:
 		"mysteries":
 			signature+=str([player.get("exploration",{}).get("flags"),player.get("mysteryLocks"),_state.mapId,Mysteries.now(player)])
 		"world":
-			signature += str([Calendar.slot(player),_state.mapId,player.get("discovered"),player.get("chronicle")])
+			signature += str([Calendar.slot(player),_state.mapId,player.get("discovered"),player.get("chronicle"),player.get("politics")])
 		"relics":
 			signature += str([player.get("lootDiscoveries"),player.get("inventory"),player.get("equipment"),player.get("exploration"),player.get("level")])
 		"bestiary":
@@ -2757,7 +2774,7 @@ func _render_inventory(player: Dictionary) -> void:
 
 
 func _render_combat(player: Dictionary) -> void:
-	_panel_body.add_child(_wrap("Esquiva (Espaço) e Bloqueio (G) custam vigor. Reações: fogo + gelo, gelo → raio, veneno → fogo e sombra → luz. Duas magias em até 4s causam +15% no segundo impacto, com 6s de intervalo por inimigo.",13,GOLD))
+	_panel_body.add_child(_wrap("Esquiva (Espaço), Bloqueio (G) e Carga (C) custam vigor. Segure Carga até o indicador preencher. Impactos pesados podem provocar fratura (movimento reduzido) ou trauma (ataque reduzido), recuperáveis com tempo, poções ou descanso. Reações: fogo + gelo, gelo → raio, veneno → fogo e sombra → luz. Duas magias em até 4s causam +15% no segundo impacto, com 6s de intervalo por inimigo.",13,GOLD))
 	_panel_body.add_child(_wrap("Escolha o elemento adequado ao inimigo: ↑ indica fraqueza; ↓ indica resistência. Nenhuma criatura é imune. O ataque básico usa o elemento da arma. Runas podem ser usadas com qualquer arma.",14,QUIET))
 	_panel_body.add_child(_label("Sua proteção",18,GOLD,true))
 	for element in Rules.ELEMENTS:
@@ -2885,6 +2902,18 @@ func _render_world_calendar(player:Dictionary)->void:
 		var body:=_entry_body(_panel_body,GOLD if offset==0 else Color("899678"))
 		body.add_child(_wrap(("AGORA · " if offset==0 else "")+Calendar.period_name(player,offset),14,GOLD))
 		body.add_child(_wrap(Calendar.summary(map,player,offset),14))
+	_panel_body.add_child(_wrap("FRONTEIRAS E GUERRAS",16,GOLD))
+	for id in Politics.Fronts:
+		var spec:Dictionary=Politics.Fronts[id]
+		var record:Dictionary=player.get("politics",{}).get(id,{})
+		if record.is_empty():continue
+		var card:=_entry_body(_panel_body,Color("af7665") if Politics.active(player,id) else GOLD)
+		card.add_child(_wrap(spec.name+" · "+spec.people[int(record.owner)],15,GOLD))
+		card.add_child(_wrap("Disputa: "+spec.people[0]+" × "+spec.people[1],13))
+		if Politics.active(player,id):
+			card.add_child(_wrap("CERCO EM "+Content.MAPS[spec.cities[record.owner]].name+" · %d/3 invasores expulsos"%record.defeated.size(),13,Color("efb492")))
+		elif not str(record.last).is_empty():card.add_child(_wrap(record.last,13,QUIET))
+		card.add_child(_wrap("Defesas pessoais: %d · domínio afeta comércio"%record.victories,12,QUIET))
 	_panel_body.add_child(_wrap("ALERTAS REGIONAIS",16,GOLD))
 	var chronicle:Dictionary=player.get("chronicle",{})
 	var active:Dictionary=chronicle.get("active",{})
@@ -3038,7 +3067,14 @@ func _render_lineage_evolution(player:Dictionary)->void:
 	status_card.add_child(_wrap("Grau %d/3 · %s"%[degree,"Sem caminho" if selected.is_empty() else Evolution.active(player).name],16,GOLD))
 	status_card.add_child(_wrap("Evolua com magias raciais em combate, sem pactos ou gasto de XP. Escolha um caminho em "+home_name+". Troque de caminho na cidade natal, fora de combate e sem recargas.",13,QUIET))
 	status_card.add_child(_wrap("Segredo ancestral · %d/2 selos desvendados + grau III."%mini(2,Evolution.solved_mysteries(player)),13,GOLD))
-	if Evolution.awakened(player):status_card.add_child(_wrap("Despertar completo: suprema custa 5 mana a menos; aura ancestral visível.",13,GOLD))
+	if Evolution.awakened(player):
+		status_card.add_child(_wrap("Despertar completo: suprema custa 5 mana a menos; aura ancestral visível.",13,GOLD))
+		var form:Dictionary=Evolution.form(player)
+		status_card.add_child(_wrap("Forma: "+form.name+" · 18s / 30 mana. Elementos próprios recebem bônus; cada raça tem um aspecto físico e atributos específicos.",14,GOLD))
+		var cd:float=float(_state.get("cooldowns",{}).get("formReady",0))
+		var transform:=_button("Transformar (X)" if cd<=0 else "Recarga · %ds"%ceili(cd),_activate_form,39)
+		transform.disabled=cd>0 or int(player.get("mana",0))<30
+		status_card.add_child(transform)
 	var next:int=mini(2,degree)
 	_practice_bar(status_card,mini(uses,Evolution.PRACTICE[next]),Evolution.PRACTICE[next],"Conjurações confirmadas",degree>=3)
 	status_card.add_child(_wrap("Grau I: Nv. 20 / 30 usos · Grau II: Nv. 30 / 80 usos · Grau III: Nv. 40 / 160 usos.",12,QUIET))
@@ -3059,3 +3095,8 @@ func _render_lineage_evolution(player:Dictionary)->void:
 		var pick:=_button("✓ Caminho ativo" if active else ("Escolher caminho" if can_change else "Bloqueado · Grau I / Cidade natal"),_command.bind("select_lineage",id),35)
 		pick.disabled=active or not can_change
 		card.add_child(pick)
+
+
+func _activate_form()->void:
+	_command("activate_form")
+	_close_panel()

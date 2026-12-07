@@ -38,6 +38,7 @@ jobs:
         run: |
           godot --headless --editor --import --quit
           timeout 90 godot --headless --script tests/test_chronicle.gd
+          timeout 90 godot --headless --script tests/test_completion.gd
           timeout 90 godot --headless --script tests/test_game.gd
           timeout 90 godot --headless --script tests/test_quests.gd
           timeout 90 godot --headless --script tests/test_interface.gd
@@ -156,4 +157,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.42.0 • Crônicas do Vale • conteúdo $REVISION" --notes "Reações elementais, alertas regionais temporários, memória dos NPCs, despertar ancestral, iluminação de magias, mercados dinâmicos e três novos mistérios. Saves v14 preservados. Atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.42.1 • Crônicas do Vale completa • conteúdo $REVISION" --notes "Complemento cumulativo: seis frentes territoriais, cercos, NPCs com rotinas, caravanas móveis, doze formas raciais, golpes carregados, ferimentos, animações de armas, dois calabouços e histórias locais. Saves v14 preservados. Atualização automática." --latest

@@ -1,6 +1,16 @@
-# BRUMAVALE — 1.42.0: Crônicas do Vale
+# BRUMAVALE — 1.42.1: Crônicas do Vale
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.42.1 — conclusão das Crônicas do Vale
+
+- Seis fronteiras disputadas por doze povos; cercos periódicos com três invasores reais, controle territorial, resultados autônomos e reflexos no mercado. Defender uma cidade concede recompensa única por cerco.
+- Moradores não essenciais caminham em rotinas de trabalho, descanso e lazer; caravanas aparecem e circulam durante o abastecimento. Comerciantes e NPCs de missão permanecem acessíveis. Memória de visitas, reputação e acontecimentos locais influenciam diálogos.
+- Doze transformações físicas ancestrais, com efeitos próprios por raça: desbloqueio no grau III e dois mistérios resolvidos, 30 mana, 18s de duração e 65s de recarga. Ative com X ou em Habilidades.
+- Segure C (ou o botão de carga) por 0,65–1,5s e solte para um golpe de 1,45–2,2× (20 vigor; 5s de recarga). Golpes fortes podem provocar fraturas/traumas; poções e descanso ajudam na recuperação.
+- Animações por arma, efeitos visuais das formas e transições suaves entre mapas.
+- Dois calabouços secretos, Santuário das Raízes Ocultas e Catacumba da Cinza Real: cinco salas, armadilhas, mecanismos, dez peões, um general e relíquia única em cada um; dois acontecimentos locais inéditos.
+- Saves v14 são mantidos; campos novos recebem valores padrão e os mapas novos são acrescentados aos saves antigos. O modo visitante usa a simulação do anfitrião.
 
 ## 1.36.0–1.42.0 — Crônicas do Vale (atualização cumulativa)
 

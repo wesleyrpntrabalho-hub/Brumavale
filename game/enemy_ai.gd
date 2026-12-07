@@ -120,7 +120,7 @@ static func clear_warning(enemy:Dictionary)->void:
 
 static func reset(enemy:Dictionary)->void:
 	clear_warning(enemy)
-	for key in ["aiMemory","aiX","aiY","aiAlert","aiRetreat","aiReturning","aiPhase","aiPhaseStage","aiTacticWait","aiTacticUses","aiGuarding","aiHunt","comboElement","comboTime","comboReady"]:
+	for key in ["aiMemory","aiX","aiY","aiAlert","aiRetreat","aiReturning","aiPhase","aiPhaseStage","aiTacticWait","aiTacticUses","aiGuarding","aiHunt","comboElement","comboTime","comboReady","injuryTime"]:
 		enemy.erase(key)
 	enemy.specialWait=5.0
 	enemy.enraged=false

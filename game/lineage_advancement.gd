@@ -159,3 +159,22 @@ static func solved_mysteries(player:Dictionary)->int:
 
 static func awakened(player:Dictionary)->bool:
 	return rank(player)>=3 and not selected(player).is_empty() and solved_mysteries(player)>=2
+
+# An awakened lineage manifests a temporary physical form, not a permanent
+# class restriction. Bonuses are multiplicative and limited to its elements.
+const FORMS={
+	"human":{"name":"Avatar Elemental","elements":["fire","ice","lightning","earth"],"power":1.22,"incoming":0.95,"motif":"elements"},
+	"sylvan":{"name":"Ent Ancestral","elements":["earth","poison"],"power":1.17,"incoming":0.82,"motif":"branches"},
+	"forgekin":{"name":"Titã de Basalto","elements":["earth","fire"],"power":1.15,"incoming":0.72,"move":1.12,"motif":"stone"},
+	"veiled":{"name":"Espectro do Véu","elements":["shadow"],"power":1.25,"move":0.78,"motif":"mist"},
+	"tideborn":{"name":"Leviatã das Marés","elements":["ice","light"],"power":1.22,"incoming":0.86,"motif":"waves"},
+	"astral":{"name":"Entidade Celeste","elements":["lightning","light","earth"],"power":1.25,"incoming":0.93,"motif":"stars"},
+	"orc":{"name":"Berserker Primordial","elements":["physical","earth"],"power":1.3,"incoming":0.92,"motif":"rage"},
+	"goblin":{"name":"Mutante Alquímico","elements":["poison","fire"],"power":1.28,"move":0.86,"motif":"bubbles"},
+	"troll":{"name":"Colosso do Brejo","elements":["earth","poison"],"power":1.15,"incoming":0.8,"leech":0.12,"motif":"moss"},
+	"undead":{"name":"Lich Soberano","elements":["shadow","poison"],"power":1.23,"leech":0.18,"motif":"bones"},
+	"dragonkin":{"name":"Aspecto do Dragão","elements":["fire","ice","lightning"],"power":1.26,"incoming":0.87,"motif":"wings"},
+	"demon":{"name":"Ascensão Infernal","elements":["fire","shadow"],"power":1.3,"leech":0.12,"motif":"horns"},
+}
+static func form(player:Dictionary)->Dictionary:
+	return FORMS.get(race_of(player),FORMS.human)

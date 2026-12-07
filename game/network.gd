@@ -286,7 +286,7 @@ func _guest_attack(guest: Dictionary, enemy: Dictionary, skill: bool) -> void:
 		hero.mana -= ability.cost
 		damage = damage*2+4+ability.rank*6
 	_model.state.effects.append({"kind":"ability" if skill else "strike","x":enemy.x,"y":enemy.y,"originX":hero.x,"originY":hero.y,"classId":hero.combatClass,"ttl":0.25,"text":""})
-	_model._element_hit(enemy,damage,"skill" if skill else "damage",Classes.attack_element(hero),false)
+	_model._element_hit(enemy,damage,"skill" if skill else "damage",Classes.attack_element(hero),false,true,false)
 
 func _guest_class_skill(guest:Dictionary,id:String)->void:
 	var hero:Dictionary=guest.hero
@@ -336,6 +336,6 @@ func _guest_class_skill(guest:Dictionary,id:String)->void:
 	var raw:int=roundi(hero.attack*float(spec.factor)+4)
 	if spec.has("stun"):_model._stun_enemy(foe,float(spec.stun))
 	if spec.has("slow"):foe.slow=maxf(foe.slow,float(spec.slow))
-	var dealt:int=_model._element_hit(foe,raw,"skill",spec.element,true)
+	var dealt:int=_model._element_hit(foe,raw,"skill",spec.element,true,true,false)
 	if spec.has("leech"):hero.hp=mini(hero.maxHp,hero.hp+roundi(dealt*float(spec.leech)))
 	_model._spell_splash(foe,center,spec,raw)

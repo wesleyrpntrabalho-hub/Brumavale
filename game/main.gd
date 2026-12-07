@@ -83,6 +83,7 @@ func _process(delta: float) -> void:
 	model.state.paused = paused
 	if inventory_open or planner_open:
 		_directions.clear()
+		model.cancel_charge()
 	if not _blocking_input() and not paused:
 		if not _directions.is_empty():
 			var direction: Vector2i = _directions.values().back()
@@ -129,6 +130,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and not event.pressed:
 		_directions.erase(event.physical_keycode)
+		if event.physical_keycode==KEY_C:handle_action("charge_release")
 		return
 	if ui.is_inventory_open() or ui.is_planner_open():
 		if (event is InputEventKey and event.pressed and event.physical_keycode in [KEY_B,KEY_J,KEY_M]) or event.is_action_pressed("ui_cancel"):
@@ -177,6 +179,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_T: handle_action("torch")
 			KEY_SPACE: handle_action("dodge")
 			KEY_G: handle_action("guard")
+			KEY_C: handle_action("charge_start")
+			KEY_X: handle_action("activate_form")
 			_: return
 	get_viewport().set_input_as_handled()
 
@@ -283,6 +287,14 @@ func handle_action(name: String, payload: Variant = null) -> void:
 			model.select_skill(payload)
 			_save_game()
 		"advanced": _run_action(model.advanced,"Técnica avançada ainda não está disponível.")
+		"charge_start":
+			if _playing and not _blocking_input() and not ui.is_planner_open() and not ui.is_inventory_open():model.start_charge()
+		"charge_release":
+			if _playing and not _blocking_input() and not ui.is_planner_open() and not ui.is_inventory_open():model.release_charge()
+			else:model.cancel_charge()
+		"activate_form":
+			if not model.activate_form():ui.show_toast("Forma bloqueada, mana insuficiente ou recarga.")
+			else:_save_game()
 		"guard": _run_action(model.guard,"Vigor insuficiente ou bloqueio recarregando.")
 		"dodge": _run_action(model.dodge,"Vigor insuficiente ou esquiva recarregando.")
 		"select_advanced":

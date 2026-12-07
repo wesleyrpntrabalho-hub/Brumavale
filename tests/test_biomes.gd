@@ -21,7 +21,7 @@ func _run() -> void:
 	var species: Dictionary={}
 	var elite_families: Dictionary={}
 	var saved: Dictionary=model.save()
-	check(C.ENEMY_TYPES.size()==87 and B.NEW_SPECIES.size()==20 and B.FAMILIES.size()==9 and B.REGIONS.size()==32,"20 species, 9 families, 32 maps")
+	check(C.ENEMY_TYPES.size()==87 and B.NEW_SPECIES.size()==20 and B.FAMILIES.size()==9 and B.REGIONS.size()==34,"20 species, 9 families, 34 maps")
 	check(C.MAPS.cave.pawn_hp==400,"starting pawn PV")
 	for id in C.MAPS:
 		var map: Dictionary=C.MAPS[id]
@@ -70,8 +70,8 @@ func _run() -> void:
 			if feature.kind in ["survey","passage"]: check(seen.has(B.point(feature)),"optional encounters do not block landmark "+feature.id)
 	for type_id in B.NEW_SPECIES:
 		check(species.has(type_id) and Art.monster_row(type_id)>=53,"new species appears and has its own animation "+type_id)
-	check(ranks.general==28 and ranks.commander==9 and ranks.boss==9 and ranks.elite==9 and elite_families.size()==9,"28 generals, 9 commanders, 9 bosses, 9 elites")
-	check(ranks.pawn==174,"174 additional common spawns")
+	check(ranks.general==30 and ranks.commander==9 and ranks.boss==9 and ranks.elite==9 and elite_families.size()==9,"30 generals, 9 commanders, 9 bosses, 9 elites")
+	check(ranks.pawn==194,"194 additional common spawns")
 	print("BIOME COUNTS: ",ranks)
 	# Real version 10 shape: original health, no rank or biome records.
 	var former: Dictionary=saved.duplicate(true)

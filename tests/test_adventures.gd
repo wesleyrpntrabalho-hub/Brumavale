@@ -212,7 +212,7 @@ func _run()->void:
 			check(model._walkable(model._point(pos)) and not blocked.has(model._point(pos)),"nonoverlap on "+id)
 		check(reachable(model,model._point(p),model._point(a.origin)) and reachable(model,model._point(a.origin),model._point(a.site)),"accessible sites "+id)
 		maps_tested+=1
-	check(maps_tested==31,"all public maps support encounters")
+	check(maps_tested==33,"all public maps support encounters")
 	# Combat branch uses a real combatant; save retains HP and doesn't modify static spawns.
 	check(model.restore(base),"combat reset")
 	p=model.state.player

@@ -1,4 +1,5 @@
 extends RefCounted
+const Politics=preload("res://game/frontier_sim.gd")
 const Chronicle=preload("res://game/world_chronicle.gd")
 const Trade=preload("res://game/trade_rules.gd")
 const Regional=preload("res://game/regional_economy.gd")
@@ -43,7 +44,7 @@ static func buy_price(merchant: String,id: String,item: Dictionary,player: Dicti
 	# The daily economy affects consumables only, keeping equipment progression stable.
 	var region_id:String=str(shop.get("region",""))
 	if item.get("kind")=="consumable" and not region_id.is_empty():
-		factor*=Chronicle.market_factor(region_id,player)
+		factor*=Chronicle.market_factor(region_id,player)*Politics.market_factor(region_id,player)
 	# All market buybacks and regional orders remain below the purchase price.
 	return maxi(ceili(int(item.get("sell",0))*maxf(floor_factor,1.5))+1,roundi(base*factor*(1.0-discount)))
 

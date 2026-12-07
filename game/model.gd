@@ -1,6 +1,7 @@
 extends RefCounted
 ## Simulação do RPG em quadrículas. A interface cuida dos controles e dos arquivos de save.
 
+const Politics=preload("res://game/frontier_sim.gd")
 const Chronicle=preload("res://game/world_chronicle.gd")
 const Content = preload("res://game/content.gd")
 const Classes = preload("res://game/class_rules.gd")
@@ -54,6 +55,14 @@ var _legendary_enemy:Dictionary={}
 var _legendary_window:String=""
 var _trial:Dictionary={}
 var _trial_enemy:Dictionary={}
+var _civilian_wait:float=0.0
+var _civilian_terrain:Dictionary={}
+var _siege_units:Array=[]
+var _siege_key:String=""
+var _charge_target:String=""
+var _charge_weapon:String=""
+var _charged_for:float=0.0
+var _politics_slot:int=-1
 
 
 func start(avatar: Dictionary) -> void:
@@ -100,6 +109,9 @@ func tick(seconds: float) -> void:
 	var previous_slot:int=Calendar.slot(_player)
 	Calendar.advance(_player,dt*2.4)
 	if Chronicle.expire(_player):_record("O prazo do alerta regional terminou.","quest")
+	if Calendar.slot(_player)!=_politics_slot:
+		_update_politics()
+		_sync_caravan()
 	if Calendar.slot(_player)!=previous_slot:
 		var current_weather:String=Calendar.weather(_terrain,_player)
 		if current_weather!=Calendar.weather(_terrain,_player,-1):
@@ -111,12 +123,20 @@ func tick(seconds: float) -> void:
 	state.cooldowns.dodge = maxf(0,float(state.cooldowns.dodge)-dt)
 	state.cooldowns.guard = maxf(0,float(state.cooldowns.guard)-dt)
 	state.cooldowns.evade = maxf(0,float(state.cooldowns.evade)-dt)
+	for key in ["form","formReady","chargeReady"]:
+		state.cooldowns[key]=maxf(0,float(state.cooldowns.get(key,0))-dt)
+	_player.formLock=maxf(0,float(_player.formLock)-dt)
+	_player.injury.left=maxf(0,float(_player.injury.left)-dt)
+	if _player.injury.left<=0:_player.injury.kind=""
 	if not state.effects.is_empty():
 		for visual in state.effects:
 			visual.ttl -= dt
 		state.effects = state.effects.filter(func(visual): return visual.ttl > 0)
 	if state.notice != null:
+		cancel_charge()
 		return
+	_tick_civilians(dt)
+	_tick_charge(dt)
 	_tick_trial(dt)
 	var map_before: String = state.mapId
 	_tick_player_afflictions(dt)
@@ -159,6 +179,7 @@ func tick(seconds: float) -> void:
 
 
 func move(dx: int, dy: int) -> bool:
+	cancel_charge()
 	var delta = Vector2i(dx, dy)
 	if state.is_empty() or state.notice != null or not delta in DIRECTIONS:
 		return false
@@ -170,6 +191,7 @@ func move(dx: int, dy: int) -> bool:
 
 
 func go_to(point: Vector2i) -> bool:
+	cancel_charge()
 	if state.is_empty() or state.notice != null or not _walkable(point):
 		return false
 	_clear_motion()
@@ -210,7 +232,7 @@ func follow_tracked_quest() -> bool:
 
 
 func talk(npc_id: String) -> bool:
-	if state.is_empty() or state.notice != null or _find_id(_terrain.npcs, npc_id).is_empty():
+	if state.is_empty() or state.notice != null or _find_id(_active_npcs(), npc_id).is_empty():
 		return false
 	_clear_action()
 	_action = {"kind": "talk", "id": npc_id}
@@ -224,7 +246,7 @@ func interact(point: Vector2i = NO_TILE) -> bool:
 	var on_tile: bool = point != NO_TILE
 	var candidate: Vector2i = point if on_tile else _point(_player)
 	var reach: int = 0 if on_tile else 1
-	for npc in _terrain.npcs:
+	for npc in _active_npcs():
 		if _distance(candidate, _point(npc)) <= reach:
 			return talk(npc.id)
 	if on_tile:
@@ -260,6 +282,7 @@ func attack() -> bool:
 
 
 func cast_class_skill(id:String)->bool:
+	cancel_charge()
 	if state.is_empty() or state.notice!=null or state.cooldowns.skill>0 or _has_status(_player,"shock"):return false
 	var spec:Dictionary=Evolution.ability(_player,id)
 	if spec.is_empty() or _player.level<spec.level or float(state.classCooldowns.get(id,0))>0:return false
@@ -581,6 +604,9 @@ func use_item(id: String) -> bool:
 	state.cooldowns[cooldown] = 8.0 if heals else 6.0
 	var recovered: int = mini(limit - _player[attribute], roundi(float(item.heal if heals else item.mana)*(1.0+_artifact("heal_bonus" if heals else "mana_bonus"))))
 	_player[attribute] += recovered
+	if heals and _player.injury.left>0:
+		_player.injury.left=maxf(0,float(_player.injury.left)-12.0)
+		if _player.injury.left<=0:_player.injury.kind=""
 	_effect("heal", _player, "+%d" % recovered)
 	_record("%s usada." % item.name, "loot")
 	return true
@@ -767,6 +793,11 @@ func _migrate_city_layout(saved:Dictionary)->void:
 
 func _load_state(saved: Dictionary) -> void:
 	_trap_times.clear()
+	_siege_units=[]
+	_siege_key=""
+	_charge_target=""
+	_charge_weapon=""
+	_charged_for=0.0
 	_worlds = saved.worlds
 	_terrain = Content.MAPS[saved.mapId]
 	_player = saved.player
@@ -790,6 +821,9 @@ func _load_state(saved: Dictionary) -> void:
 		"log": saved.log, "cooldowns": {"attack": 0.0, "skill": 0.0,"advanced":0.0,"dodge":0.0,"guard":0.0,"evade":0.0,"healthPotion":0.0,"manaPotion":0.0,"combat":0.0,"rune":0.0,"antidote":0.0},
 		"enemies": _worlds[saved.mapId].enemies, "loot": _worlds[saved.mapId].loot,
 	}
+	state.cooldowns.formReady=float(_player.formLock)
+	_reset_civilians()
+	_update_politics()
 	_sync_adventure()
 	_place_ally()
 	_recover_earned_artifacts()
@@ -901,7 +935,7 @@ func _walkable_on(map: Dictionary, point: Vector2i) -> bool:
 
 
 func _occupied(point: Vector2i, ignored_id: String = "") -> bool:
-	for npc in _terrain.npcs:
+	for npc in _active_npcs():
 		if _point(npc) == point:
 			return true
 	for enemy in state.enemies:
@@ -939,7 +973,7 @@ func _effect(kind: String, position: Dictionary, value: Variant = "") -> void:
 func _strike_effect(enemy: Dictionary, kind: String) -> void:
 	state.effects.append({
 		"kind": kind, "x": enemy.x, "y": enemy.y, "text": "", "ttl": 0.25,
-		"originX": _player.x, "originY": _player.y, "classId": _player.combatClass,
+		"originX": _player.x, "originY": _player.y, "classId": _player.combatClass,"weaponId":_player.equipment.weapon,
 	})
 
 
@@ -1030,7 +1064,7 @@ func _update_quest() -> void:
 		var task: Dictionary = Content.QUESTS[state.mapId]
 		var progress: Dictionary = _quest.expeditions.get(state.mapId, {})
 		if progress.is_empty():
-			var guide: Dictionary = _find_id(_terrain.npcs,task.npc)
+			var guide: Dictionary = _find_id(_active_npcs(),task.npc)
 			_quest.objective = "Fale com %s · nível %d." % [guide.get("name","o guia"),task.level]
 			if _player.level<task.level:
 				_quest.objective += " Volte ao atingir esse nível."
@@ -1148,9 +1182,12 @@ func _destination(id: String, spawn: Dictionary) -> void:
 	_terrain = Content.MAPS[id]
 	state.enemies = _worlds[id].enemies
 	state.loot = _worlds[id].loot
-	_sync_adventure()
 	_player.x = spawn.x
 	_player.y = spawn.y
+	cancel_charge()
+	_reset_civilians()
+	_update_politics()
+	_sync_adventure()
 	_place_ally()
 	_discover()
 	state.effects = []
@@ -1168,10 +1205,27 @@ func _open_npc(npc:Dictionary)->void:
 	_open_npc_content(npc)
 	if state.notice!=null:
 		state.notice.npc_id=npc.id
+		if npc.get("ambient_resident",false):
+			state.notice.text+="\nAtividade: "+str(npc.get("routine","Passeio"))+"."
+		if state.notice.kind in ["dialog","shop"]:
+			var region:String=_terrain.get("root_region",_terrain.id)
+			var memory:Dictionary=_player.adventure.regions.get(region,{})
+			var reputation:int=int(_player.localReputation.get(state.mapId,0))
+			if reputation>=3 or int(memory.get("trust",0))>=2:state.notice.text+="\nSua ajuda nesta região não foi esquecida."
+			elif int(memory.get("peril",0))>=4:state.notice.text+="\nOs moradores estão preocupados com o perigo nas redondezas."
+			for front in Politics.Fronts:
+				if state.mapId in Politics.Fronts[front].cities:
+					var report:String=str(_player.politics[front].last)
+					if Politics.active(_player,front):state.notice.text+="\nA fronteira está sob ataque!"
+					elif not report.is_empty():state.notice.text+="\n"+report
+					break
 		if previous>0 and state.notice.kind in ["dialog","shop"]:
 			state.notice.text+="\n\n"+("Já nos conhecemos, viajante." if previous==1 else "É bom rever um rosto conhecido.")
 
 func _open_npc_content(npc: Dictionary) -> void:
+	if npc.get("caravan",false):
+		_open_notice("dialog",npc.name,"A caravana traz suprimentos e notícias das fronteiras. O abastecimento reduz preços no mercado local.")
+		return
 	_progress_city_task("talk",npc.id)
 	if npc.has("localquest"):
 		_open_city_quest(npc.localquest)
@@ -1333,7 +1387,7 @@ func _find_path(goal: Callable, road_only:bool=false) -> Variant:
 	var obstacles: Dictionary = {}
 	for exit in _terrain.exits:
 		exits[_point(exit)] = true
-	for npc in _terrain.npcs:
+	for npc in _active_npcs():
 		obstacles[_point(npc)] = true
 	for enemy in state.enemies:
 		if enemy.alive:
@@ -1393,6 +1447,9 @@ func _face(actor: Dictionary, to: Vector2i) -> void:
 
 func _defeat_enemy(enemy: Dictionary) -> void:
 	AI.clear_warning(enemy)
+	if enemy.has("siegeFront"):
+		_siege_defeat(enemy)
+		return
 	if enemy.get("aiSummoned",false):
 		enemy.alive=false
 		if state.targetId==enemy.id:_clear_combat_target()
@@ -1555,6 +1612,7 @@ func _damage_enemy(enemy: Dictionary, amount: int, kind: String, element: String
 
 
 func _basic_attack(enemy: Dictionary) -> void:
+	if not _charge_target.is_empty():return
 	if state.cooldowns.attack > 0 or not enemy.alive or state.possessions.has(enemy.id) or not _within_range(_point(_player),_point(enemy),_player.range):
 		return
 	_face(_player, _point(enemy))
@@ -1565,6 +1623,7 @@ func _basic_attack(enemy: Dictionary) -> void:
 	var damage: int = _player.attack + randi_range(0, 3)
 	if randf() < minf(0.50,0.05 + int(_player.passives.get("precision",0)) * 0.03 + float(_player.get("critBonus",0.0))):
 		damage *= 2
+		_effect("skill",enemy,"Crítico")
 	damage=roundi(damage*float(Discipline.modifiers(_player).basic))
 	var dealt: int = _element_hit(enemy,damage,"damage",Classes.attack_element(_player),true)
 	_practice_weapon_hit(_weapon_branch())
@@ -1627,7 +1686,7 @@ func _follow_action() -> void:
 				return
 			goal = func(next: Vector2i): return _within_range(next, point, _player.range)
 		"talk", "loot", "gather", "feature":
-			var entity: Dictionary = _find_id(_terrain.npcs if kind == "talk" else (_terrain.get("resources", []) if kind == "gather" else (_terrain.get("features", [])+state.get("adventureSites",[])+state.get("legendarySites",[])+state.get("trialSites",[]) if kind == "feature" else state.loot)), _action.id)
+			var entity: Dictionary = _find_id(_active_npcs() if kind == "talk" else (_terrain.get("resources", []) if kind == "gather" else (_terrain.get("features", [])+state.get("adventureSites",[])+state.get("legendarySites",[])+state.get("trialSites",[]) if kind == "feature" else state.loot)), _action.id)
 			if entity.is_empty():
 				_clear_action()
 				return
@@ -1689,6 +1748,8 @@ func _lose_fight() -> void:
 	state.cooldowns.dodge = 0.0
 	state.cooldowns.guard = 0.0
 	state.cooldowns.evade = 0.0
+	state.cooldowns.form=0.0
+	_player.injury={"kind":"","left":0.0}
 	_player.stamina = 100.0
 	_player.afflictions.clear()
 	_player.wardTime = 0.0
@@ -1700,6 +1761,7 @@ func _lose_fight() -> void:
 
 
 func _enemy_cell_free(point:Vector2i,enemy:Dictionary,home:Vector2i,leash:int)->bool:
+	if enemy.has("siegeFront") and _terrain.get("road_tiles",{}).has(point):return false
 	return _distance(point,home)<=maxi(leash,_distance(_point(enemy),home)-1) and point!=_point(_player) and _walkable(point) and not _occupied(point,enemy.id) and not _terrain.exits.any(func(g):return _point(g)==point)
 
 
@@ -1941,7 +2003,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	if enemy.alive and distance>maxi(12,int(spec.radius)+4) and home_distance<2 and enemy.hp==enemy.maxHp and enemy.get("afflictions",{}).is_empty() and float(enemy.get("warning",0))<=0 and float(enemy.get("shotTimer",0))<=0 and float(enemy.get("dot",0))<=0 and float(enemy.get("aiMemory",0))<=0:
 		return
 	if not enemy.alive:
-		if enemy.get("aiSummoned",false) or enemy.get("eventEnemy",false) or (spec.respawn<=0 and not Biomes.challenge(enemy)): return
+		if enemy.get("aiSummoned",false) or enemy.has("siegeFront") or enemy.get("eventEnemy",false) or (spec.respawn<=0 and not Biomes.challenge(enemy)): return
 		enemy.respawn-=dt
 		if enemy.respawn<=0 and _distance(player_pos,home)>2 and home!=player_pos and not _occupied(home,enemy.id):
 			enemy.x=home.x
@@ -1989,6 +2051,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 		return
 	enemy.stun=maxf(0,enemy.stun-dt)
 	enemy.slow=maxf(0,enemy.slow-dt)
+	enemy.injuryTime=maxf(0,float(enemy.get("injuryTime",0))-dt)
 	enemy.moveWait-=dt
 	enemy.attackWait-=dt
 	enemy.aiMemory=maxf(0,float(enemy.get("aiMemory",0))-dt)
@@ -2210,6 +2273,9 @@ func _hunt_supply(id: String) -> void:
 func _prepare_player(player: Dictionary) -> void:
 	Calendar.prepare(player)
 	Chronicle.normalize(player)
+	Politics.normalize(player)
+	_normalize_injury(player)
+	player.formLock=_finite_bounded(player.get("formLock",0),0,65)
 	Evolution.normalize(player)
 	player.baseArmor=int(_finite_bounded(player.get("baseArmor",Content.CLASSES[player.avatar.classId].armor),0,10))
 	var origin: String=str(player.get("birthplace","village"))
@@ -2454,7 +2520,7 @@ func claim_faction_service() -> bool:
 
 func _step_delay() -> float:
 	var delay: float = Content.MOUNTS[_player.mount].speed if Content.MOUNTS.has(_player.mount) and _nearest_enemy(5).is_empty() else GRID_STEP
-	return delay * float(Lore.race(_player.avatar).get("move",1.0)) * (1.5 if _has_status(_player,"chill") else 1.0)
+	return delay * float(Lore.race(_player.avatar).get("move",1.0)) * (1.5 if _has_status(_player,"chill") else 1.0) * (1.25 if _player.injury.kind=="fracture" else 1.0) * (float(Evolution.form(_player).get("move",1.0)) if float(state.cooldowns.get("form",0))>0 else 1.0)
 
 
 func _hurt(damage: int, periodic: bool = false, element: String = "") -> void:
@@ -2464,6 +2530,8 @@ func _hurt(damage: int, periodic: bool = false, element: String = "") -> void:
 		return
 	if state.cooldowns.guard > 0 and not periodic:
 		damage = maxi(1,int(damage*0.45))
+	if not periodic and float(state.cooldowns.get("form",0))>0:
+		damage=maxi(1,roundi(damage*float(Evolution.form(_player).get("incoming",1.0))))
 	if damage>0 and not periodic:
 		_practice_passive("vigor")
 		if _weapon_branch()=="sword" and _player.equipment.has("shield"): _practice_mastery("shield")
@@ -2472,6 +2540,10 @@ func _hurt(damage: int, periodic: bool = false, element: String = "") -> void:
 	else: state.effects.append({"kind":"hurt","element":element,"x":_player.x,"y":_player.y,"text":"-%d" % damage,"ttl":0.84})
 	if damage > 0 and not periodic:
 		_mark_blood(0.5)
+	if damage>=maxi(8,ceili(_player.maxHp*0.20)) and not periodic and state.cooldowns.guard<=0 and _player.hp>0:
+		_player.injury={"kind":"fracture" if element=="physical" or element.is_empty() else "trauma","left":45.0}
+		_record("Ferimento crítico: "+_injury_text(_player.injury.kind)+".","combat")
+		cancel_charge()
 	if _player.hp == 0:
 		_lose_fight()
 
@@ -2483,6 +2555,7 @@ func _apply_dot(enemy: Dictionary, duration: float, damage: int) -> void:
 
 
 func guard()->bool:
+	cancel_charge()
 	if state.is_empty() or state.notice!=null or float(state.cooldowns.get("manualGuard",0))>0 or float(state.cooldowns.guard)>0 or _player.stamina<30.0:return false
 	_player.stamina-=30.0
 	state.cooldowns.guard=1.25
@@ -2491,6 +2564,7 @@ func guard()->bool:
 	return true
 
 func dodge() -> bool:
+	cancel_charge()
 	var cost:float=25.0-_artifact("dodge_cost")
 	if state.notice != null or state.cooldowns.dodge > 0 or _player.stamina < cost:
 		return false
@@ -2599,12 +2673,14 @@ func rest_at_inn() -> bool:
 	if state.is_empty() or state.mapId!="village" or _specialist()!="vale_inn": return false
 	var inn: Dictionary=Content.CITY.SHOPS.vale_inn
 	if _distance(_point(_player),_point(inn))>1 or _player.gold<Content.CITY.REST_PRICE: return false
-	if _player.hp==_player.maxHp and _player.mana==_player.maxMana and _player.stamina>=100.0: return false
+	if _player.hp==_player.maxHp and _player.mana==_player.maxMana and _player.stamina>=100.0 and _player.injury.left<=0: return false
 	_player.gold-=Content.CITY.REST_PRICE
 	_player.hp=_player.maxHp
 	_player.mana=_player.maxMana
 	_player.stamina=100.0
+	_player.injury={"kind":"","left":0.0}
 	Calendar.advance(_player,120.0)
+	_update_politics()
 	_record("Você descansou na Estalagem da Lanterna. Vida, mana e vigor restaurados.","reward")
 	return true
 
@@ -3365,10 +3441,11 @@ func _tick_player_afflictions(dt: float) -> void:
 
 
 func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false, override_element:String="",force_status:bool=false) -> void:
-	if _guarded_traveler(): return
+	if _guarded_traveler() or (enemy.has("siegeFront") and _player.level<int(_terrain.get("min_level",1)) and state.targetId==null and _terrain.get("road_tiles",{}).has(_point(_player))): return
 	var element: String = Rules.attack_element(enemy.type) if override_element.is_empty() else override_element
 	var resist: float = Rules.resistance(_player,element,Content.ITEMS)
 	var spec: Dictionary = Content.ENEMY_TYPES[enemy.type]
+	if float(enemy.get("injuryTime",0))>0:raw=maxi(1,roundi(raw*.85))
 	var scaled: int = Biomes.regional_damage(_terrain,spec,raw)
 	if enemy.get("aiSummoned",false):scaled=maxi(1,roundi(scaled*0.55))
 	var damage: int = maxi(1,roundi(_mitigated_damage(roundi(scaled*Biomes.rank_damage(enemy)),boss,Biomes.damage_floor(enemy))*(1.0-resist)))
@@ -3401,8 +3478,12 @@ func _spell_splash(primary:Dictionary,center:Vector2i,data:Dictionary,raw:int)->
 			_element_hit(other,maxi(1,roundi(raw*0.65)),"skill",data.element,true,false)
 
 
-func _element_hit(enemy: Dictionary, raw: int, kind: String, element: String, status: bool, support:bool=true) -> int:
+func _element_hit(enemy: Dictionary, raw: int, kind: String, element: String, status: bool, support:bool=true, host_attack:bool=true) -> int:
 	if not enemy.alive or state.get("possessions",{}).has(enemy.id): return 0
+	if host_attack and _player.injury.kind=="trauma":raw=maxi(1,roundi(raw*0.85))
+	if host_attack and float(state.cooldowns.get("form",0))>0:
+		var form:Dictionary=Evolution.form(_player)
+		if element in form.get("elements",[]):raw=roundi(raw*float(form.get("power",1.0)))
 	var damage: int = Rules.adjusted_damage(enemy.type,raw,element)
 	# Opposing elemental casts can react once per window; ordinary attacks and
 	# damage-over-time never trigger free combos.
@@ -3419,6 +3500,9 @@ func _element_hit(enemy: Dictionary, raw: int, kind: String, element: String, st
 		enemy.comboTime=float(state.time)
 	var actual: int = mini(damage,int(enemy.hp))
 	_damage_enemy(enemy,damage,kind,element,Rules.multiplier(enemy.type,element))
+	if host_attack and support and status and float(state.cooldowns.get("form",0))>0 and actual>0:
+		var drain:float=float(Evolution.form(_player).get("leech",0.0))
+		if drain>0:_player.hp=mini(_player.maxHp,_player.hp+roundi(actual*drain))
 	if status and support and kind in ["damage","skill"] and actual>0 and enemy.alive: _ally_support(enemy)
 	if not status or not enemy.alive: return actual
 	match element:
@@ -3609,7 +3693,7 @@ func _city_task_text(q:Dictionary,progress:Dictionary)->String:
 func _open_city_quest(id:String)->void:
 	var q:=Content.CITY_IDENTITY.quest(Content.MAPS,id)
 	if q.is_empty():return
-	var npc:=_find_id(_terrain.npcs,q.npc)
+	var npc:=_find_id(_active_npcs(),q.npc)
 	var p:Dictionary=_player.cityQuests.get(id,{})
 	if p.is_empty():
 		_open_notice("localquest",q.title,q.intro+"\nUma missão própria de "+_terrain.name+".")
@@ -3668,7 +3752,7 @@ func _city_choice(option:String)->bool:
 		_open_notice("dialog",t.name,"Você resolveu a questão. "+_city_task_text(q,p))
 		_record("Missão local · "+q.title+" · "+_city_task_text(q,p),"quest")
 		return true
-	var npc:=_find_id(_terrain.npcs,q.npc)
+	var npc:=_find_id(_active_npcs(),q.npc)
 	if npc.is_empty() or _distance(_point(npc),_point(_player))>1:return false
 	if option=="accept" and p.is_empty():
 		_player.cityQuests[q.id]={"stage":"active","step":0}
@@ -3688,7 +3772,7 @@ func _city_choice(option:String)->bool:
 
 func _open_story(id: String) -> void:
 	var q: Dictionary=Living.QUESTS[id]
-	var npc: Dictionary=_find_id(_terrain.npcs,id)
+	var npc: Dictionary=_find_id(_active_npcs(),id)
 	var name: String=npc.get("name",q.title)
 	var progress: Dictionary=_player.sideQuests.get(id,{})
 	if progress.is_empty():
@@ -3750,7 +3834,7 @@ func dialogue_choice(option: String) -> bool:
 	var id: String=str(notice.get("quest_id",""))
 	if not Living.QUESTS.has(id): return false
 	var q: Dictionary=Living.QUESTS[id]
-	var npc: Dictionary=_find_id(_terrain.npcs,id)
+	var npc: Dictionary=_find_id(_active_npcs(),id)
 	if state.mapId!=q.map or npc.is_empty() or _distance(_point(npc),_point(_player))>1: return false
 	var progress: Dictionary=_player.sideQuests.get(id,{})
 	if option in ["aid","action"]:
@@ -4082,6 +4166,7 @@ func _sync_adventure() -> void:
 	var raised:Array=state.enemies.filter(func(e):return e.get("aiSummoned",false) and e.alive)
 	state.enemies=_worlds[state.mapId].enemies.duplicate()
 	state.enemies.append_array(raised)
+	state.enemies.append_array(_siege_units.filter(func(e):return e.alive))
 	_prune_enemy_minions(0.0)
 	if not a.is_empty() and a.map==state.mapId:
 		state.adventureSites.append(Adventure.marker(a))
@@ -4093,7 +4178,7 @@ func _sync_adventure() -> void:
 
 func _adventure_forbidden() -> Dictionary:
 	var occupied: Dictionary={}
-	for e in _terrain.npcs+_terrain.exits+_terrain.get("features",[])+_terrain.get("resources",[])+state.get("legendarySites",[])+state.get("trialSites",[]):
+	for e in _active_npcs()+_terrain.exits+_terrain.get("features",[])+_terrain.get("resources",[])+state.get("legendarySites",[])+state.get("trialSites",[]):
 		occupied[_point(e)]=true
 	for e in state.enemies:
 		occupied[Vector2i(int(e.homeX),int(e.homeY))]=true
@@ -4615,4 +4700,185 @@ func claim_regional_alert()->bool:
 	if reward<=0:return false
 	_player.gold+=reward
 	_record("Alerta regional resolvido · %d moedas."%reward,"reward")
+	return true
+
+# Civilian schedules use copied positions; static quest actors remain available.
+func _active_npcs()->Array:
+	return state.get("npcs",_terrain.npcs) if is_same(_civilian_terrain,_terrain) else _terrain.npcs
+
+func _reset_civilians()->void:
+	_civilian_terrain=_terrain
+	state.civilianMap=_terrain.id
+	state.npcs=_terrain.npcs.duplicate(true)
+	_civilian_wait=0.0
+	_sync_caravan()
+
+func _civilian_blocked()->Dictionary:
+	var blocked:Dictionary={_point(_player):true,_point(_terrain.start):true}
+	for e in _terrain.exits+_terrain.get("features",[])+_terrain.get("resources",[]):blocked[_point(e)]=true
+	for e in state.get("enemies",[]):
+		if e.alive:blocked[_point(e)]=true
+	for npc in _active_npcs():blocked[_point(npc)]=true
+	return blocked
+
+func _reachable_near(origin:Vector2i,radius:int,blocked:Dictionary)->Dictionary:
+	var steps:Dictionary={origin:origin}
+	var queue:Array[Vector2i]=[origin]
+	var cursor:int=0
+	while cursor<queue.size():
+		var pos:Vector2i=queue[cursor];cursor+=1
+		for direction in DIRECTIONS:
+			var q:Vector2i=pos+direction
+			if steps.has(q) or blocked.has(q) or _distance(q,origin)>radius or not _walkable(q):continue
+			steps[q]=q if pos==origin else steps[pos]
+			queue.append(q)
+	return steps
+
+func _sync_caravan()->void:
+	if state.is_empty() or not state.has("npcs"):return
+	var town:bool=_terrain.get("town",false)
+	var active:bool=town and _terrain.id!="home" and Chronicle.phase(_terrain.id,_player)=="caravan"
+	var old:Dictionary=_find_id(state.npcs,"caravan:"+_terrain.id)
+	if not active:
+		if not old.is_empty():state.npcs.erase(old)
+		return
+	if not old.is_empty():return
+	var used:Dictionary=_civilian_blocked()
+	var entry:Vector2i=_point(_terrain.start)
+	var candidates:Array[Vector2i]=[]
+	for q in _reachable_near(entry,8,used):
+		if _distance(q,entry)>=4 and not _terrain.get("road_tiles",{}).has(q) and str(_terrain.tiles[q.y][q.x]) in [".","=","p"]:candidates.append(q)
+	if candidates.is_empty():return
+	var first:Vector2i=candidates[0]
+	state.npcs.append({"id":"caravan:"+_terrain.id,"name":"Caravana de "+_terrain.name,"kind":"traveler","caravan":true,"ambient_resident":true,"x":first.x,"y":first.y,"anchorX":first.x,"anchorY":first.y,"facing":"right","routine":"Transporte de mercadorias","appearance":{"race":_terrain.get("dominant_race","human"),"classId":"guardian","skin":"#b69173","hair":"#44382d","tunic":"#8c7651","accent":"#d1b57c"}})
+
+func _tick_civilians(dt:float)->void:
+	_civilian_wait+=dt
+	if _civilian_wait<2.5:return
+	_civilian_wait=0.0
+	if not is_same(_civilian_terrain,_terrain):return
+	var blocked:Dictionary=_civilian_blocked()
+	for road in _terrain.get("road_tiles",{}):blocked[road]=true
+	for npc in state.npcs:
+		if not npc.get("ambient_resident",false):continue
+		# Never move away from an approaching player or during a conversation.
+		if _distance(_point(npc),_point(_player))<=2 or (_action.get("kind")=="talk" and _action.get("id")==npc.id):continue
+		var origin:Vector2i=_point(npc)
+		if not npc.has("anchorX"):
+			npc.anchorX=origin.x;npc.anchorY=origin.y
+		var anchor:=Vector2i(npc.anchorX,npc.anchorY)
+		var routine:String="Transporte de mercadorias" if npc.get("caravan",false) else Politics.routine(npc,Calendar.slot(_player))
+		npc.routine=routine
+		var phase:int=posmod(Calendar.slot(_player)+int(hash(str(npc.id)))%4,4)
+		var offset:Vector2i=[Vector2i.ZERO,Vector2i(3,0),Vector2i(0,3),Vector2i(-3,0)][phase]
+		if npc.get("caravan",false):offset=Vector2i(6 if int(state.time/10.0)%2 else -5,0)
+		var goal:Vector2i=anchor+offset
+		var paths:Dictionary=_reachable_near(origin,8,blocked)
+		var closest:Vector2i=origin
+		for q in paths:
+			if _distance(q,anchor)<=8 and _distance(q,goal)<_distance(closest,goal):closest=q
+		if closest==origin:continue
+		var next:Vector2i=paths[closest]
+		blocked.erase(origin)
+		blocked[next]=true
+		_face(npc,next);npc.x=next.x;npc.y=next.y
+
+func _update_politics()->void:
+	_politics_slot=Calendar.slot(_player)
+	for message in Politics.advance(_player):_record(message,"quest")
+	_sync_siege()
+
+func _sync_siege()->void:
+	var front:String=Politics.siege_for(_player,state.mapId)
+	var key:String=front+":"+state.mapId+":"+str(_player.politics.get(front,{}).get("cycle",-1)) if not front.is_empty() else ""
+	if key==_siege_key:return
+	state.enemies=state.enemies.filter(func(e):return not e.has("siegeFront"))
+	_siege_units=[]
+	_siege_key=key
+	if front.is_empty():return
+	var blocked:Dictionary=_civilian_blocked()
+	var origin:Vector2i=_point(_terrain.start)
+	var connected:Dictionary=_reachable_near(origin,18,blocked)
+	for i in 3:
+		if i in _player.politics[front].defeated:continue
+		var chosen:Vector2i=NO_TILE
+		for q in connected:
+			if _distance(q,origin)<9 or _distance(q,origin)>15 or _distance(q,_point(_player))<6 or blocked.has(q) or _terrain.get("road_tiles",{}).has(q):continue
+			chosen=q;break
+		if chosen==NO_TILE:continue
+		blocked[chosen]=true
+		var kind:String=Politics.Fronts[front].troops[i] if int(_player.politics[front].owner)==0 else "raider"
+		var hp:int=maxi(80,roundi(float(_terrain.get("pawn_hp",400))*0.65))
+		var e:Dictionary={"id":"siege:"+front+":"+str(i),"siegeFront":front,"siegeUnit":i,"type":kind,"rank":"pawn","x":chosen.x,"y":chosen.y,"homeX":chosen.x,"homeY":chosen.y,"hp":hp,"maxHp":hp,"alive":true,"facing":"down","moveWait":0.4,"attackWait":1.5,"stun":0.0,"slow":0.0,"respawn":0.0,"afflictions":{},"elementHits":0,"warning":0.0}
+		AI.reset(e)
+		_siege_units.append(e)
+		state.enemies.append(e)
+	_record("Cerco em "+_terrain.name+"! Defenda a cidade de três invasores.","quest")
+
+func _siege_defeat(enemy:Dictionary)->void:
+	enemy.alive=false
+	if state.targetId==enemy.id:_clear_combat_target()
+	if Politics.defeat(_player,enemy.siegeFront,int(enemy.siegeUnit)):
+		_player.gold+=45
+		_award_xp(35)
+		_record("Cidade defendida! 45 moedas · 35 XP. "+_player.politics[enemy.siegeFront].last,"reward")
+		_sync_siege()
+
+func _normalize_injury(p:Dictionary)->void:
+	var raw:Variant=p.get("injury",{})
+	var d:Dictionary=raw if raw is Dictionary else {}
+	var left:float=_finite_bounded(d.get("left",0),0,45)
+	var kind:String=str(d.get("kind",""))
+	p.injury={"kind":kind if left>0 and kind in ["fracture","trauma"] else "","left":left}
+func _injury_text(kind:String)->String:
+	return "Fratura · movimento reduzido" if kind=="fracture" else "Trauma · ataque reduzido"
+
+func start_charge()->bool:
+	if state.is_empty() or state.notice!=null or not _charge_target.is_empty() or float(state.cooldowns.get("chargeReady",0))>0 or _player.stamina<20:return false
+	var enemy:Dictionary=_target_or_nearest()
+	if enemy.is_empty() or not _racial_target(enemy) or not _within_range(_point(_player),_point(enemy),_player.range):return false
+	_clear_action()
+	state.targetId=enemy.id
+	_charge_target=str(enemy.id)
+	_charge_weapon=str(_player.equipment.weapon)
+	_charged_for=0.0
+	state.charge=0.001
+	return true
+func _tick_charge(dt:float)->void:
+	if _charge_target.is_empty():return
+	var foe:Dictionary=_find_id(state.enemies,_charge_target)
+	if foe.is_empty() or not _racial_target(foe) or _charge_weapon!=_player.equipment.weapon or not _within_range(_point(_player),_point(foe),_player.range):
+		cancel_charge();return
+	_charged_for=minf(1.5,_charged_for+dt)
+	state.charge=maxf(.001,_charged_for)
+func cancel_charge()->void:
+	_charge_target="";_charge_weapon="";_charged_for=0.0
+	if not state.is_empty():state.charge=0.0
+func release_charge()->bool:
+	if _charge_target.is_empty():return false
+	var foe:Dictionary=_find_id(state.enemies,_charge_target)
+	var duration:float=_charged_for
+	cancel_charge()
+	if duration<0.65 or foe.is_empty() or not _racial_target(foe) or not _within_range(_point(_player),_point(foe),_player.range) or _player.stamina<20:return false
+	_player.stamina-=20
+	state.cooldowns.chargeReady=5.0
+	state.cooldowns.attack=maxf(float(state.cooldowns.attack),float(_player.attackDelay))
+	_face(_player,_point(foe))
+	_strike_effect(foe,"ability")
+	_effect("skill",foe,"Golpe carregado")
+	_element_hit(foe,roundi(_player.attack*lerpf(1.45,2.2,duration/1.5)),"skill",Classes.attack_element(_player),true)
+	_practice_weapon_hit(_weapon_branch())
+	if foe.alive:
+		foe.injuryTime=8.0
+		_effect("skill",foe,"Ferimento crítico")
+		if not Biomes.challenge(foe):_stun_enemy(foe,0.6)
+	return true
+
+func activate_form()->bool:
+	if state.is_empty() or state.notice!=null or not Evolution.awakened(_player) or float(state.cooldowns.get("formReady",0))>0 or _player.mana<30:return false
+	_player.mana-=30
+	state.cooldowns.form=18.0
+	state.cooldowns.formReady=65.0
+	_player.formLock=65.0
+	_effect("level",_player,Evolution.form(_player).name)
 	return true

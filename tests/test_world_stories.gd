@@ -125,7 +125,7 @@ func _run()->void:
 			check(kind in memory.seen and memory.pending.is_empty(),"no repetitive sequel or replay "+kind)
 			check(A.select(p.adventure,C.MAPS[id],true,A.rng(p.adventure))=="","exhausted story never repeats "+kind)
 			tested+=1
-	check(tested==37 and flows.size()==5,"37 authored scenes across five flows")
+	check(tested==39 and flows.size()==5,"39 authored scenes across five flows")
 	# Refusing changes neither money nor reputation, and remains remembered after reload.
 	check(model.restore(baseline) and start_scene(model,"village","city_relief") and contact(model),"refusal scene")
 	p=model.state.player

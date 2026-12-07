@@ -56,7 +56,7 @@ static func _hunt(entry:Dictionary,state:Dictionary,species:String="",boss:bool=
 	var nearest:Dictionary={}
 	var best:=2147483647
 	for e in state.enemies:
-		if not e.alive or B.opt_in(e) or e.get("eventEnemy",false) or e.get("aiSummoned",false) or state.get("possessions",{}).has(e.id): continue
+		if not e.alive or B.opt_in(e) or e.get("eventEnemy",false) or e.has("siegeFront") or e.get("aiSummoned",false) or state.get("possessions",{}).has(e.id): continue
 		if not species.is_empty() and e.type!=species: continue
 		if species.is_empty() and e.rank=="story": continue
 		if boss and e.rank!="story": continue

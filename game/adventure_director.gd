@@ -10,6 +10,8 @@ const MAX_DELAY = 240
 const ANCHORS = {"city_relief":[24,33],"city_ledger":[6,45],"harbor_mooring":[35,18],"harbor_manifest":[28,22],"capital_archive":[47,33],"capital_infirmary":[32,33]}
 const SOCIAL_MAPS = ["village","harbor","capital","forest","cave","desert","mountains"]
 const MAP_SCENES = {
+	"verdant_sanctum":["secret_seed"],
+	"ashen_catacomb":["secret_crown"],
 	"echo_grotto":["depth_echo"],
 	"fracture_ways":["depth_fracture"],
 	"silent_abyss":["depth_lantern"],
@@ -45,6 +47,9 @@ const MAP_SCENES = {
 }
 const NAMES = ["Iria", "Mael", "Soren", "Nara", "Edrin", "Liora", "Varek", "Talia", "Rovan", "Selene", "Odran", "Mira", "Daren", "Neris", "Valen", "Elara"]
 const SCENES = {
+	"secret_seed":{"title":"A semente do Eclipse","actor":"Nicho de sementes","icon":"traveler","tone":"local","flow":"inspect","intro":"Uma semente repousa num nicho coberto de seiva cristalizada.","supply":"mana","reward":"herb","test":"Investigar as camadas de seiva","prepare":"Revelar os anéis de crescimento com mana","check":"lore","good":"A semente preservou marcas do bosque anterior ao Eclipse.","bad":"A semente preservou marcas do bosque anterior ao Eclipse.","lost":"A resina encobre os sinais.","failure":"A resina encobre os sinais.","origin":"Nicho de sementes"},
+	"secret_crown":{"title":"O último juramento do rei","actor":"Inscrição real","icon":"traveler","tone":"local","flow":"inspect","intro":"Uma coroa de pedra cobre uma inscrição que sobrevivia às cinzas.","supply":"torch","reward":"rune_fragment","test":"Decifrar a inscrição","prepare":"Iluminar o brasão","check":"lore","good":"O rei jurou preservar a memória dos que resistiram ao Eclipse.","bad":"O rei jurou preservar a memória dos que resistiram ao Eclipse.","lost":"As cinzas ocultam o juramento.","failure":"As cinzas ocultam o juramento.","origin":"Inscrição real"},
+
 	"depth_echo": {"title": "O eco dos mineiros", "actor": "Parede marcada", "icon": "traveler", "tone": "local", "flow": "inspect", "intro": "Um conjunto de riscos indica quantos ecos restam até o lago.", "supply": "torch", "reward": "iron_ore", "test": "Decifrar os riscos", "prepare": "Iluminar os sinais", "check": "lore", "good": "Você registra o caminho de retorno.", "bad": "Você registra o caminho de retorno.", "lost": "O eco encobre os sinais.", "failure": "O eco encobre os sinais.", "origin": "Parede marcada"},
 	"depth_fracture": {"title": "O veio comprimido", "actor": "Veio de quartzo", "icon": "traveler", "tone": "local", "flow": "inspect", "intro": "A rocha pulsa ao redor de uma antiga braçadeira de Valdren.", "supply": "wood", "reward": "rune_fragment", "test": "Examinar as rachaduras", "prepare": "Firmar a braçadeira", "check": "lore", "good": "A antiga contenção permanece estável.", "bad": "A antiga contenção permanece estável.", "lost": "O veio vibra e a leitura se perde.", "failure": "O veio vibra e a leitura se perde.", "origin": "Veio de quartzo"},
 	"depth_lantern": {"title": "A lanterna apagada", "actor": "Lanterna de pedra", "icon": "traveler", "tone": "local", "flow": "inspect", "intro": "Uma lanterna sem óleo guarda um sinal do antigo Portão do Silêncio.", "supply": "torch", "reward": "rune_fragment", "test": "Interpretar o símbolo", "prepare": "Acender uma tocha junto à lanterna", "check": "lore", "good": "Você registra o símbolo dos cartógrafos.", "bad": "Você registra o símbolo dos cartógrafos.", "lost": "As sombras escondem a gravação.", "failure": "As sombras escondem a gravação.", "origin": "Lanterna de pedra"},

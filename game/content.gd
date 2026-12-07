@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## BRUMAVALE — conteúdo do universo original.
-const CONTENT_VERSION = "1.42.0"
+const CONTENT_VERSION = "1.42.1"
 
 const BASE_MAPS = {
 	"village": {
@@ -7317,6 +7317,7 @@ const HOMELANDS=preload("res://game/homelands.gd")
 const TERRITORIES=preload("res://game/territories.gd")
 const CITY_IDENTITY=preload("res://game/city_identity.gd")
 const REGIONAL=preload("res://game/regional_economy.gd")
+const SECRET_DUNGEONS=preload("res://game/secret_dungeons.gd")
 const CIVILIZATIONS=preload("res://game/civilization_rules.gd")
 static var MAPS: Dictionary = _expanded_maps()
 
@@ -7350,6 +7351,7 @@ static func _expanded_maps() -> Dictionary:
 	CIVILIZATIONS.decorate(result)
 	HOMELANDS.decorate(result)
 	TERRITORIES.decorate(result)
+	SECRET_DUNGEONS.decorate(result)
 	return result
 
 const PUZZLES = {"archive":{"order":["archive_sun","archive_moon","archive_star"],"flag":"archive_solved"}}

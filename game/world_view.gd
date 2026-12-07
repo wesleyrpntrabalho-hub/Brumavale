@@ -1,5 +1,6 @@
 extends Node2D
 
+const Evolution=preload("res://game/lineage_advancement.gd")
 const TILE := 16
 const TORCH_RADIUS := 7.0 * TILE
 const TORCH_OFFSET := Vector2(-8, -20)
@@ -56,6 +57,7 @@ var _visible_chunks: Array[String] = []
 var _interactive: Dictionary = {}
 var _ground_cache: Dictionary = {}
 var _ground_order: Array[String] = []
+var _spell_lights:Array[PointLight2D]=[]
 var _scene_lights: Array[PointLight2D] = []
 var _map_lamps: Dictionary = {}
 var _map_id := ""
@@ -131,6 +133,10 @@ func _ready() -> void:
 		if not _mobile_rendering and i < 2:
 			_configure_light_shadow(light)
 		_scene_lights.append(light)
+	for i in (2 if _mobile_rendering else 3):
+		var light:=_new_light(74,Color.WHITE)
+		light.shadow_enabled=false
+		_spell_lights.append(light)
 	show_menu(0.0)
 
 
@@ -782,6 +788,12 @@ func _draw_foreground() -> void:
 				if actor.kind=="hero":
 					_draw_mount(foot,actor.data,int(actor.frame))
 					_draw_pet(foot,actor.data,int(actor.frame))
+					if Evolution.awakened(actor.data):
+						var hue:=Color(Living.RACES[appearance.race].color)
+						_overlay.draw_arc(foot,10.0,0,TAU,24,Color(hue,0.45+sin(_time*3.0)*0.15),1.0)
+						for i in 4:
+							var spot:Vector2=foot+Vector2.from_angle(_time*1.8+i*TAU/4.0)*10.0
+							_overlay.draw_rect(Rect2(spot.round(),Vector2.ONE*2),hue)
 				_draw_hero(foot, appearance, str(actor.data.get("facing", "down")), int(actor.frame))
 				_draw_equipment(foot,actor.data)
 				if actor.data.get("torchLit",false) and float(actor.data.get("torchTime",0)) > 0: _draw_torch(foot)
@@ -1636,6 +1648,8 @@ func _update_lighting(player: Dictionary, hero: Vector2, weather: String) -> voi
 			light.position = _foot(Vector2(gates[i].x, gates[i].y)) - Vector2(0, 8)
 			light.energy = 0.58 + sin(_time * 4 + i) * 0.1
 	_update_scene_lights(hero, dark or _menu)
+	_update_spell_lights()
+
 
 
 func _draw_pet(foot: Vector2, actor: Dictionary, frame: int) -> void:
@@ -2096,3 +2110,17 @@ func _update_blood() -> void:
 		else:
 			entry.node.material.set_shader_parameter("freshness", clampf(1.0-age/14.0,0.0,1.0))
 			entry.node.material.set_shader_parameter("opacity",1.0-smoothstep(30.0,40.0,age))
+
+func _update_spell_lights()->void:
+	var active:Array=[]
+	for effect in _state.get("effects",[]):
+		if effect.get("kind") in ["rune_burst","enemy_bolt","enemy_impact"] and Rules.ELEMENTS.has(effect.get("element","")):active.append(effect)
+	for i in _spell_lights.size():
+		var light:PointLight2D=_spell_lights[i]
+		light.enabled=not _menu and i<active.size()
+		if not light.enabled:continue
+		var effect:Dictionary=active[active.size()-1-i]
+		light.position=_foot(_at(effect))-Vector2(0,5)
+		light.color=Color(Rules.ELEMENTS[effect.element].color)
+		light.energy=clampf(float(effect.ttl)*1.6,0.0,0.85)
+		light.texture_scale=0.9+minf(0.6,float(effect.get("area",0))*0.18)

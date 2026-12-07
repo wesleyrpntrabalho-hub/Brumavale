@@ -1,4 +1,5 @@
 extends RefCounted
+const Chronicle=preload("res://game/world_chronicle.gd")
 const Trade=preload("res://game/trade_rules.gd")
 const Regional=preload("res://game/regional_economy.gd")
 const Data=preload("res://game/living_world.gd")
@@ -39,7 +40,12 @@ static func buy_price(merchant: String,id: String,item: Dictionary,player: Dicti
 	var floor_factor:=1.0
 	for region in Trade.MARKETS:
 		if id in Trade.MARKETS[region].goods:floor_factor=1.5;break
-	return maxi(ceili(int(item.get("sell",0))*floor_factor)+1,roundi(base*factor*(1.0-discount)))
+	# The daily economy affects consumables only, keeping equipment progression stable.
+	var region_id:String=str(shop.get("region",""))
+	if item.get("kind")=="consumable" and not region_id.is_empty():
+		factor*=Chronicle.market_factor(region_id,player)
+	# All market buybacks and regional orders remain below the purchase price.
+	return maxi(ceili(int(item.get("sell",0))*maxf(floor_factor,1.5))+1,roundi(base*factor*(1.0-discount)))
 
 static func sell_price(merchant: String,id: String,item: Dictionary) -> int:
 	var factor:=1.0

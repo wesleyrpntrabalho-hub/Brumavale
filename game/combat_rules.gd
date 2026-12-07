@@ -121,3 +121,11 @@ static func resistance(player: Dictionary, element: String, items: Dictionary) -
 	if float(player.get("wardTime",0))>0:
 		amount += 0.30
 	return clampf(amount,-0.15,0.60)
+
+static func reaction(first:String,second:String)->String:
+	if first==second:return ""
+	if first in ["fire","ice"] and second in ["fire","ice"]:return "Choque térmico"
+	if first=="ice" and second=="lightning":return "Condução glacial"
+	if first=="poison" and second=="fire":return "Combustão"
+	if first=="shadow" and second=="light":return "Ruptura do véu"
+	return ""

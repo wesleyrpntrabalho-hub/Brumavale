@@ -1,6 +1,16 @@
-# BRUMAVALE — 1.35.0: Instinto
+# BRUMAVALE — 1.42.0: Crônicas do Vale
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.36.0–1.42.0 — Crônicas do Vale (atualização cumulativa)
+
+- **1.36.0 — Reações:** magias e runas podem combinar fogo/gelo, gelo/raio, veneno/fogo e sombra/luz. Janela de 4 segundos, bônus de 15% no segundo impacto, intervalo de 6 segundos por inimigo. Ataques comuns e dano periódico não disparam reações. Esquiva e bloqueio manual no HUD; consomem vigor, com janela de defesa e recarga.
+- **1.37.0 — Crônicas:** oito alertas opcionais em regiões descobertas, com objetivo, prazo de quatro turnos climáticos, recompensa única diária e memória de visitas a NPCs. Consulte Menu → Mundo Vivo; o tempo do mundo só avança durante a exploração e descanso. Névoa, tempestade, neve e cinzas aumentam a chance de variantes raras no reaparecimento (limite de 25%).
+- **1.38.0 — Despertar:** no grau III e após resolver dois mistérios, qualquer um dos 24 caminhos ancestrais manifesta uma aura racial e reduz o custo da suprema em 5 mana.
+- **1.39.0 — Luz arcana:** impactos elementais iluminam o cenário com um conjunto fixo de luzes temporárias (duas no celular, três no desktop), sem substituir a direção artística.
+- **1.40.0 — Caravanas:** ciclo de abastecimento regional com escassez, chegada de caravana ou normalidade; preços de consumíveis oscilam, com proteção contra revenda lucrativa e encomendas.
+- **1.41.0 — Segredos:** três investigações inéditas (O juramento da bigorna, O sino sem voz, As asas esquecidas), nove locais físicos e recompensas únicas.
+- **1.42.0 — Integração:** teste de regressão das reações, prazos, recompensas, economia, persistência e desbloqueio ancestral. Mantém o formato de save v14 e os sistemas da versão 1.35.0.
 
 ## Novidades 1.35.0 — Instinto
 

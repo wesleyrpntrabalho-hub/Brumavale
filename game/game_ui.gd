@@ -29,6 +29,7 @@ const GOLD := Color("f0c689")
 const COPPER := Color("a38359")
 const BORDER := Color("637167")
 const PANEL := Color("1a232a")
+const Chronicle=preload("res://game/world_chronicle.gd")
 const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
 const Trade=preload("res://game/trade_rules.gd")
@@ -1041,7 +1042,7 @@ func _build_controls() -> void:
 	_extra_combat.add_child(racial)
 	_combat = _box_row(4)
 	_play.add_child(_combat)
-	for spec in [["health","Vida","potion"],["mana","Mana","mana"],["rune","Runa","rune"],["torch","Tocha","tool"],["interact","Interagir","interact"]]:
+	for spec in [["health","Vida","potion"],["mana","Mana","mana"],["rune","Runa","rune"],["torch","Tocha","tool"],["interact","Interagir","interact"],["dodge","Esquiva","dodge"],["guard","Bloq.","shield"]]:
 		var button := _icon_button(spec[1],spec[2],_hotbar_action.bind(spec[0]),54)
 		_hotbar[spec[0]] = button
 		_combat.add_child(button)
@@ -1141,6 +1142,14 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 	_hotbar.torch.disabled = guest or (left<=0 and int(inv.get("torch",0))<=0)
 	_hotbar.torch.tooltip_text = "Ilumina cavernas e noites. Toque de novo para apagar e conservar a tocha."
 	_hotbar.interact.tooltip_text = "Conversar ou recolher itens próximos"
+	var dodge_cd:float=float(cds.get("dodge",0))
+	var guard_cd:float=maxf(float(cds.get("guard",0)),float(cds.get("manualGuard",0)))
+	_hotbar.dodge.text="%.1fs"%dodge_cd if dodge_cd>0 else "Esquiva"
+	_hotbar.dodge.disabled=guest or dodge_cd>0 or float(player.get("stamina",0))<25.0-LootRules.artifact_value(player,Content.ITEMS,"dodge_cost")
+	_hotbar.dodge.tooltip_text="Esquiva · 25 vigor (Espaço)"
+	_hotbar.guard.text="%.1fs"%guard_cd if guard_cd>0 else "Bloq."
+	_hotbar.guard.disabled=guest or guard_cd>0 or float(player.get("stamina",0))<30
+	_hotbar.guard.tooltip_text="Bloqueio · 30 vigor · reduz dano direto por 1,25s (G)"
 
 
 func _build_panel() -> void:
@@ -1390,7 +1399,7 @@ func _refresh_panel() -> void:
 		"identity":
 			signature += str([player.get("avatar"),player.get("raceChosen"),player.get("level"),player.get("localReputation"),_state.mapId])
 		"skills":
-			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch"),player.get("disciplines"),player.get("discipline"),player.get("lineageMastery"),_state.mapId,_state.get("classCooldowns",{}).values().any(func(cd):return float(cd)>0),float(_state.get("cooldowns",{}).get("combat",0))>0])
+			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch"),player.get("disciplines"),player.get("discipline"),player.get("lineageMastery"),player.get("exploration",{}).get("flags"),_state.mapId,_state.get("classCooldowns",{}).values().any(func(cd):return float(cd)>0),float(_state.get("cooldowns",{}).get("combat",0))>0])
 		"map":
 			signature += str([_state.mapId,player.x,player.y,player.get("exploration"),_state.get("adventureSites"),player.get("trackedQuest"),quest,player.get("inventory"),player.get("sideQuests"),player.get("level")])
 		"professions":
@@ -1417,7 +1426,7 @@ func _refresh_panel() -> void:
 		"mysteries":
 			signature+=str([player.get("exploration",{}).get("flags"),player.get("mysteryLocks"),_state.mapId,Mysteries.now(player)])
 		"world":
-			signature += str([Calendar.slot(player),_state.mapId,player.get("discovered")])
+			signature += str([Calendar.slot(player),_state.mapId,player.get("discovered"),player.get("chronicle")])
 		"relics":
 			signature += str([player.get("lootDiscoveries"),player.get("inventory"),player.get("equipment"),player.get("exploration"),player.get("level")])
 		"bestiary":
@@ -2064,7 +2073,7 @@ func _refresh_dialog() -> void:
 	var shop: bool = _notice.get("kind") == "shop"
 	var signature := str(_notice)
 	if shop:
-		signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"), _state.get("quest",{}),player.get("localReputation"),_city_shop_tab,Trade.day(),player.get("professions"),player.get("refinements"),player.get("hp"),player.get("mana"),floori(float(player.get("stamina",0)))])
+		signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"), _state.get("quest",{}),player.get("localReputation"),_city_shop_tab,Trade.day(),Chronicle.day(player),player.get("professions"),player.get("refinements"),player.get("hp"),player.get("mana"),floori(float(player.get("stamina",0)))])
 	if signature == _shop_signature:
 		return
 	_shop_signature = signature
@@ -2134,6 +2143,7 @@ func _render_regional_shop(player:Dictionary,merchant:String)->void:
 	var order:Dictionary=Trade.order(market.region,Trade.day(),Content.ITEMS)
 	var entry:=_entry_body(_dialog_body,Color(spec.tint))
 	entry.add_child(_wrap("Produção local · "+spec.material_name,16,GOLD))
+	entry.add_child(_wrap(Chronicle.market_text(market.region,player),13,GOLD))
 	entry.add_child(_wrap("Coleta: "+Content.MAPS[spec.source].name+" · Reputação "+str(player.localReputation.get(market.region,0)),13,QUIET))
 	entry.add_child(_wrap("Encomenda de hoje: "+Content.ITEMS[order.id].name+" ×"+str(order.count)+" · "+str(order.gold)+" moedas",13,PAPER))
 	var done:bool=int(player.contracts.get(order.key,-1))==Trade.day()
@@ -2747,6 +2757,7 @@ func _render_inventory(player: Dictionary) -> void:
 
 
 func _render_combat(player: Dictionary) -> void:
+	_panel_body.add_child(_wrap("Esquiva (Espaço) e Bloqueio (G) custam vigor. Reações: fogo + gelo, gelo → raio, veneno → fogo e sombra → luz. Duas magias em até 4s causam +15% no segundo impacto, com 6s de intervalo por inimigo.",13,GOLD))
 	_panel_body.add_child(_wrap("Escolha o elemento adequado ao inimigo: ↑ indica fraqueza; ↓ indica resistência. Nenhuma criatura é imune. O ataque básico usa o elemento da arma. Runas podem ser usadas com qualquer arma.",14,QUIET))
 	_panel_body.add_child(_label("Sua proteção",18,GOLD,true))
 	for element in Rules.ELEMENTS:
@@ -2874,6 +2885,28 @@ func _render_world_calendar(player:Dictionary)->void:
 		var body:=_entry_body(_panel_body,GOLD if offset==0 else Color("899678"))
 		body.add_child(_wrap(("AGORA · " if offset==0 else "")+Calendar.period_name(player,offset),14,GOLD))
 		body.add_child(_wrap(Calendar.summary(map,player,offset),14))
+	_panel_body.add_child(_wrap("ALERTAS REGIONAIS",16,GOLD))
+	var chronicle:Dictionary=player.get("chronicle",{})
+	var active:Dictionary=chronicle.get("active",{})
+	if not active.is_empty() and Calendar.slot(player)<=int(active.expires):
+		var spec:Dictionary=Chronicle.REGIONS[active.region]
+		var alert:=_entry_body(_panel_body,GOLD)
+		alert.add_child(_wrap(spec.title,16,GOLD))
+		alert.add_child(_wrap("%d/%d criaturas · prazo: %s"%[active.progress,spec.target,Calendar.period_name(player,int(active.expires)-Calendar.slot(player))],13))
+		var claim:=_button("Receber %d moedas"%spec.reward,_command.bind("claim_regional_alert"),38)
+		claim.disabled=int(active.progress)<int(spec.target)
+		alert.add_child(claim)
+	else:
+		for id in Chronicle.REGIONS:
+			if not player.get("discovered",{}).has(id):continue
+			var spec:Dictionary=Chronicle.REGIONS[id]
+			var alert:=_entry_body(_panel_body,Color("899678"))
+			alert.add_child(_wrap(spec.title,15,GOLD))
+			alert.add_child(_wrap("Derrote %d criaturas na região · %d moedas · prazo de quatro turnos climáticos."%[spec.target,spec.reward],13))
+			var claimed:bool=int(chronicle.get("done",{}).get(id,0))==Chronicle.day(player)
+			var accept:=_button("Concluído hoje" if claimed else "Aceitar alerta",_command.bind("accept_regional_alert",id),36)
+			accept.disabled=claimed
+			alert.add_child(accept)
 	_panel_body.add_child(_wrap("CLIMA EM REGIÕES DESCOBERTAS",16,GOLD))
 	for id in Content.MAPS:
 		if id==_state.mapId or not id in player.get("discovered",{}): continue
@@ -2881,7 +2914,7 @@ func _render_world_calendar(player:Dictionary)->void:
 		var body:=_entry_body(_panel_body,Color("899678"))
 		body.add_child(_wrap(other.name,15,GOLD))
 		body.add_child(_wrap(Calendar.summary(other,player),13))
-	_panel_body.add_child(_wrap("O clima não altera vida, dano, XP, passagens ou inimigos. As oportunidades de coleta são opcionais e não substituem as graduações profissionais.",12,QUIET))
+	_panel_body.add_child(_wrap("Névoa, tempestade, neve e cinzas favorecem o reaparecimento de criaturas raras. O clima não altera vida, dano, XP ou passagens. As oportunidades de coleta são opcionais e não substituem as graduações profissionais.",12,QUIET))
 
 func _render_mysteries(player:Dictionary)->void:
 	var flags:Dictionary=player.get("exploration",{}).get("flags",{})
@@ -3004,6 +3037,8 @@ func _render_lineage_evolution(player:Dictionary)->void:
 	var status_card:=_entry_body(_panel_body,Color(Living.RACES[race].color))
 	status_card.add_child(_wrap("Grau %d/3 · %s"%[degree,"Sem caminho" if selected.is_empty() else Evolution.active(player).name],16,GOLD))
 	status_card.add_child(_wrap("Evolua com magias raciais em combate, sem pactos ou gasto de XP. Escolha um caminho em "+home_name+". Troque de caminho na cidade natal, fora de combate e sem recargas.",13,QUIET))
+	status_card.add_child(_wrap("Segredo ancestral · %d/2 selos desvendados + grau III."%mini(2,Evolution.solved_mysteries(player)),13,GOLD))
+	if Evolution.awakened(player):status_card.add_child(_wrap("Despertar completo: suprema custa 5 mana a menos; aura ancestral visível.",13,GOLD))
 	var next:int=mini(2,degree)
 	_practice_bar(status_card,mini(uses,Evolution.PRACTICE[next]),Evolution.PRACTICE[next],"Conjurações confirmadas",degree>=3)
 	status_card.add_child(_wrap("Grau I: Nv. 20 / 30 usos · Grau II: Nv. 30 / 80 usos · Grau III: Nv. 40 / 160 usos.",12,QUIET))

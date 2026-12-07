@@ -1,5 +1,6 @@
 extends RefCounted
 ## Mortal paths deepen a lineage without gods, class locks or new save format.
+const Mysteries=preload("res://game/mystery_rules.gd")
 const Lineages=preload("res://game/lineage_rules.gd")
 const LEVELS=[20,30,40]
 const PRACTICE=[30,80,160]
@@ -127,7 +128,11 @@ static func ability(player:Dictionary,id:String)->Dictionary:
 	var path:Dictionary=active(player)
 	var degree:int=rank(player)
 	if not path.is_empty() and degree>=2 and path.signature.id==id:
-		return empowered(path.signature,1,.15) if degree>=3 else path.signature.duplicate(true)
+		var result:Dictionary=empowered(path.signature,1,.15) if degree>=3 else path.signature.duplicate(true)
+		if awakened(player):
+			result.cost=maxi(1,int(result.cost)-5)
+			result.desc+=" · Despertar: −5 mana."
+		return result
 	var base:Dictionary=Lineages.ability(race,id)
 	if base.is_empty() or path.is_empty():return base
 	var suffix:String="innate" if id=="racial_"+race else id.trim_prefix("lineage_"+race+"_")
@@ -144,3 +149,13 @@ static func boosted_names(race:String,path:Dictionary)->String:
 		var spec:Dictionary=Lineages.ability(race,"racial_"+race if suffix=="innate" else "lineage_"+race+"_"+suffix)
 		if not spec.is_empty():names.append(spec.name)
 	return ", ".join(names)
+
+static func solved_mysteries(player:Dictionary)->int:
+	var flags:Dictionary=player.get("exploration",{}).get("flags",{})
+	var count:int=0
+	for id in Mysteries.CASES:
+		if flags.get(Mysteries.site_id(id,2),false):count+=1
+	return count
+
+static func awakened(player:Dictionary)->bool:
+	return rank(player)>=3 and not selected(player).is_empty() and solved_mysteries(player)>=2

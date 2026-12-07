@@ -1,5 +1,5 @@
 extends RefCounted
-## Six original investigations. Stable IDs keep old saves and existing features intact.
+## Original investigations. Stable IDs keep old saves and existing features intact.
 const BLOCKED="~T^HWD#Fbocx"
 const DIRECTIONS=[Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT]
 const CASES={
@@ -57,6 +57,34 @@ const CASES={
 		"ending":"O selo revela que o eclipse foi previsto, mas não impedido. O cronista preservou este testemunho para acusar aqueles que escolheram esconder a catástrofe.",
 		"items":{"rune_light":2,"rune_shadow":2,"rune_fragment":3},"gold":48,
 	},
+	"smith":{
+		"title":"O juramento da bigorna",
+		"sites":[["village",0],["ruins",0],["cave",2]],
+		"clues":["O ferreiro marcava toda lâmina em três etapas: minério, forno, martelo. A marca do martelo nunca vinha antes do calor.","Uma inscrição antiga descreve o fogo como a ponte entre a pedra bruta e o metal moldado."],
+		"question":"Qual etapa liga o minério ao martelo?",
+		"answers":["O forno","A água","A bainha"],"correct":0,
+		"ending":"A marca da bigorna preserva o segredo dos artesãos que forjaram ferramentas para reconstruir a vila.",
+		"items":{"iron_ore":2,"health":1},"gold":18,
+	},
+	"echo":{
+		"title":"O sino sem voz",
+		"sites":[["forest",2],["marsh",1],["ruins",2]],
+		"clues":["O sino chamava os viajantes para longe da neblina. Seu último toque não veio de bronze, mas da própria montanha.","O diário do vigia afirma que uma voz repetida na pedra indicava o caminho de volta."],
+		"question":"O que substituiu o sino?",
+		"answers":["O trovão","Um eco","A chuva"],"correct":1,
+		"ending":"A pedra oca era uma câmara de ressonância que guiava os viajantes perdidos.",
+		"items":{"torch":2,"rune_fragment":1},"gold":24,
+	},
+	"wings":{
+		"title":"As asas esquecidas",
+		"sites":[["mountains",1],["frosthold",0],["citadel",0]],
+		"clues":["Três emblemas pertenciam aos vigias: asa, olho e coroa. O olho observava, a asa carregava a notícia, a coroa decidia.","Só o mensageiro podia cruzar a fronteira para levar a advertência, sem autoridade sobre os reis."],
+		"question":"Qual emblema pertencia ao mensageiro?",
+		"answers":["A coroa","O olho","A asa"],"correct":2,
+		"ending":"O selo guarda uma carta de paz que nunca chegou aos soberanos.",
+		"items":{"greater_mana":2,"rune_light":1},"gold":42,
+	},
+
 }
 
 static func site_id(id:String,index:int)->String:

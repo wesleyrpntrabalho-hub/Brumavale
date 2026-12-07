@@ -1,6 +1,7 @@
 extends RefCounted
 ## Simulação do RPG em quadrículas. A interface cuida dos controles e dos arquivos de save.
 
+const Chronicle=preload("res://game/world_chronicle.gd")
 const Content = preload("res://game/content.gd")
 const Classes = preload("res://game/class_rules.gd")
 const Lineages = preload("res://game/lineage_rules.gd")
@@ -94,10 +95,11 @@ func tick(seconds: float) -> void:
 		if _player.torchTime<=0:
 			_player.torchLit = false
 			_record("Sua tocha apagou. Acenda outra para iluminar o caminho.")
-	for key in ["healthPotion","manaPotion","combat","rune","antidote"]:
+	for key in ["healthPotion","manaPotion","combat","rune","antidote","manualGuard"]:
 		state.cooldowns[key] = maxf(0,float(state.cooldowns.get(key,0))-dt)
 	var previous_slot:int=Calendar.slot(_player)
 	Calendar.advance(_player,dt*2.4)
+	if Chronicle.expire(_player):_record("O prazo do alerta regional terminou.","quest")
 	if Calendar.slot(_player)!=previous_slot:
 		var current_weather:String=Calendar.weather(_terrain,_player)
 		if current_weather!=Calendar.weather(_terrain,_player,-1):
@@ -1162,9 +1164,12 @@ func _open_notice(kind: String, title: String, message: String) -> void:
 
 
 func _open_npc(npc:Dictionary)->void:
+	var previous:int=Chronicle.visit(_player,state.mapId,str(npc.id))
 	_open_npc_content(npc)
 	if state.notice!=null:
 		state.notice.npc_id=npc.id
+		if previous>0 and state.notice.kind in ["dialog","shop"]:
+			state.notice.text+="\n\n"+("Já nos conhecemos, viajante." if previous==1 else "É bom rever um rosto conhecido.")
 
 func _open_npc_content(npc: Dictionary) -> void:
 	_progress_city_task("talk",npc.id)
@@ -1404,6 +1409,7 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		_adventure_defeat(enemy)
 		return
 	var spec: Dictionary = Content.ENEMY_TYPES[enemy.type]
+	if not Biomes.opt_in(enemy):Chronicle.defeat(_player,Chronicle.region(_terrain))
 	var challenge: bool = Biomes.challenge(enemy)
 	var rank: String = str(enemy.get("rank","pawn"))
 	var first: bool = challenge and not _explored_flag("defeat:"+str(enemy.id))
@@ -1943,7 +1949,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			enemy.hp=enemy.maxHp
 			enemy.alive=true
 			if Living.RARE.has(enemy.id):
-				enemy["rare"]=randf()<float(Living.RARE[enemy.id].chance)
+				enemy["rare"]=randf()<minf(0.25,float(Living.RARE[enemy.id].chance)*Chronicle.rare_factor(Calendar.weather(_terrain,_player)))
 				if enemy.rare: _record("Uma presença rara surgiu em "+_terrain.name+".","quest")
 			enemy.stun=0.0
 			enemy.slow=0.0
@@ -2202,6 +2208,8 @@ func _hunt_supply(id: String) -> void:
 
 
 func _prepare_player(player: Dictionary) -> void:
+	Calendar.prepare(player)
+	Chronicle.normalize(player)
 	Evolution.normalize(player)
 	player.baseArmor=int(_finite_bounded(player.get("baseArmor",Content.CLASSES[player.avatar.classId].armor),0,10))
 	var origin: String=str(player.get("birthplace","village"))
@@ -2473,6 +2481,14 @@ func _apply_dot(enemy: Dictionary, duration: float, damage: int) -> void:
 	enemy.dotWait = 1.0
 	enemy.dotDamage = damage
 
+
+func guard()->bool:
+	if state.is_empty() or state.notice!=null or float(state.cooldowns.get("manualGuard",0))>0 or float(state.cooldowns.guard)>0 or _player.stamina<30.0:return false
+	_player.stamina-=30.0
+	state.cooldowns.guard=1.25
+	state.cooldowns.manualGuard=5.0
+	_effect("heal",_player,"Bloqueio")
+	return true
 
 func dodge() -> bool:
 	var cost:float=25.0-_artifact("dodge_cost")
@@ -3388,6 +3404,19 @@ func _spell_splash(primary:Dictionary,center:Vector2i,data:Dictionary,raw:int)->
 func _element_hit(enemy: Dictionary, raw: int, kind: String, element: String, status: bool, support:bool=true) -> int:
 	if not enemy.alive or state.get("possessions",{}).has(enemy.id): return 0
 	var damage: int = Rules.adjusted_damage(enemy.type,raw,element)
+	# Opposing elemental casts can react once per window; ordinary attacks and
+	# damage-over-time never trigger free combos.
+	if status and kind in ["skill","rune"] and raw>0:
+		var previous:String=str(enemy.get("comboElement",""))
+		var age:float=float(state.time)-float(enemy.get("comboTime",-100.0))
+		if age>=0 and age<=4.0 and float(state.time)>=float(enemy.get("comboReady",0.0)):
+			var reaction:String=Rules.reaction(previous,element)
+			if not reaction.is_empty():
+				damage+=maxi(1,roundi(damage*0.15))
+				enemy.comboReady=float(state.time)+6.0
+				_effect("skill",enemy,reaction)
+		enemy.comboElement=element
+		enemy.comboTime=float(state.time)
 	var actual: int = mini(damage,int(enemy.hp))
 	_damage_enemy(enemy,damage,kind,element,Rules.multiplier(enemy.type,element))
 	if status and support and kind in ["damage","skill"] and actual>0 and enemy.alive: _ally_support(enemy)
@@ -4572,4 +4601,18 @@ func select_lineage(id:String)->bool:
 		_record("Escolha um caminho ancestral disponível na sua cidade natal, após todas as recargas.","info")
 		return false
 	_record("Caminho ancestral: "+Evolution.active(_player).name+".","reward")
+	return true
+
+func accept_regional_alert(id:String)->bool:
+	if state.is_empty() or not state.notice==null or not _player.discovered.has(id):return false
+	if not Chronicle.accept(_player,id):return false
+	_record("Alerta aceito: "+Chronicle.REGIONS[id].title,"quest")
+	return true
+
+func claim_regional_alert()->bool:
+	if state.is_empty() or state.notice!=null:return false
+	var reward:int=Chronicle.claim(_player)
+	if reward<=0:return false
+	_player.gold+=reward
+	_record("Alerta regional resolvido · %d moedas."%reward,"reward")
 	return true

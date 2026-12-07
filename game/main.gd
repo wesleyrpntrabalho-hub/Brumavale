@@ -175,6 +175,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_N: handle_action("quick_potion", false)
 			KEY_U: handle_action("cast_rune")
 			KEY_T: handle_action("torch")
+			KEY_SPACE: handle_action("dodge")
+			KEY_G: handle_action("guard")
 			_: return
 	get_viewport().set_input_as_handled()
 
@@ -281,6 +283,7 @@ func handle_action(name: String, payload: Variant = null) -> void:
 			model.select_skill(payload)
 			_save_game()
 		"advanced": _run_action(model.advanced,"Técnica avançada ainda não está disponível.")
+		"guard": _run_action(model.guard,"Vigor insuficiente ou bloqueio recarregando.")
 		"dodge": _run_action(model.dodge,"Vigor insuficiente ou esquiva recarregando.")
 		"select_advanced":
 			model.select_advanced(payload)
@@ -293,6 +296,12 @@ func handle_action(name: String, payload: Variant = null) -> void:
 			_save_game()
 		"claim_achievement":
 			model.claim_achievement(payload)
+			_save_game()
+		"accept_regional_alert":
+			model.accept_regional_alert(str(payload))
+			_save_game()
+		"claim_regional_alert":
+			model.claim_regional_alert()
 			_save_game()
 		"regional_order":
 			model.regional_order(str(payload))

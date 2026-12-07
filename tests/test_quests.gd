@@ -27,6 +27,7 @@ func _run() -> void:
 	var model = Model.new()
 	model.terrain_override=world.is_walkable
 	model.start({"name":"Auditoria","classId":"guardian"})
+	model.set_auto_loot(false)
 	# Complete the original plot with kills and boss BEFORE accepting the quest.
 	model._destination("cave",C.MAPS.cave.start)
 	for i in 3:

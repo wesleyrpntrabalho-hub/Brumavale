@@ -31,6 +31,7 @@ func _run()->void:
 	seed(1881)
 	var m:=M.new()
 	m.start({"name":"Relicário","classId":"guardian"})
+	m.set_auto_loot(false)
 	var p:Dictionary=m.state.player
 	var ids:Dictionary={}
 	var perks:Dictionary={}

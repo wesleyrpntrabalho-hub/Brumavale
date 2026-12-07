@@ -12,6 +12,9 @@ var _ambiences: Dictionary={}
 var _tracks: Dictionary={}
 var _last_tile: Vector2i=Vector2i(-1,-1)
 var _last_map: String=""
+var _next_music_retry := 0
+var _next_ambience_retry := 0
+var _safe_audio := bool(ProjectSettings.get_setting("brumavale/safe_mode",false))
 var _last_weather: String=""
 var _last_form: float=0.0
 var _last_charge: float=0.0
@@ -75,14 +78,24 @@ func tick(state: Dictionary) -> void:
 	var p:Dictionary=state.get("player",{})
 	var weather:String=Cal.weather(map,p) if not map.is_empty() else "clear"
 	var family:String=str(map.get("biome","safe"))
-	if map_id!=_last_map or not _music.playing:
-		_music.stream=MUSIC.duplicate() if family=="safe" else _region_music(family)
+	var now := Time.get_ticks_msec()
+	if map_id!=_last_map:
+		_music.stop()
+		_music.stream=MUSIC.duplicate() if family=="safe" or _safe_audio else _region_music(family)
 		if _music.stream is AudioStreamOggVorbis:_music.stream.loop=true
 		_music.pitch_scale=1.0
+		_next_music_retry=0
+	if not _music.playing and now>=_next_music_retry:
 		_music.play()
-	if weather!=_last_weather or not _ambience.playing:
-		_ambience.stream=_weather_sound(weather)
-		_ambience.play()
+		_next_music_retry=now+1500
+	if not _safe_audio:
+		if weather!=_last_weather:
+			_ambience.stop()
+			_ambience.stream=_weather_sound(weather)
+			_next_ambience_retry=0
+		if not _ambience.playing and _ambience.stream!=null and now>=_next_ambience_retry:
+			_ambience.play()
+			_next_ambience_retry=now+1500
 	var tile:=Vector2i(int(p.get("x",-1)),int(p.get("y",-1)))
 	if tile!=_last_tile and map_id==_last_map and tile.x>=0 and tile.y>=0 and not map.is_empty() and tile.y<map.height and tile.x<map.width:
 		var token:String=map.tiles[tile.y][tile.x]

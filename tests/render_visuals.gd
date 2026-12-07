@@ -157,6 +157,7 @@ func _render_profile(mobile:bool) -> void:
 			check(main.model._begin_enemy_warning(foe,"sweep",hero,2,1.4),"real tactical preview warning")
 			var danger:Image=await _capture()
 			check(danger.save_png("res://dist/Brumavale-Instinto.png")==OK,"save tactical combat preview")
+			main.model.set_auto_loot(false)
 			main.model._damage_enemy(foe,foe.hp,"skill")
 			check(main.model.state.loot[-1].items.has("spoils_caverns_rare"),"guaranteed regional loot in real preview")
 			var spoils:Image=await _capture()

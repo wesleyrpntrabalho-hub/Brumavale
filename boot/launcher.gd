@@ -4,6 +4,8 @@ const BASE_REVISION := 2
 const REPOSITORY := "https://github.com/wesleyrpntrabalho-hub/Brumavale"
 const UPDATE_MANIFEST := REPOSITORY + "/releases/latest/download/brumavale-update.json"
 const CACHE_MANIFEST := "user://brumavale-content.json"
+const BOOT_PENDING := "user://brumavale-boot-pending.json"
+const BLOCKED_PACK := "user://brumavale-update-blocked.json"
 const PACK_LIMIT := 64 * 1024 * 1024
 const PACK_NAME := "brumavale.pck"
 var _status: Label
@@ -11,6 +13,8 @@ var _request: HTTPRequest
 var _started := false
 var _skipped := false
 var _cached: Dictionary = {}
+var _active_revision := BASE_REVISION
+var _blocked_revision := 0
 
 func _ready() -> void:
 	var background := ColorRect.new()
@@ -35,12 +39,18 @@ func _ready() -> void:
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_status)
 	var skip := Button.new()
-	skip.text = "Jogar offline"
+	skip.text = "Jogar em modo seguro"
 	skip.custom_minimum_size.y = 42
 	skip.pressed.connect(_skip)
 	box.add_child(skip)
 	# Development always uses the checked-out source.
 	if OS.has_feature("editor"):
+		_launch.call_deferred()
+		return
+	_blocked_revision = _read_revision(BLOCKED_PACK)
+	if _recover_interrupted_boot():
+		_status.text = "Inicialização anterior interrompida. Abrindo o jogo em modo seguro..."
+		_enable_safe_mode()
 		_launch.call_deferred()
 		return
 	_cached = _read_cached()
@@ -54,8 +64,49 @@ func _skip() -> void:
 	_skipped = true
 	if is_instance_valid(_request):
 		_request.cancel_request()
-	_mount_cached()
+	_enable_safe_mode()
 	_launch()
+
+func _enable_safe_mode() -> void:
+	ProjectSettings.set_setting("brumavale/safe_mode",true)
+
+func _read_revision(path: String) -> int:
+	if not FileAccess.file_exists(path): return 0
+	var file := FileAccess.open(path,FileAccess.READ)
+	if file == null or file.get_length()>128: return 0
+	var raw: Variant = JSON.parse_string(file.get_as_text())
+	if raw is Dictionary:
+		var revision: Variant=raw.get("revision")
+		if (revision is int or revision is float) and is_finite(float(revision)) and revision==floor(revision) and revision>0 and revision<=100000000:
+			return int(revision)
+	return 0
+
+func _write_revision(path: String, revision: int) -> void:
+	var file := FileAccess.open(path,FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify({"revision":revision}))
+		file.flush()
+		file.close()
+
+func _recover_interrupted_boot() -> bool:
+	var pending := _read_revision(BOOT_PENDING)
+	if pending<BASE_REVISION: return false
+	if pending>BASE_REVISION:
+		_blocked_revision=maxi(_blocked_revision,pending)
+		_write_revision(BLOCKED_PACK,_blocked_revision)
+	return true
+
+func _mark_boot(revision: int) -> void:
+	if not OS.has_feature("editor"):
+		_write_revision(BOOT_PENDING,revision)
+
+func _mount_pack(path: String, revision: int) -> bool:
+	_mark_boot(revision)
+	if not ProjectSettings.load_resource_pack(path,true):
+		_mark_boot(BASE_REVISION)
+		return false
+	_active_revision=revision
+	return true
 
 func _read_cached() -> Dictionary:
 	if not FileAccess.file_exists(CACHE_MANIFEST):
@@ -64,7 +115,7 @@ func _read_cached() -> Dictionary:
 	if file == null or file.get_length() > 16384:
 		return {}
 	var parsed = JSON.parse_string(file.get_as_text())
-	if not _valid_manifest(parsed):
+	if not _valid_manifest(parsed) or int(parsed.revision)<=_blocked_revision:
 		return {}
 	var pack := _pack_path(int(parsed.revision))
 	if not FileAccess.file_exists(pack) or FileAccess.get_sha256(pack) != parsed.sha256:
@@ -100,7 +151,7 @@ func _check_update() -> void:
 		_launch()
 		return
 	var remote = JSON.parse_string(response[3].get_string_from_utf8())
-	if not _valid_manifest(remote) or int(remote.revision) <= int(_cached.get("revision",BASE_REVISION)):
+	if not _valid_manifest(remote) or int(remote.revision)<=_blocked_revision or int(remote.revision) <= int(_cached.get("revision",BASE_REVISION)):
 		_mount_cached()
 		_launch()
 		return
@@ -126,7 +177,7 @@ func _check_update() -> void:
 	downloaded = null
 	if valid and FileAccess.get_sha256(temporary) == remote.sha256:
 		var old_path := _pack_path(int(_cached.get("revision",BASE_REVISION)))
-		if DirAccess.rename_absolute(temporary,destination) == OK and ProjectSettings.load_resource_pack(destination,true):
+		if DirAccess.rename_absolute(temporary,destination) == OK and _mount_pack(destination,revision):
 			# File and manifest are committed only after successful verification and mount.
 			var file := FileAccess.open(CACHE_MANIFEST + ".tmp",FileAccess.WRITE)
 			if file != null:
@@ -145,12 +196,14 @@ func _check_update() -> void:
 
 func _mount_cached() -> void:
 	if not _cached.is_empty():
-		ProjectSettings.load_resource_pack(_pack_path(int(_cached.revision)),true)
+		_mount_pack(_pack_path(int(_cached.revision)),int(_cached.revision))
 
 func _launch() -> void:
 	if _started:
 		return
 	_started = true
+	_mark_boot(_active_revision)
+	ProjectSettings.set_setting("brumavale/active_revision",_active_revision)
 	# Dynamic load is deliberate; caching preloaded scripts prevents pack overrides.
 	var scene := ResourceLoader.load("res://game/main.tscn") as PackedScene
 	if scene == null:

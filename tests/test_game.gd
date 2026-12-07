@@ -23,6 +23,7 @@ func _run() -> void:
 	var model = Model.new()
 	model.terrain_override = world.is_walkable
 	model.start({"name":"Teste","classId":"guardian"})
+	model.set_auto_loot(false)
 	check(model.state.player.level == 1,"new game")
 	check(not model.state.player.has("points"),"no spendable points")
 	for id in Content.MAPS:

@@ -40,6 +40,7 @@ func _run()->void:
 	var model:=Model.new()
 	model.terrain_override=world.is_walkable
 	model.start({"name":"Cartógrafo","classId":"guardian"})
+	model.set_auto_loot(false)
 	var old_area:=0
 	var area:=0
 	var mobs:=0

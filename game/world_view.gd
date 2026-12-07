@@ -24,8 +24,8 @@ const CONTENT := preload("res://game/content.gd")
 const FOG_SHADER := preload("res://assets/game/vale_atmosphere.gdshader")
 const BLOOD_SHADER := preload("res://assets/game/organic_blood.gdshader")
 const MAX_BLOOD := 32
-const SCENERY_NORMAL := preload("res://assets/world/visual/scenery_normal.png")
-const ENEMY_NORMAL := preload("res://assets/world/visual/monsters_normal.png")
+const SCENERY_NORMAL_PATH := "res://assets/world/visual/scenery_normal.png"
+const ENEMY_NORMAL_PATH := "res://assets/world/visual/monsters_normal.png"
 const OCCLUDING_TERRAIN := "#HW"
 const SHADOW_ROWS := [0, 1, 5, 10, 13, 14]
 const FOG_COLOR := {
@@ -82,6 +82,7 @@ var _daylight := 1.0
 var _contact_shadow: GradientTexture2D
 var _lamp_halo: GradientTexture2D
 var _mobile_rendering := OS.has_feature("mobile")
+var _safe_rendering := OS.has_feature("android") or bool(ProjectSettings.get_setting("brumavale/safe_mode",false))
 var _occluder_bounds: Array[Rect2] = []
 var _occluders: Array[LightOccluder2D] = []
 var _shadow_anchor := Vector2.INF
@@ -95,6 +96,7 @@ var _transition:float=0.0
 
 
 func _ready() -> void:
+	if _safe_rendering: _mobile_rendering = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_art_source = HERO_PALETTE.get_image()
 	_ground = Node2D.new()
@@ -114,8 +116,9 @@ func _ready() -> void:
 	]))
 	_lamp_halo = _radial_texture(64, PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.28), Color(1, 1, 1, 0)]))
 	_create_fog()
-	_relief[SCENERY] = _relief_texture(SCENERY, SCENERY_NORMAL)
-	_relief[ENEMIES] = _relief_texture(ENEMIES, ENEMY_NORMAL)
+	if not _safe_rendering:
+		_relief[SCENERY] = _relief_texture(SCENERY, load(SCENERY_NORMAL_PATH))
+		_relief[ENEMIES] = _relief_texture(ENEMIES, load(ENEMY_NORMAL_PATH))
 	_sun = DirectionalLight2D.new()
 	_sun.name = "LuzDirecional"
 	_sun.energy = 0.0
@@ -124,7 +127,7 @@ func _ready() -> void:
 	_sun.rotation_degrees = -35.0
 	_sun.shadow_enabled = false # Godot directional shadows are infinite.
 	add_child(_sun)
-	_create_motes()
+	if not _safe_rendering: _create_motes()
 	_hero_light = _new_light(140, Color("#ffe3b0"))
 	_configure_light_shadow(_hero_light)
 	for i in (2 if _mobile_rendering else 4):
@@ -326,7 +329,7 @@ func _update_ground_chunks() -> void:
 	_map_props[_map_id]=props
 	_map_water[_map_id]=water
 	_map_lamps[_map_id]=lamps
-	while _ground_order.size()>maxi(MAX_CACHED_CHUNKS,wanted.size()):
+	while _ground_order.size()>maxi(8 if _safe_rendering else MAX_CACHED_CHUNKS,wanted.size()):
 		var old: String=_ground_order.pop_front()
 		_ground_cache.erase(old)
 		_chunk_data.erase(old)
@@ -1626,12 +1629,13 @@ func _new_light(diameter: int, tint: Color) -> PointLight2D:
 	return light
 
 func _configure_light_shadow(light: PointLight2D) -> void:
-	light.shadow_enabled = true
+	light.shadow_enabled = not _safe_rendering
 	light.shadow_color = Color("#131a2985")
 	light.shadow_filter = Light2D.SHADOW_FILTER_NONE if _mobile_rendering else Light2D.SHADOW_FILTER_PCF5
 	light.shadow_filter_smooth = 1.4
 
 func _update_light_occluders(focus: Vector2) -> void:
+	if _safe_rendering: return
 	var anchor := focus.snapped(Vector2.ONE * 32.0)
 	if anchor == _shadow_anchor:
 		return
@@ -1687,7 +1691,7 @@ func _update_lighting(player: Dictionary, hero: Vector2, weather: String) -> voi
 	_hero_light.enabled = not _menu and (dark or lit)
 	# Mobile's hard shadow filter used to obscure the illuminated path.
 	# Keep desktop shadows, but use a soft portable light on mobile.
-	_hero_light.shadow_enabled = _hero_light.enabled and (not _mobile_rendering or not lit)
+	_hero_light.shadow_enabled = not _safe_rendering and _hero_light.enabled and (not _mobile_rendering or not lit)
 	_hero_light.position = _foot(hero) + (TORCH_OFFSET if lit else Vector2(0, -12))
 	_hero_light.texture_scale = 1.86 if lit else 0.65
 	_hero_light.energy = (1.14 + sin(_time * 10.0) * 0.035 + sin(_time * 7.7) * 0.035) * torch_gain if lit else 0.44
@@ -1941,7 +1945,7 @@ func _update_scene_lights(hero: Vector2, dark: bool) -> void:
 	for i in _scene_lights.size():
 		var light: PointLight2D = _scene_lights[i]
 		light.enabled = i < nearby.size()
-		light.shadow_enabled = not _mobile_rendering and dark and i < 2 and light.enabled
+		light.shadow_enabled = not _safe_rendering and not _mobile_rendering and dark and i < 2 and light.enabled
 		if not light.enabled:
 			continue
 		var lamp: Dictionary = nearby[i]
@@ -2115,6 +2119,7 @@ func _create_motes() -> void:
 
 
 func _update_motes(foot: Vector2, weather: String) -> void:
+	if not is_instance_valid(_motes): return
 	_motes.position = foot - Vector2(0,24)
 	_motes.emitting = not _menu and (weather in ["cave","mist","ash","sand"] or _horror >= 0.56)
 	_motes.modulate = Color("#b6a8a34a") if weather == "ash" else Color("#b8c7a348")

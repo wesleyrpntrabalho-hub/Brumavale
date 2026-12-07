@@ -1330,7 +1330,12 @@ func _open_expedition(npc: Dictionary) -> void:
 	_open_notice("quest", npc.name, dialogue)
 
 
-func _pickup(loot: Dictionary) -> void:
+func set_auto_loot(enabled: bool) -> void:
+	if state.is_empty(): return
+	_player.autoLoot = enabled
+
+
+func _pickup(loot: Dictionary, automatic: bool = false) -> void:
 	if not loot in state.loot:
 		return
 	state.loot.erase(loot)
@@ -1365,7 +1370,7 @@ func _pickup(loot: Dictionary) -> void:
 			_record("%s · %s!" % [item.rarity,item.name],"reward")
 			_effect("reward",loot,item.rarity.to_upper())
 	_effect("loot", loot, "+%d moedas" % loot.gold)
-	_record("Você recolheu %s." % ", ".join(names), "loot")
+	_record(("Saque automático: %s." if automatic else "Você recolheu %s.") % ", ".join(names), "loot")
 	_update_quest()
 
 
@@ -1462,6 +1467,7 @@ func _face(actor: Dictionary, to: Vector2i) -> void:
 
 
 func _defeat_enemy(enemy: Dictionary) -> void:
+	if not enemy.get("alive",false): return
 	AI.clear_warning(enemy)
 	if enemy.has("siegeFront"):
 		_siege_defeat(enemy)
@@ -1560,7 +1566,8 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 	if not challenge: _player.bestiary[enemy.type] = int(_player.bestiary.get(enemy.type,0))+1
 	_reputation("wardens", 8 if boss else 1)
 	_faction_hunt(enemy,challenge)
-	state.loot.append({"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "rolls":rolls, "affixes":affixes,"rareCorpse":rare, "corpseType":enemy.type,"gold": roundi(float(spec.gold)*(float(Biomes.RANKS[rank].xp) if challenge else 1.0)*(1.15 if _player.faction=="traders" and _player.reputation>=100 else 1.0))})
+	var loot: Dictionary = {"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "rolls":rolls, "affixes":affixes,"rareCorpse":rare, "corpseType":enemy.type,"gold": roundi(float(spec.gold)*(float(Biomes.RANKS[rank].xp) if challenge else 1.0)*(1.15 if _player.faction=="traders" and _player.reputation>=100 else 1.0))}
+	state.loot.append(loot)
 	_next_loot_id += 1
 	var overlevel: int = maxi(0,int(_player.level)-int(_terrain.get("max_level",_player.level))-3)
 	var xp_earned: int = maxi(1,roundi(float(spec.xp)*(float(Biomes.RANKS[rank].xp) if challenge else (1.7 if rare else (3.0 if enemy.get("elite",false) else (1.6 if rank=="pawn" and spec.hp<400 else (1.3 if rank=="story" else 1.15)))))*maxf(0.2,1.0-overlevel*0.055)*(1.1 if _player.pet=="owl" else 1.0)))
@@ -1571,6 +1578,7 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 	_record("%s derrotado · +%d XP." % [Lore.enemy_name(enemy,spec.name),xp_earned],"combat")
 	_award_xp(xp_earned)
 	if challenge:
+		if _player.autoLoot: _pickup(loot,true)
 		if first: _record(("Líder territorial: " if str(enemy.id).begins_with("civ-") else "Crônicas dos Nove Selos: ")+str(enemy.encounter_name)+" derrotado.","reward")
 		if state.targetId==enemy.id: _clear_combat_target()
 		return
@@ -1592,8 +1600,9 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 					_record("Caçada concluída. Reúna o troféu e volte ao guia.","quest")
 	if enemy.type == "warden":
 		_quest.bossDefeated = true
-		_record("Recolha o selo no espólio do guardião e volte à vila.", "quest")
-	_update_quest()
+		_record("O selo do guardião foi conquistado. Volte à vila." if _player.autoLoot else "Recolha o selo no espólio do guardião e volte à vila.", "quest")
+	if _player.autoLoot: _pickup(loot,true)
+	else: _update_quest()
 	if state.targetId == enemy.id:
 		_clear_combat_target()
 
@@ -2287,6 +2296,7 @@ func _hunt_supply(id: String) -> void:
 
 
 func _prepare_player(player: Dictionary) -> void:
+	player.autoLoot = player.get("autoLoot",true) if player.get("autoLoot",true) is bool else true
 	Calendar.prepare(player)
 	Chronicle.normalize(player)
 	Politics.normalize(player)

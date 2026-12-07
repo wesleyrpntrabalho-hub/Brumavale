@@ -17,6 +17,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var model=Model.new()
 	model.start({"name":"Lendas","classId":"guardian"})
+	model.set_auto_loot(false)
 	var ranks: Dictionary={"pawn":0,"general":0,"commander":0,"boss":0,"elite":0}
 	var species: Dictionary={}
 	var elite_families: Dictionary={}

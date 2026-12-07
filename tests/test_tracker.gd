@@ -25,6 +25,7 @@ func reveal(m,map_id:String,point:Vector2i)->void:
 func _run()->void:
 	var m:=M.new()
 	m.start({"name":"Rastreador","classId":"guardian"})
+	m.set_auto_loot(false)
 	var p:Dictionary=m.state.player
 	var initial:Dictionary=m.save()
 	check(p.trackedQuest=="","tracking is opt-in")

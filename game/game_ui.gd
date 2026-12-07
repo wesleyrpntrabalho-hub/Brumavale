@@ -1461,7 +1461,7 @@ func _refresh_panel() -> void:
 		"appearance":
 			signature += str([player.get("avatar"),_state.mapId])
 		"settings":
-			signature += str(_state.get("muted",false))
+			signature += str([_state.get("muted",false),player.get("autoLoot",true)])
 	if signature == _pane_signature:
 		return
 	_pane_signature = signature
@@ -1516,6 +1516,8 @@ func _refresh_panel() -> void:
 			_render_appearance(player)
 		"settings":
 			_panel_body.add_child(_label("Versão de conteúdo "+Content.CONTENT_VERSION,15,GOLD,true))
+			_panel_body.add_child(_button("Saque automático: ATIVADO" if player.get("autoLoot",true) else "Saque automático: DESATIVADO",_command.bind("toggle_auto_loot")))
+			_panel_body.add_child(_wrap("Ouro e itens de monstros derrotados vão direto para a mochila quando ativado.",13,QUIET))
 			_panel_body.add_child(_button("☀ Mundo Vivo e clima",toggle_panel.bind("world")))
 			_panel_body.add_child(_button("◇ Crônicas de aventura",toggle_panel.bind("adventures")))
 			_panel_body.add_child(_button("✧ Mistérios do Vale",toggle_panel.bind("mysteries")))

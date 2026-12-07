@@ -39,6 +39,7 @@ jobs:
           godot --headless --editor --import --quit
           timeout 90 godot --headless --script tests/test_chronicle.gd
           timeout 90 godot --headless --script tests/test_completion.gd
+          XDG_DATA_HOME="$(mktemp -d)" timeout 90 godot --headless --script tests/test_hotfix.gd
           timeout 90 godot --headless --script tests/test_era.gd
           timeout 90 godot --headless --script tests/test_game.gd
           timeout 90 godot --headless --script tests/test_quests.gd
@@ -100,6 +101,13 @@ jobs:
           REVISION=$((GITHUB_RUN_NUMBER + 2))
           python3 tools/release_manifest.py "$REVISION" dist/brumavale.pck
           echo "REVISION=$REVISION" >> "$GITHUB_ENV"
+      - name: Smoke test exported content
+        run: |
+          PACK="$(realpath dist/brumavale.pck)"
+          SMOKE="$(mktemp -d)"
+          (cd "$SMOKE" && XDG_DATA_HOME="$SMOKE/data" timeout 45 godot --headless --main-pack "$PACK" --quit-after 180 --verbose > startup.log 2>&1)
+          grep -F "Completed load for: 'res://game/main.tscn'" "$SMOKE/startup.log"
+          if grep -E "SCRIPT ERROR|Parse Error|Failed loading resource" "$SMOKE/startup.log"; then exit 1; fi
       - name: Configure Android SDK and signing
         shell: bash
         env:
@@ -165,4 +173,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.50.0 • Era de Brumavale • conteúdo $REVISION" --notes "Cumulativa 1.43–1.50: áudio regional, vínculos e personalidades, campanha Legado com três finais, terras ultramarinas, criaturas e chefe multifase, arte e exportação Windows. Saves v14 preservados. Atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.50.1 • Estabilidade e saque automático • conteúdo $REVISION" --notes "Correção 1.50.1: saque automático padrão, renderização Android mais leve, recuperação de inicialização, limitação de tentativas de áudio. Saves v14 preservados; versão cumulativa." --latest

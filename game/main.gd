@@ -7,6 +7,7 @@ const Network = preload("res://game/network.gd")
 const Sound = preload("res://game/audio.gd")
 
 const SAVE_INTERVAL := 3.0
+const BOOT_PENDING := "user://brumavale-boot-pending.json"
 const SAVE_MAX_BYTES := 4 * 1024 * 1024
 const DIRECTIONS := {
 	KEY_W: Vector2i.UP, KEY_UP: Vector2i.UP,
@@ -23,6 +24,9 @@ var network = Network.new()
 var audio = Sound.new()
 
 var _playing := false
+var _boot_stable_time := 0.0
+var _boot_frames := 0
+var _boot_pending := false
 var _has_save := false
 var _autosave := 0.0
 var _directions: Dictionary = {}
@@ -55,9 +59,15 @@ func _ready() -> void:
 	_has_save = _has_valid_save()
 	ui.show_menu(_has_save)
 	ui.show_title()
+	_boot_pending = not OS.has_feature("editor") and FileAccess.file_exists(BOOT_PENDING)
 
 
 func _process(delta: float) -> void:
+	if _boot_pending:
+		_boot_stable_time += minf(delta,0.1)
+		_boot_frames += 1
+		if _boot_stable_time>=8.0 and _boot_frames>=60:
+			_finish_boot()
 	if not _playing:
 		world.show_menu(delta)
 		audio.tick({})
@@ -98,7 +108,31 @@ func _process(delta: float) -> void:
 		_save_game()
 
 
+# Watch the first frames after a save is opened as well as the title screen.
+func _guard_game_entry() -> void:
+	if OS.has_feature("editor"): return
+	var revision:=int(ProjectSettings.get_setting("brumavale/active_revision",0))
+	if revision<=0: return
+	var file:=FileAccess.open(BOOT_PENDING,FileAccess.WRITE)
+	if file==null: return
+	file.store_string(JSON.stringify({"revision":revision}))
+	file.flush()
+	file.close()
+	_boot_pending=true
+	_boot_stable_time=0.0
+	_boot_frames=0
+
+
+func _finish_boot() -> void:
+	if not _boot_pending: return
+	if not FileAccess.file_exists(BOOT_PENDING) or DirAccess.remove_absolute(BOOT_PENDING)==OK:
+		_boot_pending=false
+
+
 func _notification(what: int) -> void:
+	# A clean background/exit after rendered frames is not a startup crash.
+	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_CLOSE_REQUEST] and _boot_frames>=3:
+		_finish_boot()
 	if what == NOTIFICATION_APPLICATION_RESUMED and OS.has_feature("android") and ui.is_inside_tree():
 		_fit_android_ui.call_deferred()
 	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
@@ -253,6 +287,10 @@ func handle_action(name: String, payload: Variant = null) -> void:
 				_save_game()
 		"select_rune":
 			model.select_rune(str(payload))
+			_save_game()
+		"toggle_auto_loot":
+			if not _playing: return
+			model.set_auto_loot(not model.state.player.autoLoot)
 			_save_game()
 		"torch":
 			model.toggle_torch()
@@ -424,16 +462,19 @@ func _sync_ui() -> void:
 
 
 func _start_game(avatar: Dictionary) -> void:
+	_guard_game_entry()
 	model.start(avatar)
 	_enter_game()
 
 
 func _continue_game() -> void:
+	_guard_game_entry()
 	for path in [save_path, save_path + ".bak"]:
 		var saved = _read_save(path)
 		if saved != null and model.restore(saved):
 			_enter_game()
 			return
+	_finish_boot()
 	ui.show_menu(false, "Não foi possível abrir o progresso salvo.")
 
 

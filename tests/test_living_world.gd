@@ -39,6 +39,7 @@ func _run()->void:
 	var model:=Model.new()
 	model.terrain_override=world.is_walkable
 	model.start({"name":"Errante","classId":"guardian"})
+	model.set_auto_loot(false)
 	var p:Dictionary=model.state.player
 	var defense:int=p.defense
 	var old:=model.save()

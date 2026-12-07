@@ -51,6 +51,7 @@ func _run()->void:
 	var model:=Model.new()
 	model.terrain_override=world.is_walkable
 	model.start({"name":"Maestria","classId":"guardian"})
+	model.set_auto_loot(false)
 	var p:Dictionary=model.state.player
 	check(not p.has("points") and not model.has_method("train") and not model.has_method("upgrade_skill"),"no ability purchase")
 	model._destination("volcano",C.MAPS.volcano.start)

@@ -1,6 +1,13 @@
-# BRUMAVALE — 1.50.0: Era de Brumavale
+# BRUMAVALE — 1.50.1: Correção de estabilidade e saque automático
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.50.1 — Estabilidade e saque automático
+
+- Ouro, itens, troféus e espólios de criaturas derrotadas entram automaticamente na mochila. O modo manual continua disponível no menu da aventura.
+- Android: menor carga gráfica, sombras dinâmicas e partículas GPU desativadas; luz de tochas e cenários preservados.
+- Modo seguro de inicialização: ignora pacotes baixados, preserva o save e evita reaplicar uma revisão cuja abertura foi interrompida.
+- Preferências e progresso existentes são mantidos; o saque automático é ativado por padrão inclusive em saves anteriores.
 
 ## 1.43.0–1.50.0 — Era de Brumavale (atualização cumulativa)
 

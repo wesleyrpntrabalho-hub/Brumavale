@@ -19,6 +19,18 @@ uniform float torch_strength = 1.0;
 uniform float torch_edge_strength = 1.0;
 uniform float sky_strength;
 uniform float daylight;
+uniform float horror = 0.0;
+uniform bool fine_glow = true;
+uniform vec2 screen_min;
+uniform vec2 screen_max;
+float luminance(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+float hash_pixel(vec2 p) { return fract(sin(dot(p,vec2(12.9898,78.233))) * 43758.5453); }
+vec3 glow_sample(vec2 uv) {
+	vec3 c = texture(scene_texture, clamp(uv,screen_min,screen_max)).rgb;
+	float value = max(c.r, max(c.g,c.b));
+	float saturation = value - min(c.r,min(c.g,c.b));
+	return c * smoothstep(0.66,0.94,value) * smoothstep(0.19,0.52,saturation);
+}
 
 void fragment() {
 	vec2 uv = UV;
@@ -61,10 +73,31 @@ void fragment() {
 	// Add a little warm midtone contrast only near the actual flame. Highlights
 	// naturally receive less boost, avoiding a pale, washed-out white circle.
 	vec3 scene = clamp(texture(scene_texture, SCREEN_UV).rgb, vec3(0.0), vec3(1.0));
+	// Chromatic stress is confined to the periphery in corrupted regions.
+	float stress = horror * smoothstep(0.52, 0.77, edge);
+	vec2 shift = SCREEN_PIXEL_SIZE * vec2(1.0, 0.0);
+	if (stress > 0.015) {
+		scene.r = mix(scene.r, texture(scene_texture, clamp(SCREEN_UV+shift,screen_min,screen_max)).r,stress*0.22);
+		scene.b = mix(scene.b, texture(scene_texture, clamp(SCREEN_UV-shift,screen_min,screen_max)).b,stress*0.18);
+	}
 	vec3 exposed = scene + scene * (1.0 - scene) * vec3(0.34, 0.23, 0.12) * illumination;
 	vec3 composite = mix(exposed, tint / max(alpha, 0.001), clamp(alpha, 0.0, 1.0));
 	// In dark areas, retain contrast at the edge of the torch's reach. Daylight
 	// has no additional vignette, and extinguishing restores exactly the base.
 	composite *= 1.0 - 0.19 * perimeter;
+	// Desaturate non-red pigments, preserve blood and spell chroma.
+	float red = smoothstep(0.045,0.25,composite.r-max(composite.g,composite.b));
+	composite = mix(composite,vec3(luminance(composite)),(0.045+horror*0.18)*(1.0-red*0.85));
+	composite *= mix(vec3(1.0),vec3(0.94,0.98,1.045),horror*(1.0-red));
+	// A selective nearest-neighbor bloom adds highlights without blurring the scene.
+	if (fine_glow) {
+		vec2 p = SCREEN_PIXEL_SIZE * 2.0;
+		vec3 halo_color = glow_sample(SCREEN_UV+vec2(p.x,0.0))+glow_sample(SCREEN_UV-vec2(p.x,0.0))
+			+glow_sample(SCREEN_UV+vec2(0.0,p.y))+glow_sample(SCREEN_UV-vec2(0.0,p.y));
+		composite += halo_color*0.022;
+	}
+	// Stable pixel-sized grain, renewed slowly rather than flashing every frame.
+	float grain = hash_pixel(floor((land+camera_origin)*2.0)+floor(elapsed*5.0)*17.0)-0.5;
+	composite += grain * (0.012+horror*0.022);
 	COLOR = vec4(clamp(composite, vec3(0.0), vec3(1.0)), 1.0);
 }

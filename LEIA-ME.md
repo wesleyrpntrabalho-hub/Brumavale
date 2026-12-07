@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.26.0: Civilizações e Criaturas
+# BRUMAVALE — 1.27.0: Carne e Bruma
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.27.0 — Carne e Bruma
+
+- Iluminação direcional discreta nas áreas abertas, mapas normais de cenários e criaturas usando os sprites existentes e sombras locais das tochas.
+- Pós-processamento integrado à bruma: granulação pixelada, realces seletivos, contraste frio, aberração nas bordas das áreas corrompidas e preservação do vermelho.
+- Sangue em impactos de criaturas orgânicas e do jogador: gotas pixeladas e manchas orgânicas com brilho úmido; manchas temporárias, limitadas a 32 por mapa. Não altera dano, alcance ou recompensas.
+- Esporos, poeira e cinzas de baixa opacidade nas regiões adequadas. A vila permanece relativamente acolhedora; criptas e Eclipse têm horror mais intenso.
+- Preserva interface, sprites originais, campanha, classes, mapas, eventos e saves v14. Guia técnico em [Arte e renderização](docs/arte-render.md).
 
 ## Novidades 1.26.0 — Civilizações e Criaturas
 

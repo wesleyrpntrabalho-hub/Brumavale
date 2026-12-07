@@ -44,6 +44,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_progression.gd
           timeout 90 godot --headless --script tests/test_exploration.gd
           timeout 90 godot --headless --script tests/test_visuals.gd
+          timeout 90 godot --headless --script tests/test_atmosphere.gd
           timeout 90 godot --headless --script tests/test_combat.gd
           timeout 90 godot --headless --script tests/test_frontier.gd
           timeout 90 godot --headless --script tests/test_living_world.gd
@@ -146,4 +147,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.26.0 • Civilizações e Criaturas • conteúdo $REVISION" --notes "Seis territórios opcionais, 12 espécies inéditas, líderes locais e troféus únicos. Base para criação conjunta da história; preserva as classes e os eventos. Preserva arte, dificuldade e saves v14. Atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.27.0 • Carne e Bruma • conteúdo $REVISION" --notes "Relevo dos sprites, luz regional, pós-processamento pixelado, partículas e sangue orgânico temporário. Preserva sprites originais, jogabilidade, eventos e saves v14. Atualização automática." --latest

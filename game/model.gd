@@ -40,6 +40,7 @@ var _movement_wait: float
 var _route_wait: float
 var _ambient_time: float
 var _next_loot_id: int
+var _blood_sequence: int = 0
 var _trap_times: Dictionary = {}
 var _ally_move:float=0.0
 var _ally_action:float=0.0
@@ -1425,6 +1426,12 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		_clear_combat_target()
 
 
+func _mark_blood(intensity: float) -> void:
+	_blood_sequence += 1
+	state.effects[-1]["blood"] = intensity
+	state.effects[-1]["bloodId"] = _blood_sequence
+
+
 func _damage_enemy(enemy: Dictionary, amount: int, kind: String, element: String = "", multiplier: float = 1.0) -> void:
 	if not enemy.alive:
 		return
@@ -1438,6 +1445,9 @@ func _damage_enemy(enemy: Dictionary, amount: int, kind: String, element: String
 		if multiplier>1.05: label += " ↑"
 		elif multiplier<0.95: label += " ↓"
 		state.effects.append({"kind":kind,"element":element,"x":enemy.x,"y":enemy.y,"text":label,"ttl":0.84})
+	# Visual-only blood metadata. Stone, constructs and spectral enemies shed no blood.
+	if amount > 0 and not enemy.type in ["sentinel","warden","runeguard","colossus","shade","eclipse_guard","crystal_crawler","magma_colossus","ice_golem","echo_sprite","echo_guard","echo_keeper","ember_golem","archive_wisp","star_sentry","bone_sentinel","glacial_colossus","wandering_skeleton","chained_wraith","undead_lich"]:
+		_mark_blood(1.0 if enemy.hp == 0 else 0.65)
 	enemy.attackWait = minf(enemy.attackWait, 0.8)
 	if enemy.hp == 0:
 		_defeat_enemy(enemy)
@@ -2159,6 +2169,8 @@ func _hurt(damage: int, periodic: bool = false, element: String = "") -> void:
 	_player.hp = maxi(0,_player.hp-damage)
 	if element.is_empty(): _effect("hurt",_player,-damage)
 	else: state.effects.append({"kind":"hurt","element":element,"x":_player.x,"y":_player.y,"text":"-%d" % damage,"ttl":0.84})
+	if damage > 0 and not periodic:
+		_mark_blood(0.5)
 	if _player.hp == 0:
 		_lose_fight()
 

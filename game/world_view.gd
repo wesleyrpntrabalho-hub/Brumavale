@@ -20,6 +20,10 @@ const ENEMIES := Visuals.MONSTERS
 const HERO_PALETTE := Visuals.HEROES
 const CONTENT := preload("res://game/content.gd")
 const FOG_SHADER := preload("res://assets/game/vale_atmosphere.gdshader")
+const BLOOD_SHADER := preload("res://assets/game/organic_blood.gdshader")
+const MAX_BLOOD := 32
+const SCENERY_NORMAL := preload("res://assets/world/visual/scenery_normal.png")
+const ENEMY_NORMAL := preload("res://assets/world/visual/monsters_normal.png")
 const OCCLUDING_TERRAIN := "#HW"
 const SHADOW_ROWS := [0, 1, 5, 10, 13, 14]
 const FOG_COLOR := {
@@ -78,6 +82,12 @@ var _mobile_rendering := OS.has_feature("mobile")
 var _occluder_bounds: Array[Rect2] = []
 var _occluders: Array[LightOccluder2D] = []
 var _shadow_anchor := Vector2.INF
+var _relief: Dictionary = {}
+var _sun: DirectionalLight2D
+var _motes: GPUParticles2D
+var _blood: Array[Dictionary] = []
+var _blood_seen: Dictionary = {}
+var _horror := 0.0
 
 
 func _ready() -> void:
@@ -100,6 +110,17 @@ func _ready() -> void:
 	]))
 	_lamp_halo = _radial_texture(64, PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.28), Color(1, 1, 1, 0)]))
 	_create_fog()
+	_relief[SCENERY] = _relief_texture(SCENERY, SCENERY_NORMAL)
+	_relief[ENEMIES] = _relief_texture(ENEMIES, ENEMY_NORMAL)
+	_sun = DirectionalLight2D.new()
+	_sun.name = "LuzDirecional"
+	_sun.energy = 0.0
+	_sun.color = Color("#c4d6e8")
+	_sun.height = 0.45
+	_sun.rotation_degrees = -35.0
+	_sun.shadow_enabled = false # Godot directional shadows are infinite.
+	add_child(_sun)
+	_create_motes()
 	_hero_light = _new_light(140, Color("#ffe3b0"))
 	_configure_light_shadow(_hero_light)
 	for i in (2 if _mobile_rendering else 4):
@@ -115,6 +136,7 @@ func _ready() -> void:
 func show_menu(delta: float = 0.0) -> void:
 	if not _menu:
 		_movement.clear()
+		_clear_blood()
 	_menu = true
 	var menu_player := {"x": 16, "y": 14, "avatar": DEMO_HERO, "facing": "down"}
 	_update_view({"mapId": "village", "player": menu_player}, delta)
@@ -324,6 +346,8 @@ func _update_view(new_state: Dictionary, delta: float) -> void:
 	_update_lighting(player, hero_position, weather)
 	_update_light_occluders(_foot(hero_position))
 	_update_fog(_foot(hero_position), weather)
+	_update_blood()
+	_update_motes(_foot(hero_position), weather)
 	_overlay.queue_redraw()
 
 
@@ -702,7 +726,7 @@ func _draw_atlas(atlas: Texture2D, foot: Vector2, column: int, row: int, tint :=
 	if atlas==ENEMIES:
 		for offset in [Vector2(-0.75,0),Vector2(0.75,0),Vector2(0,0.75)]:
 			_overlay.draw_texture_rect_region(atlas,Rect2(destination.position+offset,destination.size),frame,Color("#172128"))
-	_overlay.draw_texture_rect_region(atlas, destination, frame, tint)
+	_overlay.draw_texture_rect_region(_relief.get(atlas, atlas) if tint.a > 0.7 else atlas, destination, frame, tint)
 
 
 func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: int) -> void:
@@ -950,6 +974,13 @@ func _update_fog(foot: Vector2, weather: String) -> void:
 	_fog_material.set_shader_parameter("sky_strength", sky_strength)
 	_fog_material.set_shader_parameter("daylight", _daylight)
 	_fog_material.set_shader_parameter("elapsed", _time)
+	_horror = _regional_horror(_map_id, weather)
+	_fog_material.set_shader_parameter("horror", _horror)
+	_fog_material.set_shader_parameter("fine_glow", true)
+	var full := get_viewport_rect().size
+	var inset := Vector2.ONE / full
+	_fog_material.set_shader_parameter("screen_min", visible.position / full + inset)
+	_fog_material.set_shader_parameter("screen_max", visible.end / full - inset)
 
 
 func _draw_weather() -> void:
@@ -1022,6 +1053,13 @@ func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 	if kind in ["strike", "ability"]:
 		_draw_strike(foot, effect, kind == "ability")
 		return
+	if effect.has("blood"):
+		var life := clampf(float(effect.get("ttl", 0.0)) / 0.84, 0.0, 1.0)
+		var age_blood := 1.0-life
+		for i in 8:
+			var direction := Vector2.from_angle(float(i) * 2.39996)
+			var point := (foot + Vector2(0, -9) + direction * age_blood * 18.0 + Vector2(0, age_blood*age_blood*15.0)).round()
+			_overlay.draw_rect(Rect2(point, Vector2(2, 2 if i%3 == 0 else 1)), Color(0.67, 0.055, 0.085, life))
 	var phrase := str(effect.get("text", ""))
 	var age := 1.0 - clampf(float(effect.get("ttl", 0.8)) / 0.84, 0.0, 1.0)
 	var tint := Color("#ffc389")
@@ -1315,6 +1353,7 @@ func _new_light(diameter: int, tint: Color) -> PointLight2D:
 	]))
 	light.color = tint
 	light.energy = 0.7
+	light.height = 0.65
 	light.enabled = false
 	_overlay.add_child(light)
 	return light
@@ -1373,6 +1412,8 @@ func _update_lighting(player: Dictionary, hero: Vector2, weather: String) -> voi
 	if _menu:
 		color = Color("#bdc6d5")
 	_ambient.color = color
+	_sun.enabled = not _menu and weather not in ["cave", "ash"]
+	_sun.energy = 0.045 + sunlight * 0.055 if _sun.enabled else 0.0
 	var lit := not _menu and _torch_active(player)
 	var dark: bool = sunlight < 0.65 or weather in ["cave", "ash", "storm"]
 	var torch_gain := 1.0 if weather in ["cave", "ash", "storm"] else lerpf(1.0, 0.18, sunlight)
@@ -1725,3 +1766,107 @@ func _visible_playfield() -> Rect2:
 
 func accepts_map_input(point: Vector2) -> bool:
 	return _visible_playfield().has_point(point)
+
+
+# Rendering-only atmosphere; does not persist to save data.
+func _regional_horror(id: String, weather: String) -> float:
+	if id in ["village", "home"]:
+		return 0.08
+	if id.contains("eclipse") or id.contains("void") or id.contains("crypt") or id.contains("root_vault"):
+		return 0.88
+	if weather in ["cave", "ash"] or id.contains("ruins"):
+		return 0.56
+	if weather in ["mist", "rain", "storm"]:
+		return 0.40
+	return 0.22
+
+
+func _relief_texture(diffuse: Texture2D, normal: Texture2D) -> CanvasTexture:
+	var texture := CanvasTexture.new()
+	texture.diffuse_texture = diffuse
+	texture.normal_texture = normal
+	texture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	texture.specular_color = Color("#9b8a83")
+	texture.specular_shininess = 0.22
+	return texture
+
+
+func _create_motes() -> void:
+	_motes = GPUParticles2D.new()
+	_motes.name = "EsporosAtmosfericos"
+	_motes.amount = 18 if _mobile_rendering else 36
+	_motes.lifetime = 4.0
+	_motes.local_coords = false
+	_motes.visibility_rect = Rect2(-360,-240,720,480)
+	_motes.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var pixel := Image.create(2,2,false,Image.FORMAT_RGBA8)
+	pixel.fill(Color.WHITE)
+	_motes.texture = ImageTexture.create_from_image(pixel)
+	var material := ParticleProcessMaterial.new()
+	material.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	material.emission_box_extents = Vector3(150,95,0)
+	material.direction = Vector3(0.6,-0.8,0)
+	material.spread = 30.0
+	material.initial_velocity_min = 2.0
+	material.initial_velocity_max = 6.0
+	material.gravity = Vector3(0,-1.2,0)
+	material.scale_min = 0.5
+	material.scale_max = 1.0
+	_motes.process_material = material
+	_motes.emitting = false
+	_overlay.add_child(_motes)
+
+
+func _update_motes(foot: Vector2, weather: String) -> void:
+	_motes.position = foot - Vector2(0,24)
+	_motes.emitting = not _menu and (weather in ["cave","mist","ash","sand"] or _horror >= 0.56)
+	_motes.modulate = Color("#b6a8a34a") if weather == "ash" else Color("#b8c7a348")
+
+
+func _clear_blood() -> void:
+	for entry in _blood:
+		entry.node.free()
+	_blood.clear()
+	_blood_seen.clear()
+
+
+func _update_blood() -> void:
+	if _menu:
+		_clear_blood()
+		return
+	# Track transient IDs; cooperative snapshots copy their dictionaries.
+	var current: Dictionary = {}
+	for effect in _state.get("effects", []):
+		if not effect.has("blood"):
+			continue
+		var key := int(effect.get("bloodId", 0))
+		if key <= 0:
+			continue
+		current[key] = true
+		if _blood_seen.has(key):
+			continue
+		var decal := ColorRect.new()
+		decal.name = "Sangue"
+		decal.size = Vector2(20,12) * (0.65 + float(effect.blood)*0.55 + _horror*0.25)
+		decal.position = (_foot(_at(effect))-decal.size/2.0).round()
+		decal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		decal.show_behind_parent = true
+		var material := ShaderMaterial.new()
+		material.shader = BLOOD_SHADER
+		material.set_shader_parameter("seed", fposmod(_time*31.0 + decal.position.x*0.7, 1000.0))
+		material.set_shader_parameter("intensity", 0.68 + _horror*0.27)
+		decal.material = material
+		_overlay.add_child(decal)
+		_blood.append({"node":decal,"born":_time})
+		if _blood.size() > MAX_BLOOD:
+			_blood.pop_front().node.free()
+	_blood_seen = current
+	for i in range(_blood.size()-1,-1,-1):
+		var entry: Dictionary = _blood[i]
+		var age := _time-float(entry.born)
+		if age > 40.0:
+			entry.node.free()
+			_blood.remove_at(i)
+		else:
+			entry.node.material.set_shader_parameter("freshness", clampf(1.0-age/14.0,0.0,1.0))
+			entry.node.material.set_shader_parameter("opacity",1.0-smoothstep(30.0,40.0,age))

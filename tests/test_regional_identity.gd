@@ -121,12 +121,19 @@ func _run()->void:
 	for size_px in [Vector2(360,640),Vector2(640,360),Vector2(1152,720)]:
 		main.ui.size=size_px
 		main.ui._layout()
-		await process_frame
-		check(main.ui._editor_body.size.x<=main.ui._editor_scroll.size.x+1,"responsive gallery")
+		for frame in 4:await process_frame
+		print("CREATOR ",size_px," body ",main.ui._editor_body.size," min ",main.ui._editor_body.get_combined_minimum_size()," scroll ",main.ui._editor_scroll.size)
+		check(main.ui._editor_body.size.x<=main.ui._editor_scroll.size.x+1 and main.ui._editor_body.get_combined_minimum_size().x<=main.ui._editor_scroll.size.x+1,"responsive gallery "+str(size_px))
 		for id in main.ui._race_card_art:
 			check(main.ui._race_card_art[id].texture!=null,"race portrait card "+id)
 		for id in main.ui._class_card_art:
 			check(main.ui._class_card_art[id].texture!=null,"class portrait card")
+	main.ui.size=Vector2(360,640)
+	main.ui._layout()
+	for id in C.HOMELANDS.BIRTHPLACES:
+		main.ui._select_race(id)
+		for frame in 3:await process_frame
+		check(main.ui._editor_body.get_combined_minimum_size().x<=main.ui._editor_scroll.size.x+1,"mobile creation for "+id)
 	main.ui._race_buttons.dragonkin.pressed.emit()
 	main.ui._class_buttons.mystic.pressed.emit()
 	main.ui._body_option.item_selected.emit(2)

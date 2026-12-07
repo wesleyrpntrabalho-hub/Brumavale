@@ -579,29 +579,30 @@ func _build_menu() -> void:
 	_menu.add_child(_menu_caption)
 	_editor_scroll = _scroll()
 	_editor_scroll.capture_allowed = func(): return not is_modal_open()
-	_editor_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_editor_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_editor_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_menu.add_child(_editor_scroll)
 	_editor_body = _box_column(12)
 	_editor_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_editor_scroll.add_child(_editor_body)
-	_editor_body.add_child(_label("✧   BRUMAVALE     ·     RPG OFFLINE", 12, GOLD))
+	_editor_body.add_child(_wrap("✧   BRUMAVALE     ·     RPG OFFLINE", 12, GOLD))
 	var title_block := _box_column(2)
 	_editor_body.add_child(title_block)
 	title_block.add_child(_button("‹  Voltar ao menu", _show_front, 33))
 	_menu_title = _label("Forje seu destino", 36, PAPER, true)
+	_menu_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	title_block.add_child(_menu_title)
-	title_block.add_child(_label("CONTEÚDO "+Content.CONTENT_VERSION+" · CRÔNICAS DO VALE",12,GOLD))
+	title_block.add_child(_wrap("CONTEÚDO "+Content.CONTENT_VERSION+" · CRÔNICAS DO VALE",12,GOLD))
 	title_block.add_child(_wrap("Escolha um povo, sua classe e seus traços. Cada ancestralidade tem uma cidade natal e um dom próprio.", 15, QUIET))
 	var page := PanelContainer.new()
 	page.add_theme_stylebox_override("panel", _box(Color("1a232aed"), BORDER, 1, 5, 14))
 	_editor_body.add_child(page)
 	var form := _box_column(9)
 	page.add_child(form)
-	var heading := _box_row(10)
+	var heading := _box_row(8)
 	form.add_child(heading)
 	var portrait_frame := PanelContainer.new()
-	portrait_frame.custom_minimum_size = Vector2(128, 150)
+	portrait_frame.custom_minimum_size = Vector2(116, 138)
 	portrait_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	portrait_frame.add_theme_stylebox_override("panel", _box(Color("#26323c"), Color("#9a8057"), 2, 5, 5))
 	heading.add_child(portrait_frame)
@@ -611,7 +612,7 @@ func _build_menu() -> void:
 	var name_box := _box_column(5)
 	name_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(name_box)
-	name_box.add_child(_label("Seu personagem",20,PAPER,true))
+	name_box.add_child(_wrap("Seu personagem",18,PAPER))
 	_creator_identity=_wrap("",13,GOLD)
 	name_box.add_child(_creator_identity)
 	form.add_child(_label("NOME DO AVENTUREIRO",11,GOLD))
@@ -622,7 +623,7 @@ func _build_menu() -> void:
 	_name_field.custom_minimum_size.y = 38
 	_name_field.text_submitted.connect(func(_text: String): _submit_character())
 	form.add_child(_name_field)
-	form.add_child(_label("1 · ESCOLHA SEU POVO",13,GOLD,true))
+	form.add_child(_wrap("1 · ESCOLHA SEU POVO",13,GOLD))
 	form.add_child(_wrap("Selecione uma das 12 ancestralidades. A classe é independente da raça.",12,QUIET))
 	var race_row: HBoxContainer
 	var index:=0
@@ -637,7 +638,7 @@ func _build_menu() -> void:
 		index+=1
 	_race_description=_wrap("",13,QUIET)
 	form.add_child(_race_description)
-	form.add_child(_label("2 · ESCOLHA SEU OFÍCIO DE COMBATE", 13, GOLD,true))
+	form.add_child(_wrap("2 · CLASSE DE COMBATE", 13, GOLD))
 	var choices := _box_row(5)
 	form.add_child(choices)
 	for class_id in ["guardian", "scout", "mystic"]:
@@ -647,7 +648,7 @@ func _build_menu() -> void:
 	_class_description = _wrap("", 13, QUIET)
 	_class_description.custom_minimum_size.y = 22
 	form.add_child(_class_description)
-	form.add_child(_label("3 · PERSONALIZE SUA APARÊNCIA",13,GOLD,true))
+	form.add_child(_wrap("3 · PERSONALIZE SUA APARÊNCIA",13,GOLD))
 	form.add_child(_wrap("Porte, traços e vestes não alteram os atributos.",12,QUIET))
 	var body_row:=_box_row(8)
 	form.add_child(body_row)
@@ -671,7 +672,7 @@ func _build_menu() -> void:
 		for entry in APPEARANCE_CHOICES[key]: option.add_item(entry[1])
 		option.item_selected.connect(_select_style.bind(key))
 		_style_options[key]=option
-	var racial_style:=_box_row(8)
+	var racial_style:=_box_column(6)
 	form.add_child(racial_style)
 	for i in 2:
 		var column:=_box_column(5)

@@ -160,6 +160,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	else:
 		match key:
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6: ui._class_slot(key-KEY_1)
+			KEY_7: ui._ascendance_slot()
 			KEY_E: handle_action("interact")
 			KEY_B: ui.toggle_panel("inventory")
 			KEY_J: ui.toggle_panel("journal")
@@ -209,7 +210,7 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		return
 	if network.mode in ["joining","client"]:
 		match name:
-			"attack","skill","interact","class_skill": network.send(name,payload)
+			"attack","skill","interact","class_skill","select_lineage": network.send(name,payload)
 			"move_start": _start_move(payload,payload)
 			"move_end": _directions.erase(payload)
 			"return_menu":
@@ -266,6 +267,11 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"end_hunt":
 			model.end_hunt()
 			_save_game()
+		"select_lineage":
+			if model.select_lineage(str(payload)):
+				_save_game()
+			else:
+				ui.show_toast("Caminho bloqueado. Vá à sua cidade natal e aguarde as recargas.")
 		"select_discipline":
 			if model.select_discipline(str(payload.get("branch","")),str(payload.get("path",""))):
 				_save_game()

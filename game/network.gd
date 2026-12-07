@@ -4,6 +4,7 @@ const PORT := 24520
 const C = preload("res://game/content.gd")
 const M = preload("res://game/model.gd")
 const Classes=preload("res://game/class_rules.gd")
+const Evolution=preload("res://game/lineage_advancement.gd")
 const B = preload("res://game/biomes.gd")
 var mode := "offline"
 var status := "Desconectado"
@@ -84,6 +85,9 @@ func request_join(avatar: Dictionary) -> void:
 		return
 	var hero: Dictionary = _model.state.player.duplicate(true)
 	hero.avatar = _model._normalize_avatar(avatar)
+	# Visitors have independent temporary mastery; never inherit the host path.
+	hero.erase("lineageMastery")
+	Evolution.normalize(hero)
 	# Equipped weapons, not visual ancestry profiles, govern basic attacks.
 	hero.hp = hero.maxHp
 	hero.mana = hero.maxMana
@@ -213,6 +217,8 @@ func command(name: String, payload: Variant) -> void:
 			guest.path = _guest_path(pos,payload,0)
 		"class_skill":
 			if payload is String:_guest_class_skill(guest,payload)
+		"select_lineage":
+			if payload is String and _model.can_select_lineage(hero,guest,guest.classCooldowns):Evolution.select_path(hero,payload)
 		"attack", "skill":
 			var selected: Dictionary = {}
 			var min_distance := 100
@@ -283,19 +289,20 @@ func _guest_attack(guest: Dictionary, enemy: Dictionary, skill: bool) -> void:
 
 func _guest_class_skill(guest:Dictionary,id:String)->void:
 	var hero:Dictionary=guest.hero
-	var spec:Dictionary=Classes.ability(hero.avatar.classId,id,hero.avatar.race)
+	var spec:Dictionary=Evolution.ability(hero,id)
 	if spec.is_empty() or hero.level<spec.level or guest.skill>0 or guest.classCooldowns.get(id,0)>0 or hero.mana<spec.cost:return
 	var foe:Dictionary={}
 	if spec.has("summon"):
 		if not _model._can_summon(hero,str(hero.peer)):return
 	elif spec.has("heal"):
-		if hero.hp>=hero.maxHp:return
+		if hero.hp>=hero.maxHp and not (spec.get("cleanse",false) and (hero.afflictions.has("burn") or hero.afflictions.has("venom"))):return
 	elif spec.has("manaGain"):
 		if hero.mana>=hero.maxMana:return
 	elif not spec.has("guard") and not spec.has("evade"):
 		foe=_model._find_id(_model.state.enemies,guest.target)
 		if foe.is_empty() or not foe.alive or _model.state.possessions.has(foe.id) or not _model._within_range(_model._point(hero),_model._point(foe),spec.reach):return
 	if spec.has("possess") and not _model._can_possess(foe,str(hero.peer)):return
+	_model._practice_lineage(hero,foe,spec)
 	hero.mana-=spec.cost
 	guest.skill=1.0
 	guest.classCooldowns[id]=spec.delay

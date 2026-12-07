@@ -4,6 +4,7 @@ extends RefCounted
 const Content = preload("res://game/content.gd")
 const Classes = preload("res://game/class_rules.gd")
 const Lineages = preload("res://game/lineage_rules.gd")
+const Evolution = preload("res://game/lineage_advancement.gd")
 const Ancestry=preload("res://game/ancestry_rules.gd")
 const Trials = preload("res://game/trial_rules.gd")
 const Legends = preload("res://game/legendary_rules.gd")
@@ -255,7 +256,7 @@ func attack() -> bool:
 
 func cast_class_skill(id:String)->bool:
 	if state.is_empty() or state.notice!=null or state.cooldowns.skill>0 or _has_status(_player,"shock"):return false
-	var spec:Dictionary=Classes.ability(_player.avatar.classId,id,_player.avatar.race)
+	var spec:Dictionary=Evolution.ability(_player,id)
 	if spec.is_empty() or _player.level<spec.level or float(state.classCooldowns.get(id,0))>0:return false
 	var data:Dictionary=spec.duplicate() if spec.get("racial",false) else _discipline_skill(spec.duplicate())
 	if _player.mana<data.cost:return false
@@ -276,6 +277,7 @@ func cast_class_skill(id:String)->bool:
 	if data.has("possess") and not _can_possess(enemy,"host"):
 		_record("Possessão só domina criaturas comuns; aguarde o fim da possessão anterior.","combat")
 		return false
+	_practice_lineage(_player,enemy,data)
 	_player.mana-=data.cost
 	state.classCooldowns[id]=data.delay
 	state.cooldowns.skill=1.0
@@ -1088,6 +1090,7 @@ func _level_threshold(level: int) -> int:
 
 
 func _award_xp(amount: int) -> void:
+	var previous_degree:int=Evolution.rank(_player)
 	_player.xp += amount
 	while _player.xp >= _player.nextXp:
 		_player.xp -= _player.nextXp
@@ -1103,6 +1106,7 @@ func _award_xp(amount: int) -> void:
 		_record("Você alcançou o nível %d." % _player.level, "reward")
 		_grant_rune_starter()
 		_update_quest()
+	if Evolution.rank(_player)>previous_degree:_lineage_rank_notice(_player)
 
 
 func _clear_motion() -> void:
@@ -2028,6 +2032,7 @@ func _hunt_supply(id: String) -> void:
 
 
 func _prepare_player(player: Dictionary) -> void:
+	Evolution.normalize(player)
 	player.baseArmor=int(_finite_bounded(player.get("baseArmor",Content.CLASSES[player.avatar.classId].armor),0,10))
 	var origin: String=str(player.get("birthplace","village"))
 	player.birthplace=origin if origin=="village" or origin in Content.HOMELANDS.BIRTHPLACES.values() else "village"
@@ -3366,6 +3371,7 @@ func choose_ancestry(id: String) -> bool:
 	if state.is_empty() or _player.raceChosen or not Living.RACES.has(id) or not _town():
 		return false
 	_player.avatar.race=id
+	Evolution.normalize(_player)
 	_player.raceChosen=true
 	_update_stats()
 	_record("Ancestralidade definida: "+Living.RACES[id].name+".","reward")
@@ -4349,3 +4355,38 @@ func _tick_racial_companions(dt:float)->void:
 			summon.x=best.x
 			summon.y=best.y
 			summon.move=0.25
+
+# Specialization training counts only validated casts made against an enemy
+# or effective support during a real encounter. No city spell farming.
+func _lineage_threat(hero:Dictionary)->bool:
+	if _town():return false
+	for foe in state.enemies:
+		if _racial_target(foe) and _distance(_point(hero),_point(foe))<=5 and _line_of_sight(_point(hero),_point(foe)):return true
+	return false
+
+func _practice_lineage(hero:Dictionary,foe:Dictionary,spec:Dictionary)->void:
+	if not spec.get("racial",false) or _town():return
+	if foe.is_empty() and not _lineage_threat(hero):return
+	# A neutral optional encounter can count only when a damaging cast actually provokes it.
+	if not foe.is_empty() and (not foe.get("alive",false) or state.possessions.has(foe.id)):return
+	if hero.get("lineageMastery",{}).get("race")!=Evolution.race_of(hero):Evolution.normalize(hero)
+	var before:int=Evolution.rank(hero)
+	if Evolution.train(hero) and Evolution.rank(hero)>before and hero==_player:_lineage_rank_notice(hero)
+
+func _lineage_rank_notice(hero:Dictionary)->void:
+	var degree:int=Evolution.rank(hero)
+	_record("Maestria ancestral · Grau %d. %s"%[degree,"Retorne à sua cidade natal para escolher um caminho." if degree==1 else ("Magia suprema disponível com um caminho ativo." if degree==2 else "Seus poderes ancestrais atingiram o auge.")],"reward")
+
+func can_select_lineage(hero:Dictionary,cooldowns:Dictionary,spells:Dictionary)->bool:
+	if state.is_empty() or not _town() or state.mapId!=Content.HOMELANDS.city_for(Evolution.race_of(hero)):return false
+	if spells.values().any(func(cd):return float(cd)>0):return false
+	for key in ["combat","attack","skill","advanced","guard","evade"]:
+		if float(cooldowns.get(key,0))>0:return false
+	return true
+
+func select_lineage(id:String)->bool:
+	if not can_select_lineage(_player,state.cooldowns,state.classCooldowns) or not Evolution.select_path(_player,id):
+		_record("Escolha um caminho ancestral disponível na sua cidade natal, após todas as recargas.","info")
+		return false
+	_record("Caminho ancestral: "+Evolution.active(_player).name+".","reward")
+	return true

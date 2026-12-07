@@ -1,6 +1,15 @@
-# BRUMAVALE — 1.32.0: Despertar das Raças
+# BRUMAVALE — 1.33.0: Ascensão Ancestral
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.33.0 — Ascensão Ancestral
+
+- Duas especializações mortais para cada uma das 12 raças: 24 caminhos e 24 magias supremas exclusivas, sem classes fixas ou pactos. O personagem continua mortal e pode explorar sem escolher um caminho.
+- Maestria ancestral em três graus: nível 20 e 30 conjurações efetivas em combate; nível 30 e 80 conjurações; nível 40 e 160 conjurações. Magias falhas, curas fora de perigo e conjurações na cidade não contam. Não há gasto de XP nem bônus retroativos fictícios.
+- Escolha ou troque seu caminho em Menu → Habilidades na cidade natal, após todas as recargas. Apenas um ativo por vez. O progresso acumulado permanece. O caminho aumenta a eficácia de magias específicas em 8%/16%/24% (controle e invocação têm limites próprios); a suprema libera no grau II e melhora no grau III.
+- Demônios: Flagelo Infernal ou Dominador da Carne (possessão de até 9,5s no auge, apenas criaturas comuns). Mortos-vivos: Mestre das Ossadas (guardião fúnebre temporário) ou Ceifador de Almas. Demais raças têm caminhos próprios, como Guardião Elemental, Colosso de Basalto, Tecelão da Gravidade e Herança da Tormenta.
+- Botão Ascensão no segundo atalho do HUD; tecla 7 no teclado. Mostra a nova maestria e ambos os caminhos em Habilidades. Saves v14 permanecem compatíveis; o progresso novo começa em zero. Visitantes cooperativos têm maestria temporária independente da do anfitrião.
+- Não estabelece o panteão, deuses criadores ou origem divina dos poderes: essa história permanece aberta para criação conjunta.
 
 ## Novidades 1.32.0 — Despertar das Raças
 

@@ -17,6 +17,7 @@ const LootRules = preload("res://game/loot_rules.gd")
 const Biomes = preload("res://game/biomes.gd")
 const Classes = preload("res://game/class_rules.gd")
 const Lineages = preload("res://game/lineage_rules.gd")
+const Evolution = preload("res://game/lineage_advancement.gd")
 const Ancestry=preload("res://game/ancestry_rules.gd")
 const Trials = preload("res://game/trial_rules.gd")
 const Tracker = preload("res://game/quest_tracker.gd")
@@ -1038,6 +1039,13 @@ func _build_controls() -> void:
 		var button := _icon_button(spec[1],spec[2],_hotbar_action.bind(spec[0]),54)
 		_hotbar[spec[0]] = button
 		_combat.add_child(button)
+	var supreme:=_icon_button("Ascensão","power",_ascendance_slot,54)
+	_hotbar["ascendance"]=supreme
+	_combat.add_child(supreme)
+
+func _ascendance_slot()->void:
+	var spec:Dictionary=Evolution.signature(_state.get("player",{}))
+	if not spec.is_empty():_command("class_skill",spec.id)
 
 func _racial_slot()->void:
 	var race:String=_state.get("player",{}).get("avatar",{}).get("race","human")
@@ -1071,7 +1079,7 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 		var button:Button=_hotbar["class"+str(i)]
 		button.visible=i<list.size()
 		if i>=list.size():continue
-		var spec:Dictionary=list[i]
+		var spec:Dictionary=Evolution.ability(player,list[i].id)
 		var locked:bool=player.level<spec.level
 		var cooldown:float=float(state.get("classCooldowns",{}).get(spec.id,0))
 		button.text="Nv.%d"%spec.level if locked else ("%s %.0fs"%[spec.short,ceilf(cooldown)] if cooldown>0 else spec.short)
@@ -1079,7 +1087,7 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 		button.disabled=locked or cooldown>0 or float(cds.get("skill",0))>0 or player.mana<spec.cost or player.get("afflictions",{}).has("shock")
 		if spec.has("heal"):button.disabled=button.disabled or (player.hp>=player.maxHp and not (spec.get("cleanse",false) and (player.get("afflictions",{}).has("burn") or player.get("afflictions",{}).has("venom"))))
 		if spec.has("manaGain"):button.disabled=button.disabled or player.mana>=player.maxMana
-	var racial:=Ancestry.power(player.avatar.get("race","human"))
+	var racial:Dictionary=Evolution.ability(player,"racial_"+Evolution.race_of(player))
 	var racial_cd:float=float(state.get("classCooldowns",{}).get(racial.id,0))
 	var rb:Button=_hotbar.racial
 	rb.text=("%.0fs"%ceilf(racial_cd)) if racial_cd>0 else racial.short
@@ -1088,6 +1096,20 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 	rb.disabled=racial_cd>0 or float(cds.get("skill",0))>0 or player.mana<racial.cost or player.get("afflictions",{}).has("shock")
 	if racial.has("heal"):rb.disabled=rb.disabled or (player.hp>=player.maxHp and not (racial.get("cleanse",false) and (player.get("afflictions",{}).has("burn") or player.get("afflictions",{}).has("venom"))))
 	if racial.has("manaGain"):rb.disabled=rb.disabled or player.mana>=player.maxMana
+	var supreme:Button=_hotbar.ascendance
+	var ascendance:Dictionary=Evolution.signature(player)
+	var degree:int=Evolution.rank(player)
+	supreme.modulate=Color(Living.RACES[Evolution.race_of(player)].color).lightened(.35)
+	if ascendance.is_empty():
+		supreme.text="Ascensão"
+		supreme.disabled=true
+		supreme.tooltip_text="Magia suprema · escolha um caminho na cidade natal. Grau II: nível 30 e 80 conjurações em combate."
+	else:
+		var cd:float=float(state.get("classCooldowns",{}).get(ascendance.id,0))
+		supreme.text="%.0fs"%ceilf(cd) if cd>0 else ascendance.short
+		supreme.tooltip_text=ascendance.name+" · Grau "+str(degree)+" · %d mana · %.0fs · "%[ascendance.cost,ascendance.delay]+ascendance.desc
+		supreme.disabled=cd>0 or float(cds.get("skill",0))>0 or player.mana<ascendance.cost or player.get("afflictions",{}).has("shock")
+		if ascendance.has("heal"):supreme.disabled=supreme.disabled or (player.hp>=player.maxHp and not (ascendance.get("cleanse",false) and (player.get("afflictions",{}).has("burn") or player.get("afflictions",{}).has("venom"))))
 	var inv: Dictionary = player.get("inventory",{})
 	for slot in ["health","mana"]:
 		var num: int = int(inv.get(slot,0))+int(inv.get("greater_"+slot,0))
@@ -1362,7 +1384,7 @@ func _refresh_panel() -> void:
 		"identity":
 			signature += str([player.get("avatar"),player.get("raceChosen"),player.get("level"),player.get("localReputation"),_state.mapId])
 		"skills":
-			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch"),player.get("disciplines"),player.get("discipline")])
+			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch"),player.get("disciplines"),player.get("discipline"),player.get("lineageMastery"),_state.mapId,_state.get("classCooldowns",{}).values().any(func(cd):return float(cd)>0),float(_state.get("cooldowns",{}).get("combat",0))>0])
 		"map":
 			signature += str([_state.mapId,player.x,player.y,player.get("exploration"),_state.get("adventureSites"),player.get("trackedQuest"),quest,player.get("inventory"),player.get("sideQuests"),player.get("level")])
 		"professions":
@@ -1480,7 +1502,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("◎ Grupo online",toggle_panel.bind("coop")))
 			_panel_body.add_child(_button("Ativar som" if _state.get("muted",false) else "Silenciar som",_command.bind("sound")))
 			_panel_body.add_child(_wrap("Toque no chão para andar. Toque em alguém para conversar, num monstro para atacar ou num prêmio para coletar."))
-			_panel_body.add_child(_wrap("Teclado · WASD ou setas para andar, clique no inimigo para atacar, 1–6 para magias raciais, E para interagir, B para a mochila, J para o diário, H/N para poções e U para a runa.", 13, QUIET))
+			_panel_body.add_child(_wrap("Teclado · WASD ou setas para andar, clique no inimigo para atacar, 1–6 para magias raciais, 7 para a magia suprema, E para interagir, B para a mochila, J para o diário, H/N para poções e U para a runa.", 13, QUIET))
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
 			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
 			_panel_body.add_child(_button("Salvar e voltar ao início", _command.bind("return_menu")))
@@ -1525,11 +1547,14 @@ func _render_skills(player: Dictionary) -> void:
 	var race:String=player.avatar.get("race","human")
 	_panel_body.add_child(_label(Living.RACES[race].name+" · "+Lineages.tradition(race),20,GOLD,true))
 	_panel_body.add_child(_wrap("Toque no inimigo para atacar com a arma equipada. Toque no chão para andar sem perder o alvo. As magias são próprias da raça e liberadas por nível, independentemente da arma.",13,QUIET))
-	for spec in Lineages.skills(race):
+	_render_lineage_evolution(player)
+	_panel_body.add_child(_label("Magias da raça",18,GOLD,true))
+	for base in Lineages.skills(race):
+		var spec:Dictionary=Evolution.ability(player,base.id)
 		var card:=_entry_body(_panel_body,GOLD if level>=spec.level else Color("899678"))
 		card.add_child(_wrap(("%s · "%("✓" if level>=spec.level else "Nv.%d"%spec.level))+spec.name,15,GOLD))
 		card.add_child(_wrap("%s · %d mana · %.1fs de recarga"%[spec.desc,spec.cost,spec.delay],13,QUIET))
-	var racial:=Ancestry.power(player.avatar.race)
+	var racial:Dictionary=Evolution.ability(player,"racial_"+race)
 	_panel_body.add_child(_label("Dom inato · "+Living.RACES[player.avatar.race].name,18,GOLD,true))
 	_panel_body.add_child(_wrap(racial.name+" · "+racial.desc+" · %d mana · %.0fs de recarga"%[racial.cost,racial.delay],14,GOLD))
 	_panel_body.add_child(_label("Maestria de equipamentos",18,GOLD,true))
@@ -2961,3 +2986,35 @@ func _render_civilizations(player:Dictionary)->void:
 			var hp:int=Biomes.spawn_hp(Content.MAPS[spec.map],{"type":role[0],"rank":spec.rank,"optional_encounter":true} if i==2 else {"type":role[0]},Content.ENEMY_TYPES[role[0]])
 			card.add_child(_wrap(role[1]+" · %d PV · "%hp+Rules.element_name(Rules.attack_element(role[0])),13))
 		card.add_child(_wrap("Troféu: "+Content.ITEMS[spec.trophy].name,13,GOLD))
+
+func _render_lineage_evolution(player:Dictionary)->void:
+	var race:String=Evolution.race_of(player)
+	var degree:int=Evolution.rank(player)
+	var uses:int=Evolution.practice(player)
+	var selected:String=Evolution.selected(player)
+	var home:String=Content.HOMELANDS.city_for(race)
+	var home_name:String=Content.MAPS[home].name
+	_panel_body.add_child(_label("✧ Despertar ancestral",20,GOLD,true))
+	var status_card:=_entry_body(_panel_body,Color(Living.RACES[race].color))
+	status_card.add_child(_wrap("Grau %d/3 · %s"%[degree,"Sem caminho" if selected.is_empty() else Evolution.active(player).name],16,GOLD))
+	status_card.add_child(_wrap("Evolua com magias raciais em combate, sem pactos ou gasto de XP. Escolha um caminho em "+home_name+". Troque de caminho na cidade natal, fora de combate e sem recargas.",13,QUIET))
+	var next:int=mini(2,degree)
+	_practice_bar(status_card,mini(uses,Evolution.PRACTICE[next]),Evolution.PRACTICE[next],"Conjurações confirmadas",degree>=3)
+	status_card.add_child(_wrap("Grau I: Nv. 20 / 30 usos · Grau II: Nv. 30 / 80 usos · Grau III: Nv. 40 / 160 usos.",12,QUIET))
+	if degree>=1:
+		status_card.add_child(_wrap("Poderes do caminho: +%d%% de força/duração (controle e lacaios têm limites próprios)."%[degree*8]+(" Suprema aprimorada." if degree>=3 else ""),13,GOLD))
+	var cds:Dictionary=_state.get("cooldowns",{})
+	var can_change:bool=degree>=1 and _state.get("mapId")==home and not _state.get("classCooldowns",{}).values().any(func(cd):return float(cd)>0)
+	for key in ["combat","attack","skill","advanced","guard","evade"]:
+		if float(cds.get(key,0))>0:can_change=false
+	for id in Evolution.options(race):
+		var path:Dictionary=Evolution.options(race)[id]
+		var active:bool=selected==id
+		var card:=_entry_body(_panel_body,GOLD if active else Color("899678"))
+		card.add_child(_wrap(("✓ " if active else "")+path.name,17,GOLD))
+		card.add_child(_wrap("Aprimora: "+Evolution.boosted_names(race,path)+".",13,QUIET))
+		card.add_child(_wrap("Suprema · Grau II: "+path.signature.name,15,GOLD))
+		card.add_child(_wrap(path.signature.desc+" · %d mana · %.0fs de recarga."%[path.signature.cost,path.signature.delay],13,QUIET))
+		var pick:=_button("✓ Caminho ativo" if active else ("Escolher caminho" if can_change else "Bloqueado · Grau I / Cidade natal"),_command.bind("select_lineage",id),35)
+		pick.disabled=active or not can_change
+		card.add_child(pick)

@@ -84,7 +84,13 @@ const RACES = {
 			"lore": 3
 		},
 		"color": "#ead795"
-	}
+	},
+	"orc":{"resists":{},"move":1.0,"name":"Orc","symbol":"⚔","description":"Clãs do bosque. +2 Presença, +1 Sobrevivência. Sem restrição de classe.","checks":{"presence":2,"survival":1},"color":"#8da66b","skin":"#789460"},
+	"goblin":{"resists":{},"move":1.0,"name":"Goblin","symbol":"◇","description":"Povo das galerias. +2 Saber, +1 Sobrevivência.","checks":{"lore":2,"survival":1},"color":"#b4ad6c","skin":"#a1a35c"},
+	"troll":{"resists":{},"move":1.0,"name":"Troll","symbol":"◆","description":"Povo dos brejos. +3 Sobrevivência.","checks":{"survival":3},"color":"#73a49a","skin":"#638f84"},
+	"undead":{"resists":{},"move":1.0,"name":"Morto-vivo","symbol":"☠","description":"Morto consciente. +2 Saber, +1 Presença.","checks":{"lore":2,"presence":1},"color":"#b8a4c9","skin":"#c5c5b9"},
+	"dragonkin":{"resists":{},"move":1.0,"name":"Dracônico","symbol":"▲","description":"Descendente humanoide de dragões, não um dragão verdadeiro. +2 Presença, +1 Saber.","checks":{"presence":2,"lore":1},"color":"#a6c7db","skin":"#788eaf"},
+	"demon":{"resists":{},"move":1.0,"name":"Demônio","symbol":"♦","description":"Demônio livre, não obrigado a servir um Primordial. +2 Presença, +1 Saber.","checks":{"presence":2,"lore":1},"color":"#bf897e","skin":"#b66e70"}
 }
 
 const QUESTS = {

@@ -59,7 +59,7 @@ func _run() -> void:
 	var new_enemies := 0
 	for map_id in Content.MAPS:
 		var map: Dictionary = Content.MAPS[map_id]
-		if map.has("root_region"):
+		if map.has("root_region") and not map.get("public_city",false):
 			new_maps += 1
 			new_enemies += map.base_enemy_count
 			check(not map.exits.is_empty(),"every new floor has an ungated return: "+map_id)
@@ -104,7 +104,7 @@ func _run() -> void:
 		if Content.MAPS[id].has("root_region"): v5.worlds.erase(id)
 	check(model.restore(JSON.stringify(v5)),"v5 migration")
 	check(model.state.player.gold==73 and model.state.player.mastery.sword==3,"old progress preserved")
-	check(model.save().worlds.size()==32,"new maps initialized")
+	check(model.save().worlds.size()==43,"new maps initialized")
 	# Actual travel through the cave entrance and exploration tools.
 	enter("cave")
 	touch("amber_stair")

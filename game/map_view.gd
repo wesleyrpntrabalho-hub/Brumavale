@@ -47,6 +47,15 @@ func _draw() -> void:
 			var a := Vector2(m.world_pos[0]/9.0,m.world_pos[1]/4.0) * (size-Vector2(48,36)) + Vector2(24,18)
 			draw_circle(a,7 if id == region else 5,Color("#f5d78a") if id == region else (Color(m.color) if discovered.has(id) else Color("#43504f")))
 			draw_string(ThemeDB.fallback_font,a+Vector2(-4,-9),str(C.MAPS.keys().find(id)+1),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
+		var clusters:Dictionary={}
+		for race in C.HOMELANDS.BIRTHPLACES:
+			var city:String=C.HOMELANDS.city_for(race)
+			var m:Dictionary=C.MAPS[city]
+			var parent:Dictionary=C.MAPS[m.get("root_region",city)]
+			var p:=Vector2(parent.world_pos[0]/9.0,parent.world_pos[1]/4.0)*(size-Vector2(48,36))+Vector2(24,18)
+			var count:int=int(clusters.get(parent.id,0))
+			clusters[parent.id]=count+1
+			draw_circle(p+Vector2(10+count*7,6),3,Color(C.LORE.RACES[race].color))
 	else:
 		var m: Dictionary = C.MAPS[map_id]
 		var area := Rect2i(0,0,m.width,m.height)

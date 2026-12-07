@@ -59,6 +59,7 @@ func _run()->void:
 	check(model.restore(JSON.stringify(old)),"v9 migration")
 	p=model.state.player
 	check(model.save().version==14 and p.adventure.active.is_empty() and p.level==1 and p.avatar.race=="sylvan","migration preserves character")
+	go(model,"village")
 	var steps:int=p.adventure.remaining
 	for i in 10: model.tick(0.12)
 	check(p.adventure.remaining==steps,"idling cannot generate events")
@@ -195,7 +196,7 @@ func _run()->void:
 	for id in C.MAPS:
 		p.adventure=A.fresh(632+maps_tested)
 		go(model,id)
-		if id=="home":
+		if id=="home" or C.MAPS[id].get("public_city",false):
 			check(not model._generate_adventure(),"no encounters in private refuge")
 			continue
 		if not model._generate_adventure():

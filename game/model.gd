@@ -55,9 +55,10 @@ var _trial_enemy:Dictionary={}
 func start(avatar: Dictionary) -> void:
 	var hero: Dictionary = _normalize_avatar(avatar)
 	var spec: Dictionary = Content.CLASSES[hero.classId]
-	var spawn: Dictionary = Content.MAPS.village.start
+	var birthplace: String = Content.HOMELANDS.city_for(hero.race) if avatar.has("race") else "village"
+	var spawn: Dictionary = Content.MAPS[birthplace].start
 	var player: Dictionary = {
-		"avatar": hero, "raceChosen": true, "x": spawn.x, "y": spawn.y, "facing": "down",
+		"avatar": hero, "raceChosen": true, "birthplace":birthplace, "x": spawn.x, "y": spawn.y, "facing": "down",
 		"hp": spec.hp, "maxHp": spec.hp, "mana": spec.mana, "maxMana": spec.mana,
 		"level": 1, "xp": 0, "nextXp": _level_threshold(1), "gold": 14,
 		"inventory": {spec.weapon: 1, "vest": 1, "health": 3, "mana": 1},
@@ -68,9 +69,9 @@ func start(avatar: Dictionary) -> void:
 	for id in Content.MAPS:
 		worlds[id] = {"enemies": _map_spawns(Content.MAPS[id]), "loot": []}
 	_load_state({
-		"mapId": "village", "player": player, "worlds": worlds, "nextLootId": 1,
+		"mapId": birthplace, "player": player, "worlds": worlds, "nextLootId": 1,
 		"quest": {"title": QUEST_TITLE, "stage": "available", "kills": 0, "bossDefeated": false, "expeditions": {}, "huntHistory": {}},
-		"log": [{"text": "Você chegou a Brumavale.", "kind": "info"}],
+		"log": [{"text": "Você iniciou sua jornada em "+Content.MAPS[birthplace].name+".", "kind": "info"}],
 	})
 
 
@@ -969,6 +970,8 @@ func _update_quest() -> void:
 
 	if _terrain.has("explore_hint"):
 		_quest.objective = str(_terrain.explore_hint)
+	if _quest.stage=="available" and (state.mapId==_player.get("birthplace") and state.mapId!="village" or _terrain.get("public_city",false)):
+		_quest.objective="Explore sua origem ou siga a caravana ao Vale para falar com Amara."
 
 
 func _add_item(id: String, amount: int) -> void:
@@ -1586,10 +1589,11 @@ func _lose_fight() -> void:
 	_player.stamina = 100.0
 	_player.afflictions.clear()
 	_player.wardTime = 0.0
-	_destination("village", Content.MAPS.village.start)
-	_record("Você desmaiou e perdeu %d moedas." % loss if loss > 0 else "Você desmaiou e voltou à vila.")
-	var message = "Você recuperou vida e mana. Perdeu %d moedas na fuga." % loss if loss > 0 else "Você recuperou vida e mana ao voltar à vila."
-	_open_notice("dialog", "De volta à vila", message)
+	var birthplace: String=_player.get("birthplace","village")
+	_destination(birthplace, Content.MAPS[birthplace].start)
+	_record("Você desmaiou e perdeu %d moedas." % loss if loss > 0 else "Você desmaiou e voltou à cidade natal.")
+	var message = "Você recuperou vida e mana. Perdeu %d moedas na fuga." % loss if loss > 0 else "Você recuperou vida e mana ao voltar à cidade natal."
+	_open_notice("dialog", "De volta a "+Content.MAPS[birthplace].name, message)
 
 
 func _enemy_cell_free(point:Vector2i,enemy:Dictionary,home:Vector2i,leash:int)->bool:
@@ -1923,6 +1927,8 @@ func _hunt_supply(id: String) -> void:
 
 
 func _prepare_player(player: Dictionary) -> void:
+	var origin: String=str(player.get("birthplace","village"))
+	player.birthplace=origin if origin=="village" or origin in Content.HOMELANDS.BIRTHPLACES.values() else "village"
 	var tracked:Variant=player.get("trackedQuest","")
 	player.trackedQuest=tracked if tracked is String and Tracker.valid_id(tracked) else ""
 	_prepare_living_player(player)
@@ -3681,7 +3687,7 @@ func _adventure_tile(origin: Vector2i, minimum: int, maximum: int, blocked: Dict
 
 func _adventure_step() -> void:
 	var data: Dictionary=_player.adventure
-	if not data.active.is_empty() or state.mapId=="home" or state.notice!=null or _action.get("kind","")=="attack": return
+	if not data.active.is_empty() or state.mapId=="home" or _terrain.get("public_city",false) or state.notice!=null or _action.get("kind","")=="attack": return
 	if int(_terrain.get("min_level",1))>int(_player.level)+3: return
 	var token: String="%s:%d,%d" % [state.mapId,_player.x,_player.y]
 	if token in data.recent: return
@@ -3695,7 +3701,7 @@ func _adventure_step() -> void:
 
 func _generate_adventure() -> bool:
 	var data: Dictionary=_player.adventure
-	if not data.active.is_empty() or state.mapId=="home": return false
+	if not data.active.is_empty() or state.mapId=="home" or _terrain.get("public_city",false): return false
 	var random:=Adventure.rng(data,17)
 	var base_blocked:=_adventure_forbidden()
 	var start:=_point(_player)

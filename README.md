@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.27.0: Carne e Bruma
+# BRUMAVALE — 1.28.0: Povos e Territórios
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.28.0 — Povos e Territórios
+
+- Doze raças jogáveis, independentes da classe: humanos, silvanos, pétreos, velados, mareanos, astrais, orcs, goblins, trolls, mortos-vivos, dracônicos e demônios. As novas ancestralidades possuem aparência própria.
+- Cada personagem novo nasce em sua cidade natal e renasce nela. Dez novos mapas de cidades, dois centros já existentes e um entreposto central de caravanas; 43 mapas no total. As cidades têm distritos, moradores, mercadores e rotas públicas para as regiões ancestrais.
+- Atlas e destinos de viagem incluem as cidades natais. A rota segura via caravanas conecta todos os povos à campanha original da Vila do Vale. Personagens existentes preservam localização e progresso.
+- Dracônicos são humanoides; dragões verdadeiros permanecem criaturas distintas, com jovens menores e adultos maiores. Povos livres não se confundem com inimigos de suas famílias.
+- Nomes das novas cidades são sugestões de trabalho; a história, os soberanos e as guerras ainda serão desenvolvidos em conjunto. [Atlas e conflitos](docs/lore/atlas-e-conflitos.md).
 
 ## Novidades 1.27.0 — Carne e Bruma
 

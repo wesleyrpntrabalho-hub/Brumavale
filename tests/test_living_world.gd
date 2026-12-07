@@ -66,7 +66,7 @@ func _run()->void:
 		var probe:Dictionary={"avatar":avatar,"equipment":{},"affixes":{},"bonusResists":{}}
 		for el in Living.RACES[id].resists:
 			check(is_equal_approx(Rules.resistance(probe,el,C.ITEMS),float(Living.RACES[id].resists[el])),"racial elemental profile "+id+" "+el)
-	check(sprites.size()==6,"six ancestries")
+	check(sprites.size()==12,"twelve ancestries")
 	while p.level<65: model._award_xp(p.nextXp-p.xp)
 	var base:=model.save()
 	var visited:int=0
@@ -185,14 +185,16 @@ func _run()->void:
 	main.set_process(false)
 	main.audio.muted=true
 	await process_frame
-	check(main.ui._race_buttons.size()==6,"six creator options")
+	check(main.ui._race_buttons.size()==12,"twelve creator options")
 	main.ui._select_race("sylvan")
 	check(main.ui._avatar.race=="sylvan" and main.ui._race_buttons.sylvan.button_pressed,"creator selection")
 	main._start_game(main.ui._avatar)
+	check(main.model.state.mapId==C.HOMELANDS.city_for("sylvan"),"creator homeland spawn")
 	main.ui.toggle_panel("identity")
 	main._process(0.0)
 	check(main.ui._active_panel=="identity","identity accessible")
 	main.ui._close_panel()
+	go(main.model,"village")
 	check(touch(main.model,main.model._find_id(C.MAPS.village.npcs,"story_village")),"story UI")
 	main._process(0.01)
 	check(main.ui._notice.get("choices",[]).size()==2,"dialog choices visible")

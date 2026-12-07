@@ -240,7 +240,7 @@ static func detail_row(map: Dictionary, x: int,y: int) -> int:
 		if t=="W" and seed<28 and token(map,x,y+1) not in ["H","W","D"]: return 7
 		return -1
 	if t in [".",",","*"]:
-		if map.id in ["village","harbor","capital","home"]:
+		if map.id in ["village","harbor","capital","home"] or map.get("public_city",false):
 			if token(map,x,y-1) in ["W","D"] and seed<34: return 9
 			if t=="," and seed<20: return 8
 		elif map.get("weather","") in ["mist","rain","clear","coast"] and seed<9: return 8

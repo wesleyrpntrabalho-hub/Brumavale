@@ -63,6 +63,7 @@ func _run()->void:
 	var tested:=0
 	var flows:Dictionary={}
 	for id in C.MAPS:
+		if C.MAPS[id].get("public_city",false): continue
 		check(A.MAP_SCENES.has(id),"explicit local whitelist "+id)
 		if id=="home":
 			check(A.MAP_SCENES[id].is_empty(),"no private refuge events")

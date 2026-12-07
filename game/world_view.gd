@@ -170,6 +170,9 @@ func interaction_tile(point: Vector2) -> Vector2i:
 				var boss: bool = actor.data.get("elite",false) or actor.data.get("rare",false) or _is_boss(actor.data.get("type",""))
 				var half_width := 22.0 if boss else 15.0
 				var height := 38.0 if boss else 29.0
+				var scale_factor:=_dragon_scale(str(actor.data.get("type","")))
+				half_width*=scale_factor
+				height*=scale_factor
 				hitbox = Rect2(foot - Vector2(half_width, height), Vector2(half_width * 2.0, height + 2.0))
 			_:
 				continue
@@ -553,6 +556,25 @@ func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Textur
 			for i in 5:
 				image.set_pixel(22+i,8+absi(i-2),pigment)
 			image.fill_rect(Rect2i(23,7,2,4),Color("#fff2b8"))
+		"orc","goblin","troll":
+			for side in [-1,1]:
+				for i in (4 if ancestry=="troll" else (5 if ancestry=="goblin" else 3)):
+					image.fill_rect(Rect2i(24+side*(9+i)-1,13-i,2,2),skin.darkened(.22))
+				if direction==0 and ancestry!="goblin":
+					image.fill_rect(Rect2i(24+side*5,16,2,5 if ancestry=="troll" else 3),Color("#d9d3ad"))
+		"undead":
+			if direction==0:
+				for side in [-1,1]:
+					image.fill_rect(Rect2i(24+side*4-1,12,3,3),Color("#33303c"))
+					image.set_pixel(24+side*4,13,pigment)
+				for x in [20,23,26]: image.fill_rect(Rect2i(x,18,1,3),Color("#55505a"))
+		"dragonkin","demon":
+			for side in [-1,1]:
+				for i in 5:
+					image.fill_rect(Rect2i(24+side*(8+i)-1,8-i,2,3),pigment.darkened(.42 if ancestry=="demon" else .18))
+				image.set_pixel(24+side*12,4,pigment.lightened(.25))
+			if direction==0 and ancestry=="dragonkin":
+				for x in [18,21,26,29]: image.fill_rect(Rect2i(x,16,2,2),skin.darkened(.3))
 	if _hero_textures.size() >= 128:
 		_hero_textures.clear()
 	var texture := ImageTexture.create_from_image(image)
@@ -720,9 +742,9 @@ func _draw_prop(foot: Vector2, token: String, seed: int) -> void:
 	_draw_atlas(SCENERY, foot, frame, int(PROP_IDS[token]), tint)
 
 
-func _draw_atlas(atlas: Texture2D, foot: Vector2, column: int, row: int, tint := Color.WHITE) -> void:
+func _draw_atlas(atlas: Texture2D, foot: Vector2, column: int, row: int, tint := Color.WHITE, magnify:=1.0) -> void:
 	var frame := Rect2(Vector2(column * 96, row * 96), Vector2(96, 96))
-	var destination := Rect2(foot - Vector2(24, 35), Vector2(48,48))
+	var destination := Rect2(foot - Vector2(24, 35)*magnify, Vector2(48,48)*magnify)
 	if atlas==ENEMIES:
 		for offset in [Vector2(-0.75,0),Vector2(0.75,0),Vector2(0,0.75)]:
 			_overlay.draw_texture_rect_region(atlas,Rect2(destination.position+offset,destination.size),frame,Color("#172128"))
@@ -749,7 +771,10 @@ func _draw_npc(foot: Vector2, npc: Dictionary) -> void:
 	if npc.has("city_role"):
 		appearance=MERCHANT.duplicate()
 		appearance.tunic=npc.color
-		if npc.id in ["vale_guard","vale_armorer","vale_smith"]: appearance.classId="guardian"
+		if npc.has("race"):
+			appearance.race=npc.race
+			appearance.skin=npc.get("skin","#c78662")
+		if npc.id in ["vale_guard","vale_armorer","vale_smith"] or npc.get("city_role")=="Guarda": appearance.classId="guardian"
 		elif npc.id=="vale_bowyer": appearance.classId="scout"
 	_draw_hero(foot, appearance, "down", 0)
 	if npc.has("city_role"):
@@ -848,6 +873,14 @@ func _draw_danger_tiles()->void:
 			_overlay.draw_rect(Rect2(rect.position+Vector2(5,5),Vector2(4,4)),Color("#ffc38388"))
 
 
+func _dragon_scale(id:String)->float:
+	match id:
+		"dragon_young": return 0.85
+		"dragon_drake": return 1.65
+		"frost_drake","night_dragon": return 1.8
+	return 1.0
+
+
 func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var enemy_kind := str(enemy.get("type", "mushling"))
 	var targeted: bool = enemy.get("id") == _state.get("targetId")
@@ -867,7 +900,7 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var row: int = Visuals.monster_row(str(enemy.get("art_type",enemy_kind)))
 	if row>=0:
 		_shadow(foot,10.0 if boss else 7.0)
-		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),Color("#c19269") if enemy.has("legendaryEvent") else (Color("#dcb3ff") if rare else (Color("#d2a3ef") if elite else (Color.WHITE.lerp(Biomes.color(enemy),0.28) if challenge else Color.WHITE))))
+		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),Color("#c19269") if enemy.has("legendaryEvent") else (Color("#dcb3ff") if rare else (Color("#d2a3ef") if elite else (Color.WHITE.lerp(Biomes.color(enemy),0.28) if challenge else Color.WHITE))),_dragon_scale(enemy_kind))
 	else:
 		var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
 		_draw_new_monster(foot,spec,boss,frame)
@@ -915,7 +948,7 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 		_overlay.draw_string(ThemeDB.fallback_font,meter.position+Vector2(-22,-3),label,HORIZONTAL_ALIGNMENT_CENTER,70,8,Color("#ffd6a4"))
 	if targeted or enemy.hp < enemy.maxHp:
 		var width := 22.0 if boss else 15.0
-		var bar := Rect2(foot - Vector2(width / 2, 40.0 if boss else 24.0), Vector2(width, 3))
+		var bar := Rect2(foot - Vector2(width / 2, (40.0 if boss else 24.0)*_dragon_scale(enemy_kind)), Vector2(width, 3))
 		var fraction := clampf(float(enemy.hp) / maxf(1.0, float(enemy.maxHp)), 0.0, 1.0)
 		_overlay.draw_rect(bar, Color("#211c24"))
 		_overlay.draw_rect(Rect2(bar.position + Vector2.ONE, Vector2((width - 2.0) * fraction, 1)), Color("#d8585b"))
@@ -1578,6 +1611,13 @@ func _draw_feature(foot: Vector2, data: Dictionary) -> void:
 				_overlay.draw_rect(Rect2(origin+Vector2(-9,-18),Vector2(18,19)),metal,false,2)
 				for i in [-5,0,5]: _overlay.draw_rect(Rect2(origin+Vector2(i,-16),Vector2(2,15)),Color("#827784"))
 				_overlay.draw_rect(Rect2(origin+Vector2(-2,-8),Vector2(4,4)),gold if not used else Color("#8be0bb"))
+			elif mode=="road":
+				_overlay.draw_rect(Rect2(origin+Vector2(-6,-14),Vector2(3,14)),Color("#70533b"))
+				_overlay.draw_rect(Rect2(origin+Vector2(-8,-15),Vector2(15,7)),Color("#8d7150"))
+				_overlay.draw_rect(Rect2(origin+Vector2(-8,-15),Vector2(15,1)),gold)
+				_overlay.draw_line(origin+Vector2(-4,-11),origin+Vector2(4,-11),gold,2)
+				_overlay.draw_line(origin+Vector2(1,-13),origin+Vector2(4,-11),gold,1)
+				_overlay.draw_line(origin+Vector2(4,-11),origin+Vector2(1,-9),gold,1)
 			elif mode=="rope":
 				_overlay.draw_circle(origin-Vector2(0,4),8,metal)
 				_overlay.draw_circle(origin-Vector2(0,4),6,dark)
@@ -1770,8 +1810,8 @@ func accepts_map_input(point: Vector2) -> bool:
 
 # Rendering-only atmosphere; does not persist to save data.
 func _regional_horror(id: String, weather: String) -> float:
-	if id in ["village", "home"]:
-		return 0.08
+	if id in ["village", "home"] or CONTENT.MAPS.get(id,{}).get("public_city",false):
+		return 0.08 if weather not in ["cave","ash"] else 0.25
 	if id.contains("eclipse") or id.contains("void") or id.contains("crypt") or id.contains("root_vault"):
 		return 0.88
 	if weather in ["cave", "ash"] or id.contains("ruins"):

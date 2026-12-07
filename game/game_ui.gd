@@ -739,6 +739,7 @@ func _randomize_appearance() -> void:
 
 func _select_race(id: String) -> void:
 	_avatar.race=id
+	_avatar.skin=Living.RACES[id].get("skin","#c78662")
 	_update_creator()
 
 
@@ -757,7 +758,7 @@ func _update_creator() -> void:
 		for i in APPEARANCE_CHOICES[key].size():
 			if APPEARANCE_CHOICES[key][i][0]==_avatar[key]: _style_options[key].select(i)
 	for id in _race_buttons: _race_buttons[id].set_pressed_no_signal(id==_avatar.race)
-	_race_description.text=Living.RACES[_avatar.race].description
+	_race_description.text=Living.RACES[_avatar.race].description+"\nCidade natal: "+Content.MAPS[Content.HOMELANDS.city_for(_avatar.race)].name
 	for id in _class_buttons:
 		_class_buttons[id].set_pressed_no_signal(id == _avatar.classId)
 	for swatch in _swatches:
@@ -1603,10 +1604,19 @@ func _render_map(player: Dictionary) -> void:
 		card.add_child(_wrap("%02d · %s · Nv. %d–%d · %s" % [index,m.name,m.min_level,m.max_level,"explorada" if player.discovered.has(id) else "desconhecida"],13,GOLD if id == _state.mapId else QUIET))
 		_travel_button(card,id)
 
+	_panel_body.add_child(_label("Cidades e territórios dos povos",17,GOLD,true))
+	for id in Content.HOMELANDS.BIRTHPLACES:
+		var city: String=Content.HOMELANDS.city_for(id)
+		var card:=_entry_body(_panel_body,Color(Living.RACES[id].color))
+		card.add_child(_wrap(Living.RACES[id].name+" · "+Content.MAPS[city].name+" · Cidade segura · "+Content.MAPS[Content.MAPS[city].get("root_region",city)].name,14,GOLD))
+		_travel_button(card,city)
+	var caravan:=_entry_body(_panel_body)
+	caravan.add_child(_wrap(Content.MAPS[Content.HOMELANDS.HUB].name+" · Todas as cidades",14,GOLD))
+	_travel_button(caravan,Content.HOMELANDS.HUB)
 	_panel_body.add_child(_label("Andares descobertos",17,GOLD,true))
 	for id in Content.MAPS:
 		var m: Dictionary = Content.MAPS[id]
-		if m.has("root_region") and player.discovered.has(id):
+		if m.has("root_region") and not m.get("public_city",false) and player.discovered.has(id):
 			var card:=_entry_body(_panel_body)
 			card.add_child(_wrap("%s · Nv. %d–%d" % [_floor_name(m),m.min_level,m.max_level],13,GOLD if id==_state.mapId else QUIET))
 			_travel_button(card,id)
@@ -1650,7 +1660,7 @@ func _render_exploration(player: Dictionary) -> void:
 	var opened := 0
 	for id in Content.MAPS:
 		var m: Dictionary = Content.MAPS[id]
-		if m.has("root_region"):
+		if m.has("root_region") and not m.get("public_city",false):
 			total += 1
 			if player.discovered.has(id): found += 1
 		for f in m.get("features",[]):
@@ -1674,7 +1684,7 @@ func _render_exploration(player: Dictionary) -> void:
 		if f.has("flag"): requirement = " · "+("Aberta" if flags.get(f.flag,false) else "Enigma pendente")
 		var discovered: bool = player.discovered.has(f.to)
 		var entry := _entry_body(_panel_body)
-		entry.add_child(_wrap("%s → %s" % [f.name,_floor_name(Content.MAPS[f.to]) if discovered else "Local desconhecido"],14,GOLD))
+		entry.add_child(_wrap("%s → %s" % [f.name,_floor_name(Content.MAPS[f.to]) if discovered or f.get("public",false) else "Local desconhecido"],14,GOLD))
 		entry.add_child(_wrap("%d, %d%s" % [f.x+1,f.y+1,requirement],13,QUIET))
 
 
@@ -2331,7 +2341,7 @@ func _render_chronicles(p: Dictionary) -> void:
 		var entry:=_entry_body(_panel_body)
 		entry.add_child(_wrap(map.name,15,GOLD))
 		entry.add_child(_wrap(map.history,13))
-		if not Biomes.REGIONS[id].species.is_empty():
+		if Biomes.REGIONS.has(id) and not Biomes.REGIONS[id].species.is_empty():
 			var names:=PackedStringArray()
 			for species in Biomes.REGIONS[id].species: names.append(Content.ENEMY_TYPES[species].name)
 			entry.add_child(_wrap("Fauna: "+", ".join(names),13,QUIET))
@@ -2510,6 +2520,7 @@ func _render_identity(player: Dictionary) -> void:
 	var ancestry: Dictionary=Lore.race(player.avatar)
 	_panel_body.add_child(_label(ancestry.symbol+"  "+ancestry.name,24,Color(ancestry.color),true))
 	_panel_body.add_child(_wrap(ancestry.description,15,QUIET))
+	_panel_body.add_child(_wrap("Cidade natal: "+Content.MAPS[player.get("birthplace","village")].name,14,GOLD))
 	_panel_body.add_child(_wrap("Nível %d · %s · Ataque %d · Defesa %d" % [player.level,Content.CLASSES[player.avatar.classId].name,player.attack,player.defense],14,GOLD))
 	_panel_body.add_child(_label("Testes de aventura · d20",18,GOLD,true))
 	for key in Lore.CHECKS:

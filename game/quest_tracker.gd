@@ -220,7 +220,7 @@ static func _travel(state:Dictionary,map_id:String)->Dictionary:
 	var m:Dictionary=C.MAPS[map_id]
 	var p:Dictionary=state.player
 	var e:=_entry("travel:"+map_id,"Viagem a "+m.name,"Destino livre",map_id,"available","Viaje até a região escolhida.",m.min_level)
-	if (map_id=="home" and not p.get("house",false)) or (m.has("root_region") and not p.discovered.has(map_id)):
+	if (map_id=="home" and not p.get("house",false)) or (m.has("root_region") and not m.get("public_city",false) and not p.discovered.has(map_id)):
 		e.status="locked"
 		e.hint="Descubra ou desbloqueie este local antes de traçar a rota."
 	elif state.mapId==map_id:
@@ -275,7 +275,7 @@ static func _edges(map_id:String,p:Dictionary,allow_blocked:bool)->Array[Diction
 	for f in m.features:
 		if f.kind!="passage": continue
 		# A passage is eligible only after being observed, or actually opened.
-		if not flags.get(f.id,false) and (f.get("secret",false) or not seen(p,map_id,point(f))): continue
+		if not f.get("public",false) and not flags.get(f.id,false) and (f.get("secret",false) or not seen(p,map_id,point(f))): continue
 		var requirements:PackedStringArray=[]
 		for key in ["tool","key"]:
 			if f.has(key) and not p.inventory.has(f[key]): requirements.append(C.ITEMS[f[key]].name)

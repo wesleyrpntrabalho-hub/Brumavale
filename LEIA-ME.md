@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.25.0: Vocação e Raças
+# BRUMAVALE — 1.26.0: Civilizações e Criaturas
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## Novidades 1.26.0 — Civilizações e Criaturas
+
+- Seis núcleos territoriais opcionais: Posto dos Goblins (Mina do Breu), Acampamento dos Orcs (floresta), Reduto Troll (pântano), Necrópole (cripta), Ninho Dracônico (região gelada) e Reduto Demoníaco (Eclipse). Cada um possui marco visual, dois adversários comuns e um líder local de rank General ou Comandante.
+- 12 novas espécies, 18 novos encontros permanentes, 48 quadros animados originais e seis troféus únicos sem bônus de poder. Cada família tem afinidades e padrões de combate próprios. A primeira vitória sobre o líder entrega o troféu diretamente; o líder pode voltar sem repetir o troféu.
+- Menu → Civilizações e territórios: localização, descoberta, hierarquia local, PV, elemento e histórico de vitória. Os marcos aparecem no mapa local após revelar o setor. Territórios separados da campanha e dos eventos.
+- Nenhuma nova origem, aliança, guerra, nome de soberano ou versão oficial da história foi estabelecida. Os núcleos são a base jogável para a futura criação conjunta do enredo.
+- Preserva saves v14 anteriores, 300 quadros de sprites existentes, mapas e combate da 1.25.0. Os novos inimigos são anexados aos registros, sem reiniciar derrotas ou ferimentos antigos.
 
 ## Novidades 1.25.0 — Vocação e Raças
 

@@ -21,7 +21,7 @@ func _run() -> void:
 	var species: Dictionary={}
 	var elite_families: Dictionary={}
 	var saved: Dictionary=model.save()
-	check(C.ENEMY_TYPES.size()==75 and B.NEW_SPECIES.size()==20 and B.FAMILIES.size()==9 and B.REGIONS.size()==32,"20 species, 9 families, 32 maps")
+	check(C.ENEMY_TYPES.size()==87 and B.NEW_SPECIES.size()==20 and B.FAMILIES.size()==9 and B.REGIONS.size()==32,"20 species, 9 families, 32 maps")
 	check(C.MAPS.cave.pawn_hp==400,"starting pawn PV")
 	for id in C.MAPS:
 		var map: Dictionary=C.MAPS[id]

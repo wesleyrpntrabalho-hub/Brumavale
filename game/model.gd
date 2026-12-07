@@ -651,8 +651,11 @@ func restore(value: Variant) -> bool:
 			if old_version < 12 and not _migrate_biomes(map,saved.worlds[id],old_version):
 				return false
 			var extra_count:int=int(map.get("race_spawn_count",0))
-			if extra_count>0 and saved.worlds[id] is Dictionary and saved.worlds[id].get("enemies") is Array and saved.worlds[id].enemies.size()==map.enemies.size()-extra_count:
-				saved.worlds[id].enemies.append_array(_map_spawns(map).slice(-extra_count))
+			var civ_count:int=int(map.get("civilization_spawn_count",0))
+			if extra_count>0 and saved.worlds[id] is Dictionary and saved.worlds[id].get("enemies") is Array:
+				var count:int=saved.worlds[id].enemies.size()
+				if count in [map.enemies.size()-extra_count,map.enemies.size()-civ_count]:
+					saved.worlds[id].enemies.append_array(_map_spawns(map).slice(count))
 		saved.version = SAVE_VERSION
 	var map_id = saved.get("mapId")
 	if not Content.MAPS.has(map_id) or not _valid_player(Content.MAPS[map_id], saved.get("player")):
@@ -1354,7 +1357,8 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		if randf()<0.25: items[Living.RARE[enemy.id].loot]=1
 		_player.rareDefeats[enemy.id]=int(_player.rareDefeats.get(enemy.id,0))+1
 	if first and enemy.has("trophy"):
-		items[enemy.trophy]=1
+		if str(enemy.id).begins_with("civ-"):_add_item(enemy.trophy,1)
+		else:items[enemy.trophy]=1
 	var family:String=_terrain.get("biome","")
 	var artifact_id:String=LootRules.id_for(family,"elite")
 	var extra_id:String=LootRules.roll_id(family,rank,first,randf(),rank=="elite" and _artifact_pending(artifact_id))
@@ -1394,7 +1398,7 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 	_record("%s derrotado · +%d XP." % [Lore.enemy_name(enemy,spec.name),xp_earned],"combat")
 	_award_xp(xp_earned)
 	if challenge:
-		if first: _record("Crônicas dos Nove Selos: "+str(enemy.encounter_name)+" derrotado.","reward")
+		if first: _record(("Líder territorial: " if str(enemy.id).begins_with("civ-") else "Crônicas dos Nove Selos: ")+str(enemy.encounter_name)+" derrotado.","reward")
 		if state.targetId==enemy.id: _clear_combat_target()
 		return
 	_progress_story_hunt(enemy.type)
@@ -2840,6 +2844,15 @@ func _trigger_trap(feature: Dictionary) -> void:
 
 
 func _activate_feature(feature: Dictionary) -> bool:
+	if feature.kind=="civilization":
+		var id:String=str(feature.get("civilization",""))
+		if not Content.CIVILIZATIONS.SITES.has(id):return false
+		var spec:Dictionary=Content.CIVILIZATIONS.SITES[id]
+		_player.exploration.flags[feature.id]=true
+		_open_notice("dialog",spec.name,"Território identificado · "+spec.family+"
+"+spec.zone+"
+Líder local: "+spec.roles[2][1]+". O confronto é opcional. "+("Vitória registrada." if Content.CIVILIZATIONS.defeated(_player,id) else "A primeira vitória rende uma insígnia única."))
+		return true
 	if feature.kind=="trial": return _open_trial(feature)
 	if feature.kind=="legendary": return _open_legendary(feature)
 	if feature.kind=="adventure": return _open_adventure(feature)

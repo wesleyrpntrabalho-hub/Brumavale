@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## BRUMAVALE — conteúdo do universo original.
-const CONTENT_VERSION = "1.25.0"
+const CONTENT_VERSION = "1.26.0"
 
 const BASE_MAPS = {
 	"village": {
@@ -7313,6 +7313,7 @@ const CITY = preload("res://game/city.gd")
 const MYSTERIES = preload("res://game/mystery_rules.gd")
 const DEPTHS = preload("res://game/depths.gd")
 const BIOMES = preload("res://game/biomes.gd")
+const CIVILIZATIONS=preload("res://game/civilization_rules.gd")
 static var MAPS: Dictionary = _expanded_maps()
 
 static func _expanded_maps() -> Dictionary:
@@ -7342,6 +7343,7 @@ static func _expanded_maps() -> Dictionary:
 		var entries:Array=[{"id":id+"-orc-warrior","type":"orc_warrior","x":65,"y":43},{"id":id+"-orc-shaman","type":"orc_shaman","x":68,"y":44}] if id=="forest" else [{"id":id+"-orc-warrior","type":"orc_warrior","x":64,"y":35},{"id":id+"-orc-shaman","type":"orc_shaman","x":67,"y":43}]
 		map.race_spawn_count=entries.size()
 		map.enemies.append_array(entries)
+	CIVILIZATIONS.decorate(result)
 	return result
 
 const PUZZLES = {"archive":{"order":["archive_sun","archive_moon","archive_star"],"flag":"archive_solved"}}
@@ -7397,6 +7399,13 @@ const CLASSES = {
 }
 
 const ITEMS = {
+	"civ_goblin":{"name":"Insígnia Goblin","kind":"material","icon":"material","rarity":"Raro","unique":true,"description":"Registro único de vitória sobre um líder territorial. Sem bônus de combate."},
+	"civ_orc":{"name":"Insígnia Orc","kind":"material","icon":"material","rarity":"Raro","unique":true,"description":"Registro único de vitória sobre um líder territorial. Sem bônus de combate."},
+	"civ_troll":{"name":"Marca Troll","kind":"material","icon":"material","rarity":"Raro","unique":true,"description":"Registro único de vitória sobre um líder territorial. Sem bônus de combate."},
+	"civ_undead":{"name":"Selo da Necrópole","kind":"material","icon":"material","rarity":"Raro","unique":true,"description":"Registro único de vitória sobre um líder territorial. Sem bônus de combate."},
+	"civ_dragon":{"name":"Escama Anciã","kind":"material","icon":"material","rarity":"Raro","unique":true,"description":"Registro único de vitória sobre um líder territorial. Sem bônus de combate."},
+	"civ_demon":{"name":"Insígnia Demoníaca","kind":"material","icon":"material","rarity":"Raro","unique":true,"description":"Registro único de vitória sobre um líder territorial. Sem bônus de combate."},
+
 	"trial_thorns_trophy":{"name":"Medalhão dos Espinhos","kind":"material","icon":"material","rarity":"Raro","unique":true,"description":"Marca de vitória na Provação dos Espinhos. Troféu sem bônus de combate."},
 	"trial_urns_trophy":{"name":"Insígnia das Urnas","kind":"material","icon":"material","rarity":"Épico","unique":true,"description":"Marca de vitória na Provação das Urnas. Troféu sem bônus de combate."},
 	"trial_winter_trophy":{"name":"Brasão do Inverno","kind":"material","icon":"material","rarity":"Lendário","unique":true,"description":"Marca de vitória na Provação do Inverno. Troféu sem bônus de combate."},
@@ -10411,7 +10420,19 @@ const ENEMY_TYPES = {
 	"ember_mite": {"name": "Ácaro de Brasa","hp": 200,"damage": 66,"xp": 480,"gold": 96,"drop": "shard","radius": 4,"speed": 0.7,"respawn": 23,"art": "beetle","tint": "#c46e46","boss": false},
 	"void_larva": {"name": "Larva do Véu","hp": 200,"damage": 58,"xp": 420,"gold": 84,"drop": "shard","radius": 4,"speed": 0.7,"respawn": 23,"art": "larva","tint": "#9c73b9","boss": false},
 	"orc_warrior":{"name":"Orc Guerreiro","hp":400,"damage":18,"xp":60,"gold":10,"drop":"shard","radius":4,"speed":0.67,"respawn":24,"art":"humanoid","tint":"#83ac58","boss":false},
-	"orc_shaman":{"name":"Orc Xamã","hp":400,"damage":15,"xp":65,"gold":11,"drop":"rune_fragment","radius":4,"speed":0.74,"respawn":27,"art":"mage","tint":"#a4bc68","boss":false}
+	"orc_shaman":{"name":"Orc Xamã","hp":400,"damage":15,"xp":65,"gold":11,"drop":"rune_fragment","radius":4,"speed":0.74,"respawn":27,"art":"mage","tint":"#a4bc68","boss":false},
+	"orc_archer":{"name":"Orc Arqueiro","hp":400,"damage":16,"xp":60,"gold":10,"drop":"shard","radius":4,"speed":0.72,"respawn":25,"art":"humanoid","tint":"#a5ba79","boss":false},
+	"orc_champion":{"name":"Orc Campeão","hp":400,"damage":20,"xp":65,"gold":11,"drop":"shard","radius":4,"speed":0.72,"respawn":25,"art":"humanoid","tint":"#6f9554","boss":false},
+	"goblin_scout":{"name":"Goblin Batedor","hp":200,"damage":8,"xp":25,"gold":5,"drop":"fang","radius":4,"speed":0.72,"respawn":25,"art":"humanoid","tint":"#a4b64b","boss":false},
+	"goblin_alchemist":{"name":"Goblin Alquimista","hp":200,"damage":9,"xp":29,"gold":6,"drop":"herb","radius":4,"speed":0.72,"respawn":25,"art":"mage","tint":"#b9b754","boss":false},
+	"troll_warrior":{"name":"Troll Guerreiro","hp":400,"damage":24,"xp":90,"gold":17,"drop":"shard","radius":4,"speed":0.72,"respawn":25,"art":"humanoid","tint":"#739b8e","boss":false},
+	"troll_hunter":{"name":"Troll Caçador","hp":400,"damage":22,"xp":82,"gold":16,"drop":"fang","radius":4,"speed":0.72,"respawn":25,"art":"humanoid","tint":"#88a88a","boss":false},
+	"undead_necromancer":{"name":"Necromante","hp":400,"damage":28,"xp":125,"gold":24,"drop":"rune_fragment","radius":4,"speed":0.72,"respawn":25,"art":"mage","tint":"#a69ab9","boss":false},
+	"undead_lich":{"name":"Lich","hp":400,"damage":32,"xp":140,"gold":28,"drop":"rune_fragment","radius":4,"speed":0.72,"respawn":25,"art":"mage","tint":"#c4c8d1","boss":false},
+	"dragon_young":{"name":"Dragão Jovem","hp":400,"damage":42,"xp":200,"gold":38,"drop":"fang","radius":4,"speed":0.72,"respawn":25,"art":"dragon","tint":"#84b7ca","boss":false},
+	"dragon_drake":{"name":"Draco Adulto","hp":400,"damage":48,"xp":230,"gold":43,"drop":"shard","radius":4,"speed":0.72,"respawn":25,"art":"dragon","tint":"#6fa7c1","boss":false},
+	"demon_servant":{"name":"Servo Demoníaco","hp":400,"damage":70,"xp":430,"gold":80,"drop":"shard","radius":4,"speed":0.72,"respawn":25,"art":"humanoid","tint":"#a76768","boss":false},
+	"demon_herald":{"name":"Arauto Demoníaco","hp":400,"damage":85,"xp":480,"gold":90,"drop":"rune_fragment","radius":4,"speed":0.72,"respawn":25,"art":"mage","tint":"#c37d83","boss":false}
 }
 
 # Drops exclusive to specific creatures, independent of regional equipment rolls.

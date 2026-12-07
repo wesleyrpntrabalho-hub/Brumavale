@@ -1477,6 +1477,34 @@ func _draw_feature(foot: Vector2, data: Dictionary) -> void:
 	var metal := Color("#c4ba94")
 	var gold := Color("#e2ba62")
 	match data.kind:
+		"civilization":
+			var spec:Dictionary=CONTENT.CIVILIZATIONS.SITES[data.civilization]
+			var hue:=Color(spec.color)
+			_shadow(origin,10)
+			match spec.style:
+				"tent":
+					_overlay.draw_colored_polygon(PackedVector2Array([origin+Vector2(-12,-2),origin+Vector2(-2,-19),origin+Vector2(12,-2)]),hue.darkened(.35))
+					_overlay.draw_line(origin+Vector2(-12,-2),origin+Vector2(-2,-19),hue,2)
+					_overlay.draw_colored_polygon(PackedVector2Array([origin+Vector2(-3,-2),origin+Vector2(-2,-15),origin+Vector2(4,-2)]),dark)
+				"palisade":
+					for x in [-11,-6,6,11]:
+						_overlay.draw_rect(Rect2(origin+Vector2(x,-12),Vector2(4,12)),Color("#6d5944"))
+						_overlay.draw_colored_polygon(PackedVector2Array([origin+Vector2(x,-12),origin+Vector2(x+2,-17),origin+Vector2(x+4,-12)]),metal)
+				"stone","crypt":
+					for x in [-9,5]:
+						_overlay.draw_rect(Rect2(origin+Vector2(x,-15),Vector2(5,15)),Color("#505b62"))
+						_overlay.draw_rect(Rect2(origin+Vector2(x-1,-17),Vector2(7,3)),hue.darkened(.35))
+					_overlay.draw_rect(Rect2(origin+Vector2(-9,-17),Vector2(19,3)),metal.darkened(.3))
+				"nest":
+					_overlay.draw_arc(origin-Vector2(0,3),11,0,TAU,20,Color("#766e52"),3)
+					_overlay.draw_circle(origin-Vector2(-4,5),4,hue)
+					_overlay.draw_circle(origin-Vector2(4,6),3,hue.darkened(.2))
+				"altar":
+					_overlay.draw_rect(Rect2(origin+Vector2(-9,-5),Vector2(18,5)),dark)
+					_overlay.draw_colored_polygon(PackedVector2Array([origin+Vector2(-7,-6),origin+Vector2(0,-17),origin+Vector2(7,-6)]),hue.darkened(.3))
+			_overlay.draw_line(origin,origin+Vector2(0,-22),metal,1.5)
+			_overlay.draw_colored_polygon(PackedVector2Array([origin+Vector2(0,-22),origin+Vector2(8,-21),origin+Vector2(6,-16),origin+Vector2(0,-17)]),hue)
+			if used:_overlay.draw_circle(origin+Vector2(0,-23),2,Color("#d4e6b6"))
 		"trial":
 			_shadow(origin,7)
 			_overlay.draw_circle(origin-Vector2(0,5),7,Color("#314a4c"))

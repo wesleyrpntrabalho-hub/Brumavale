@@ -67,6 +67,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_legendary.gd
           timeout 90 godot --headless --script tests/test_trials.gd
           timeout 90 godot --headless --script tests/test_classes.gd
+          timeout 90 godot --headless --script tests/test_civilizations.gd
           timeout 15 godot --headless --script tests/test_coop.gd -- --host &
           HOST_PID=$!
           sleep 1
@@ -145,4 +146,4 @@ jobs:
           for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
-          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.25.0 • Vocação e Raças • conteúdo $REVISION" --notes "Alvo selecionado e ataque automático durante movimento, poderes próprios de classe, duas espécies de orcs e famílias no bestiário. Caçada de Varkul mantém seu calendário. Preserva arte, dificuldade e saves v14. Atualização automática." --latest
+          gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.26.0 • Civilizações e Criaturas • conteúdo $REVISION" --notes "Seis territórios opcionais, 12 espécies inéditas, líderes locais e troféus únicos. Base para criação conjunta da história; preserva as classes e os eventos. Preserva arte, dificuldade e saves v14. Atualização automática." --latest

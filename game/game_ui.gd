@@ -30,7 +30,7 @@ const CLASS_SYMBOLS := {"guardian": "⚔", "scout": "➶", "mystic": "✦"}
 const SHORT_SKILLS := {"guardian": "Escudo", "scout": "Tiro", "mystic": "Pulso"}
 const Trade=preload("res://game/trade_rules.gd")
 var _recipe_filter: String="all"
-const TITLES := {"trials":"Provações do Vale","legendary":"Caçadas Lendárias","mysteries":"Mistérios do Vale","world":"Mundo Vivo","relics":"Relicário do Vale","appearance":"Aparência do aventureiro","chronicles":"Crônicas dos Nove Selos","adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
+const TITLES := {"civilizations":"Civilizações e territórios","trials":"Provações do Vale","legendary":"Caçadas Lendárias","mysteries":"Mistérios do Vale","world":"Mundo Vivo","relics":"Relicário do Vale","appearance":"Aparência do aventureiro","chronicles":"Crônicas dos Nove Selos","adventures":"Crônicas de aventura","identity":"Ficha do personagem","inventory": "Mochila", "journal": "Diário", "skills": "Habilidades", "settings": "Menu da aventura", "map":"Atlas de Brumavale", "professions":"Profissões e fabricação", "factions":"Facções", "coop":"Grupo online","commerce":"Banco e contratos","companions":"Companheiros e montarias","property":"Refúgio do Vale","bestiary":"Bestiário","hunt":"Registro de caçada","combat":"Combate elemental"}
 const MapView = preload("res://game/map_view.gd")
 const FeedScroll = preload("res://game/feed_scroll.gd")
 const Visuals = preload("res://game/visuals.gd")
@@ -246,7 +246,7 @@ func is_inventory_open() -> bool:
 
 
 func is_planner_open() -> bool:
-	return _active_panel in ["journal","map","relics","world","factions","mysteries","legendary","trials"] and is_instance_valid(_panel) and _panel.visible
+	return _active_panel in ["journal","map","relics","world","factions","mysteries","legendary","trials","civilizations"] and is_instance_valid(_panel) and _panel.visible
 
 
 func cancel_top() -> bool:
@@ -281,9 +281,9 @@ func toggle_panel(panel_name: String) -> void:
 	_panel_title.tooltip_text = TITLES[panel_name]
 	if panel_name=="inventory":
 		_inventory_filter = "all"
-	_inventory_shade.visible = panel_name in ["inventory","journal","map","relics","world","factions","mysteries","legendary","trials"]
+	_inventory_shade.visible = panel_name in ["inventory","journal","map","relics","world","factions","mysteries","legendary","trials","civilizations"]
 	_inventory_tabs.visible = panel_name=="inventory"
-	_inventory_status.visible = panel_name in ["inventory","journal","map","relics","world","factions","mysteries","legendary","trials"]
+	_inventory_status.visible = panel_name in ["inventory","journal","map","relics","world","factions","mysteries","legendary","trials","civilizations"]
 	_inventory_status.text = ("JOGO PAUSADO  ·  Organize seus equipamentos" if panel_name=="inventory" else ("JOGO PAUSADO  ·  Consulte seu relicário" if panel_name=="relics" else "JOGO PAUSADO  ·  Consulte o clima" if panel_name=="world" else "JOGO PAUSADO  ·  Planeje sua próxima jornada")) if _state.get("network",{}).get("mode","offline")=="offline" else "COOPERATIVO  ·  Mundo em andamento"
 	_layout()
 	_pane_signature = ""
@@ -1254,6 +1254,8 @@ func _refresh_panel() -> void:
 			signature += str([player.get("gold"),player.get("house"),player.get("farm"),player.get("inventory"),_state.mapId,floori(Time.get_unix_time_from_system()) if not player.get("farm",{}).is_empty() else 0])
 		"chronicles":
 			signature += str([_state.mapId,player.get("discovered"),player.get("exploration",{}).get("flags",{})])
+		"civilizations":
+			signature+=str([player.get("exploration",{}).get("flags",{}),player.get("bestiary"),_state.mapId])
 		"trials":
 			var trial:Dictionary=_state.get("trial",{})
 			signature+=str([player.get("trials"),player.level,trial.get("id"),trial.get("wave"),ceili(float(trial.get("left",0)))])
@@ -1309,6 +1311,8 @@ func _refresh_panel() -> void:
 			_render_chronicles(player)
 		"bestiary":
 			_render_bestiary(player)
+		"civilizations":
+			_render_civilizations(player)
 		"trials":
 			_render_trials(player)
 		"legendary":
@@ -1334,6 +1338,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("✧ Mistérios do Vale",toggle_panel.bind("mysteries")))
 			_panel_body.add_child(_button("✦ Caçadas Lendárias",toggle_panel.bind("legendary")))
 			_panel_body.add_child(_button("◇ Provações do Vale",toggle_panel.bind("trials")))
+			_panel_body.add_child(_button("⚑ Civilizações e territórios",toggle_panel.bind("civilizations")))
 			_panel_body.add_child(_button("✦ Crônicas dos Nove Selos",toggle_panel.bind("chronicles")))
 			_panel_body.add_child(_button("✧ Ficha do personagem",toggle_panel.bind("identity")))
 			_panel_body.add_child(_button("✧ Aparência",toggle_panel.bind("appearance")))
@@ -1354,7 +1359,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
 			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
 			_panel_body.add_child(_button("Salvar e voltar ao início", _command.bind("return_menu")))
-	if _active_panel in ["journal","map","relics","world","commerce","factions","mysteries","legendary","trials"]:
+	if _active_panel in ["journal","map","relics","world","commerce","factions","mysteries","legendary","trials","civilizations"]:
 		_fit_planner_width(_panel_body)
 	# Recalculate after the previous panel minimum size is released.
 	_layout.call_deferred()
@@ -1963,7 +1968,7 @@ func _render_city_shop(player: Dictionary,merchant: String) -> void:
 
 
 func _relayout_inventory() -> void:
-	if _active_panel in ["inventory","journal","map","relics","world","factions","mysteries","legendary","trials"]:
+	if _active_panel in ["inventory","journal","map","relics","world","factions","mysteries","legendary","trials","civilizations"]:
 		_layout.call_deferred()
 
 
@@ -2038,7 +2043,7 @@ func _layout() -> void:
 	if playfield != _playfield_rect:
 		_playfield_rect = playfield
 		playfield_changed.emit(playfield)
-	if _active_panel in ["inventory","journal","map","relics","world","factions","mysteries","legendary","trials"]:
+	if _active_panel in ["inventory","journal","map","relics","world","factions","mysteries","legendary","trials","civilizations"]:
 		var panel_width := minf(screen.x-margin*2,640.0)
 		var panel_height := minf(screen.y-margin*2,710.0)
 		_place(_panel,Vector2((screen.x-panel_width)*0.5,(screen.y-panel_height)*0.5),Vector2(panel_width,panel_height))
@@ -2358,6 +2363,7 @@ func _render_relics(player:Dictionary)->void:
 
 
 func _render_bestiary(p: Dictionary) -> void:
+	_panel_body.add_child(_button("Civilizações e territórios",toggle_panel.bind("civilizations"),40))
 	_panel_body.add_child(_button("Hierarquia e crônicas dos Nove Selos",toggle_panel.bind("chronicles"),40))
 	var bestiary: Dictionary = p.get("bestiary",{})
 	_panel_body.add_child(_label("Criaturas raras",18,GOLD,true))
@@ -2705,3 +2711,22 @@ func _render_trials(player:Dictionary)->void:
 		if record.complete:card.add_child(_wrap("✓ Vitória registrada · "+Trials.clock(record.remaining)+" restantes.",14,GOLD))
 		elif active.get("id")==id:card.add_child(_wrap("Onda %d/3 · %s restantes"%[int(active.wave)+1,Trials.clock(active.left)],14,GOLD))
 		elif player.level<spec.level:card.add_child(_wrap("Alcance o nível indicado para tentar.",13,QUIET))
+
+func _render_civilizations(player:Dictionary)->void:
+	_panel_body.add_child(_wrap("TERRITÓRIOS DO VALE",18,GOLD))
+	_panel_body.add_child(_wrap("Explore seis núcleos independentes. Seus líderes são desafios opcionais. Leia o marco para registrar a descoberta; a primeira vitória concede um troféu único. Os registros não determinam alianças ou governantes.",13,QUIET))
+	var rules=Content.CIVILIZATIONS
+	for id in rules.SITES:
+		var spec:Dictionary=rules.SITES[id]
+		var found:bool=rules.discovered(player,id)
+		var won:bool=rules.defeated(player,id)
+		var card:=_entry_body(_panel_body,Color(spec.color))
+		card.add_child(_wrap(spec.name+" · "+spec.family,17,GOLD))
+		card.add_child(_wrap(Content.MAPS[spec.map].name+" · "+spec.zone,14))
+		card.add_child(_wrap("Nível regional "+str(Content.MAPS[spec.map].min_level)+"+ · líder: "+Biomes.RANKS[spec.rank].name,13,QUIET))
+		card.add_child(_wrap(("✓ Território registrado" if found else "◇ Marco não registrado")+" · "+("✓ Líder vencido" if won else "Líder não vencido"),13,GOLD))
+		for i in spec.roles.size():
+			var role:Array=spec.roles[i]
+			var hp:int=Biomes.spawn_hp(Content.MAPS[spec.map],{"type":role[0],"rank":spec.rank,"optional_encounter":true} if i==2 else {"type":role[0]},Content.ENEMY_TYPES[role[0]])
+			card.add_child(_wrap(role[1]+" · %d PV · "%hp+Rules.element_name(Rules.attack_element(role[0])),13))
+		card.add_child(_wrap("Troféu: "+Content.ITEMS[spec.trophy].name,13,GOLD))

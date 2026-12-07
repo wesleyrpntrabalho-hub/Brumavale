@@ -2,12 +2,12 @@ extends RefCounted
 ## Tactical species profiles and explicit attack geometry. All timers are
 ## encounter-local. The map/model remains the authority for collisions.
 const Rules=preload("res://game/combat_rules.gd")
-const PACKS={
+const PACKS={"orc_archer":"orcs","goblin_scout":"goblins","goblin_alchemist":"goblins","demon_servant":"demons",
 	"rat":"rats","mine_bat":"bats","wolf":"wolves","frost_wolf":"wolves","glacial_fox":"foxes",
 	"wild_boar":"boars","raider":"raiders","pirate":"pirates","wandering_skeleton":"skeletons",
 	"giant_wasp":"wasps","tomb_scarab":"scarabs",
 }
-const BRUTES=["orc_warrior","mushling","thorn","sentinel","treant","warden","runeguard","colossus","deep_knight","echo_guard","star_sentry","relic_guard","bone_sentinel","eclipse_guard","abyss_guard","ice_golem","winter_titan","glacial_colossus","magma_colossus","ember_golem","root_keeper","root_worm","leviathan","marsh_hydra"]
+const BRUTES=["orc_champion","troll_warrior","dragon_young","orc_warrior","mushling","thorn","sentinel","treant","warden","runeguard","colossus","deep_knight","echo_guard","star_sentry","relic_guard","bone_sentinel","eclipse_guard","abyss_guard","ice_golem","winter_titan","glacial_colossus","magma_colossus","ember_golem","root_keeper","root_worm","leviathan","marsh_hydra"]
 const STYLE={
 	"pack":{"name":"Matilha","hint":"Alerta um aliado próximo da mesma família. Separe as criaturas; use gargalos."},
 	"brute":{"name":"Pesado","hint":"Carrega golpes lentos em uma área marcada. Afaste-se e contra-ataque."},

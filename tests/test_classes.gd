@@ -67,10 +67,11 @@ func _run()->void:
 	var save:Dictionary=m.save()
 	save.player.gold=919
 	for id in ["forest","desert"]:
-		save.worlds[id].enemies=save.worlds[id].enemies.slice(0,-2)
 		var map:Dictionary=C.MAPS[id]
-		for e in map.enemies.slice(-2):
-			check(B.walkable(map,B.point(e)) and not (map.npcs+map.exits+map.resources+map.features+map.enemies.slice(0,-2)).any(func(other):return B.point(other)==B.point(e)),"orc spawn free")
+		var extra:int=map.race_spawn_count
+		save.worlds[id].enemies=save.worlds[id].enemies.slice(0,-extra)
+		for e in map.enemies.slice(-extra,-extra+2 if extra>2 else map.enemies.size()):
+			check(B.walkable(map,B.point(e)) and not (map.npcs+map.exits+map.resources+map.features+map.enemies.slice(0,-extra)).any(func(other):return B.point(other)==B.point(e)),"orc spawn free")
 	check(m.restore(JSON.stringify(save)) and m.state.player.gold==919 and m.state.player.avatar.classId=="mystic","v14 old world migration")
 	for id in ["forest","desert"]:
 		check(m.save().worlds[id].enemies.size()==C.MAPS[id].enemies.size(),"orc suffix appended")

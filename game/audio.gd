@@ -16,6 +16,7 @@ var _next_music_retry := 0
 var _next_ambience_retry := 0
 var _safe_audio := OS.has_feature("android") or bool(ProjectSettings.get_setting("brumavale/safe_mode",false))
 var session_silent:=false
+var _backgrounded:=false
 var _last_sfx_msec:=0
 var _last_weather: String=""
 var _last_form: float=0.0
@@ -76,8 +77,16 @@ func toggle() -> void:
 	config.set_value("audio","muted",muted)
 	config.save("user://brumavale-options.cfg")
 
+func suspend_audio(suspended:bool)->void:
+	_backgrounded=suspended
+	# Pause existing playback rather than reopen a decoder or swap tracks.
+	for player in [_music,_sfx,_ambience,_steps]:
+		if is_instance_valid(player):
+			player.stream_paused=suspended
+
+
 func tick(state: Dictionary) -> void:
-	if muted or session_silent: return
+	if muted or session_silent or _backgrounded: return
 	var map_id:String=str(state.get("mapId",""))
 	var map:Dictionary=C.MAPS.get(map_id,{})
 	var p:Dictionary=state.get("player",{})
@@ -137,7 +146,7 @@ func tick(state: Dictionary) -> void:
 			_play("loot" if log[0].kind=="loot" else "reward")
 
 func _play(id: String) -> void:
-	if muted or session_silent: return
+	if muted or session_silent or _backgrounded: return
 	if _safe_audio:
 		var now:=Time.get_ticks_msec()
 		# Do not interrupt a playing synthesized clip on a mobile audio thread.

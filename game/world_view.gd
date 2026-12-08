@@ -97,6 +97,7 @@ var _text_layer:Node2D
 var _world_labels:Array=[]
 const WORLD_FONT=preload("res://assets/ui/fonts/DejaVuSans.ttf")
 var _transition:float=0.0
+var _movement_cleanup_at:=0.0
 
 
 func _ready() -> void:
@@ -249,6 +250,16 @@ func _prepare_map_chunks(id: String) -> void:
 		sprite.free()
 	_chunk_nodes.clear()
 	_visible_chunks.clear()
+	if _safe_rendering:
+		# No cross-region textures or inactive grid nodes on Android.
+		_ground_cache.clear()
+		_ground_order.clear()
+		_chunk_data.clear()
+		for key in _map_layers.keys():
+			if key!=id:
+				_map_layers[key].free()
+				_map_layers.erase(key)
+				_map_rects.erase(key)
 	_interactive.clear()
 	var content: Dictionary=CONTENT.MAPS[id]
 	_interactive[Vector2i(content.start.x,content.start.y)]=true
@@ -269,11 +280,7 @@ func _make_chunk(id: String, cell: Vector2i) -> Dictionary:
 	var m: Dictionary=CONTENT.MAPS[id]
 	var pos:=cell*CHUNK
 	var rect:=Rect2i(pos,Vector2i(mini(CHUNK,m.width-pos.x),mini(CHUNK,m.height-pos.y)))
-	var terrain_image:Image = Visuals.terrain_image(m,rect)
-	# Keep all logical tiles and collision. Half-resolution ground reduces
-	# each chunk's GPU storage by 75%; character/monster sprites stay intact.
-	if _safe_rendering:
-		terrain_image.resize(rect.size.x*16,rect.size.y*16,Image.INTERPOLATE_NEAREST)
+	var terrain_image:Image = Visuals.terrain_image(m,rect,16 if _safe_rendering else 32)
 	var texture:=ImageTexture.create_from_image(terrain_image)
 	var props: Array[Dictionary]=[]
 	var water: Array[Vector2i]=[]
@@ -330,6 +337,14 @@ func _update_ground_chunks() -> void:
 		if key not in wanted:
 			_chunk_nodes[key].free()
 			_chunk_nodes.erase(key)
+	# Evict before allocation, not only once every new texture exists.
+	if _safe_rendering:
+		var missing:=0
+		for key in wanted:
+			if not _chunk_data.has(key):missing+=1
+		for key in _ground_order.duplicate():
+			if _ground_order.size()+missing<=maxi(8,wanted.size()):break
+			if key not in wanted:_drop_chunk(key)
 	var props: Array[Dictionary]=[]
 	var water: Array[Vector2i]=[]
 	var lamps: Array[Dictionary]=[]
@@ -362,9 +377,23 @@ func _update_ground_chunks() -> void:
 	_map_water[_map_id]=water
 	_map_lamps[_map_id]=lamps
 	while _ground_order.size()>maxi(8 if _safe_rendering else MAX_CACHED_CHUNKS,wanted.size()):
-		var old: String=_ground_order.pop_front()
-		_ground_cache.erase(old)
-		_chunk_data.erase(old)
+		_drop_chunk(_ground_order.front())
+
+
+func _drop_chunk(key:String)->void:
+	_ground_order.erase(key)
+	_ground_cache.erase(key)
+	_chunk_data.erase(key)
+
+
+func trim_runtime_caches()->void:
+	# Only unreferenced/reproducible caches, never live terrain or models.
+	for key in _ground_order.duplicate():
+		if key not in _visible_chunks:_drop_chunk(key)
+	_hero_textures.clear()
+	_hero_texture_order.clear()
+	_movement.clear()
+	Visuals.trim_caches()
 
 
 func _update_view(new_state: Dictionary, delta: float) -> void:
@@ -390,6 +419,10 @@ func _update_view(new_state: Dictionary, delta: float) -> void:
 	_update_camera(hero_position)
 	_update_ground_chunks()
 	_rebuild_actors(player, hero_position)
+	if _safe_rendering and _time>=_movement_cleanup_at:
+		_movement_cleanup_at=_time+5.0
+		for key in _movement.keys():
+			if _time-float(_movement[key].get("seen",0))>10.0:_movement.erase(key)
 	var weather: String = Calendar.weather(CONTENT.MAPS[_map_id],player)
 	_update_lighting(player, hero_position, weather)
 	_update_light_occluders(_foot(hero_position))
@@ -496,6 +529,7 @@ func _position(key: String, actor: Dictionary) -> Vector2:
 	if not _movement.has(key):
 		_movement[key] = {"tile": destination, "from": destination, "since": _time - 0.2}
 	var move: Dictionary = _movement[key]
+	move.seen=_time
 	if move.tile != destination:
 		var stride: Vector2 = destination - move.tile
 		move.from = move.tile if absf(stride.x) + absf(stride.y) == 1.0 else destination

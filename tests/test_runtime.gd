@@ -2,6 +2,7 @@ extends SceneTree
 const Main=preload("res://game/main.gd")
 const Health=preload("res://game/runtime_health.gd")
 const C=preload("res://game/content.gd")
+const V=preload("res://game/visuals.gd")
 var failures:=0
 
 func check(ok:bool,label:String)->void:
@@ -52,13 +53,39 @@ func _run()->void:
 	for i in 4:await process_frame
 	check(main.ui.is_planner_open(),"world atlas opens on mobile")
 	main.ui._close_panel()
+	check(main.ui._panel_body.get_child_count()==0,"closed mobile panel releases its controls")
+	# Recreate and dispose the large atlas several times, including a
+	# background/resume and actual low-memory notification.
+	for i in 3:
+		main.ui.toggle_panel("map")
+		check(main.ui.is_planner_open(),"atlas reopens after releasing controls")
+		main.ui._close_panel()
+		await process_frame
+	var count_before:int=main._save_count
+	var time_before:float=m.state.time
+	main._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	main._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	main._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	main._notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	check(main._app_suspended and main.audio._backgrounded and main._save_count==count_before+1,"one save for repeated Android pause notifications")
+	check(not main._health.active and not Health.new().recover(),"backgrounding is not misreported as crash")
+	main._process(5.0)
+	check(m.state.time==time_before,"no hidden world simulation while suspended")
+	main._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	check(not main._app_suspended and not main.audio._backgrounded and main._health.active,"resume restores gameplay and diagnostics")
+	main._notification(Node.NOTIFICATION_OS_MEMORY_WARNING)
+	check(main._memory_warnings==1 and world._hero_textures.is_empty() and world._ground_cache.size()==world._visible_chunks.size(),"memory warning trims expendable caches only")
 	check(world._safe_rendering and world._fog.material==null and world._fog_material==null,"no screen-copy post-processing")
 	check(world._gate_lights.is_empty() and world._scene_lights.is_empty() and world._spell_lights.is_empty() and world._motes==null,"one dynamic torch light only")
 	var stream:AudioStream=main.audio._music.stream
 	# Exercise sustained gameplay updates, enemy deaths, map transfers and saves.
 	var maps:Array=["village","cave","forest","capital","root_lake","marsh","ruins","crypt","desert","frosthold","volcano","coast"]
+	# Two full circuits through all regions, including returns to previously
+	# visited maps and repeated texture allocations.
+	maps.append_array(maps.duplicate())
 	var battles:=0
 	var samples:=0
+	var baseline_memory:=int(Performance.get_monitor(Performance.MEMORY_STATIC))
 	for id in maps:
 		if not C.MAPS.has(id):continue
 		var map:Dictionary=C.MAPS[id]
@@ -85,6 +112,8 @@ func _run()->void:
 			samples+=1
 			if n%6==0:
 				check(world._ground_cache.size()<=maxi(8,world._visible_chunks.size()),"bounded chunk cache "+id)
+				check(world._map_layers.size()==1,"no inactive Android grid nodes")
+				for key in world._ground_cache:check(str(key).begins_with(id+":"),"no old region textures retained")
 				check(world._hero_textures.size()<=128,"bounded avatar cache")
 				check(world._blood.size()<=world.MAX_BLOOD,"bounded blood")
 				for blood in world._blood: check(not blood.has("node"),"no shader decal churn on Android")
@@ -95,7 +124,39 @@ func _run()->void:
 		check(main._save_game(),"persistent progress save")
 		var saved:Variant=main._read_save(main.save_path)
 		check(saved is Dictionary and saved.player.autoLoot and saved.mapId==m.state.mapId,"save retains auto loot and current map")
-	check(samples>=192 and battles>=20,"sustained gameplay exercised")
+	check(samples>=480 and battles>=20,"extended gameplay exercised")
+	# Compare original full-chunk downsampling to the bounded-strip approach
+	# on real maps with different terrain, roofs, banks, roads and shadows.
+	for id in ["village","cave","forest","capital","desert","frosthold","volcano","coast"]:
+		if not C.MAPS.has(id):continue
+		var map:Dictionary=C.MAPS[id]
+		var area:=Rect2i(Vector2i.ZERO,Vector2i(mini(24,map.width),mini(24,map.height)))
+		var original:=V.terrain_image(map,area)
+		original.resize(area.size.x*16,area.size.y*16,Image.INTERPOLATE_NEAREST)
+		var compact:=V.terrain_image(map,area,16)
+		check(original.get_data()==compact.get_data(),"pixel-exact strip rendering "+id)
+	# A malformed primary must not overwrite the known-good backup when the
+	# game opens and automatically saves the recovered adventure.
+	var good_gold:int=m.state.player.gold
+	check(main._save_game() and main._save_game(),"two valid save generations")
+	var backup_hash:=FileAccess.get_sha256(main.save_path+".bak")
+	var corrupt:=FileAccess.open(main.save_path,FileAccess.WRITE)
+	corrupt.store_string("{broken")
+	corrupt.close()
+	main._playing=false
+	main._continue_game()
+	check(main._playing and m.state.player.gold==good_gold,"recover valid backup after corrupt primary")
+	check(FileAccess.get_sha256(main.save_path+".bak")==backup_hash,"recovery preserves known-good backup")
+	var next_save:Dictionary=m.save()
+	next_save.player.gold+=173
+	check(main._write_json(main.save_path+".tmp",next_save),"stage completed interrupted save")
+	DirAccess.remove_absolute(main.save_path)
+	main._playing=false
+	main._continue_game()
+	check(main._playing and m.state.player.gold==good_gold+173,"recover completed temporary after interrupted promotion")
+	check(FileAccess.get_sha256(main.save_path+".bak")==backup_hash,"temporary recovery preserves backup")
+	check(main._last_save_bytes>0 and main._last_save_ms>=0 and main._peak_memory_mb>=0,"save and memory instrumentation")
+	print("STABILITY PROFILE: memory start=",baseline_memory," final=",int(Performance.get_monitor(Performance.MEMORY_STATIC))," peak MB=",main._peak_memory_mb," saves=",main._save_count)
 	check(main._health._read(main._health.live_path).get("active",false),"live diagnostics persist")
 	main._return_menu()
 	check(not Health.new().recover(),"clean return does not mark crash")

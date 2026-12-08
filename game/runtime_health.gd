@@ -51,7 +51,8 @@ func finish(stage:String) -> void:
 
 func report() -> String:
 	if not last_report.is_empty():
-		return JSON.stringify(last_report,"  ")
+		# Preserve the original failure and the current profile for comparison.
+		return JSON.stringify({"last_interruption":last_report,"current_session":_sample},"  ")
 	if not _sample.is_empty():
 		return JSON.stringify(_sample,"  ")
 	return "Nenhuma sessão interrompida registrada nesta versão do Brumavale."

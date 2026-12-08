@@ -780,7 +780,8 @@ func restore(value: Variant) -> bool:
 	for id in Content.MAPS:
 		if not _valid_world(Content.MAPS[id], saved.worlds.get(id)):
 			return false
-	saved = saved.duplicate(true)
+	# The input was deep-copied before migration and validation; no second
+	# full-world copy is needed when ownership moves to this model.
 	saved.player.avatar = _normalize_avatar(saved.player.avatar)
 	saved.player.facing = _valid_facing(saved.player.get("facing"))
 	saved.quest.title = QUEST_TITLE

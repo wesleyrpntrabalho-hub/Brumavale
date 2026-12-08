@@ -38,57 +38,7 @@ jobs:
       - name: Import and verify gameplay
         run: |
           godot --headless --editor --import --quit
-          timeout 90 godot --headless --script tests/test_chronicle.gd
-          timeout 90 godot --headless --script tests/test_completion.gd
-          XDG_DATA_HOME="$(mktemp -d)" timeout 90 godot --headless --script tests/test_hotfix.gd
-          XDG_DATA_HOME="$(mktemp -d)" timeout 150 godot --headless --script tests/test_runtime.gd
-          timeout 90 godot --headless --script tests/test_era.gd
-          timeout 90 godot --headless --script tests/test_game.gd
-          timeout 90 godot --headless --script tests/test_quests.gd
-          timeout 90 godot --headless --script tests/test_interface.gd
-          XDG_DATA_HOME="$(mktemp -d)" timeout 150 godot --headless --script tests/test_mobile_refinement.gd
-          timeout 90 godot --headless --script tests/test_touch_scroll.gd
-          timeout 90 godot --headless --script tests/test_progression.gd
-          timeout 90 godot --headless --script tests/test_exploration.gd
-          timeout 90 godot --headless --script tests/test_visuals.gd
-          timeout 90 godot --headless --script tests/test_atmosphere.gd
-          timeout 90 godot --headless --script tests/test_combat.gd
-          timeout 90 godot --headless --script tests/test_frontier.gd
-          timeout 90 godot --headless --script tests/test_living_world.gd
-          timeout 90 godot --headless --script tests/test_adventures.gd
-          timeout 90 godot --headless --script tests/test_playfield.gd
-          timeout 90 godot --headless --script tests/test_biomes.gd
-          timeout 90 godot --headless --script tests/test_difficulty.gd
-          timeout 90 godot --headless --script tests/test_city.gd
-          timeout 90 godot --headless --script tests/test_world_stories.gd
-          timeout 90 godot --headless --script tests/test_journey.gd
-          timeout 90 godot --headless --script tests/test_tracker.gd
-          timeout 90 godot --headless --script tests/test_enemy_ai.gd
-          timeout 120 godot --headless --script tests/test_instinct.gd
-          timeout 90 godot --headless --script tests/test_spoils.gd
-          timeout 90 godot --headless --script tests/test_trade.gd
-          timeout 90 godot --headless --script tests/test_calendar.gd
-          timeout 90 godot --headless --script tests/test_factions.gd
-          timeout 90 godot --headless --script tests/test_mysteries.gd
-          timeout 90 godot --headless --script tests/test_depths.gd
-          timeout 90 godot --headless --script tests/test_masteries.gd
-          timeout 90 godot --headless --script tests/test_allies.gd
-          timeout 90 godot --headless --script tests/test_legendary.gd
-          timeout 90 godot --headless --script tests/test_trials.gd
-          timeout 90 godot --headless --script tests/test_classes.gd
-          timeout 120 godot --headless --script tests/test_lineage_advancement.gd
-          timeout 120 godot --headless --script tests/test_spell_integrity.gd
-          timeout 150 godot --headless --script tests/test_foundations.gd
-          timeout 90 godot --headless --script tests/test_civilizations.gd
-          timeout 90 godot --headless --script tests/test_homelands.gd
-          timeout 90 godot --headless --script tests/test_territories.gd
-          timeout 120 godot --headless --script tests/test_cultural_identity.gd
-          timeout 150 godot --headless --script tests/test_regional_identity.gd
-          timeout 30 godot --headless --script tests/test_coop.gd -- --host &
-          HOST_PID=$!
-          sleep 1
-          timeout 30 godot --headless --script tests/test_coop.gd
-          wait "$HOST_PID"
+          BRUMAVALE_TEST_JOBS=3 bash tools/run_regression.sh
       - name: Render cave preview (when a software display is available)
         run: |
           mkdir -p dist
@@ -189,7 +139,7 @@ jobs:
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
           for attempt in 1 2 3; do
-            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.51.0 • Controles, cura e mundo vivo • conteúdo $REVISION" --notes "Atualização 1.51.0: interação direta e deslocamento para esquivar, HUD sem Interagir/Esquiva/Carga, cura universal escalável com arcanismo e cajado, mapa-múndi com rotas de missões, talentos no Menu, tipografia consistente, NPCs com histórias e horários, novas texturas pixel art. Perfil Android conservador, saque automático e saves v14 preservados." --latest && exit 0
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.52.0 • Estabilidade Android • conteúdo $REVISION" --notes "Atualização 1.52.0: terreno móvel em faixas com pixels idênticos, caches liberados antes da troca de região, pausa e retomada seguras, recuperação de saves com backup protegido, diagnóstico local ampliado. Controles, cura universal, NPCs, loot automático e saves v14 preservados." --latest && exit 0
             echo "Release publishing attempt $attempt failed; retrying."
             sleep $((attempt * 5))
           done

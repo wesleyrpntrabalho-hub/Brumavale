@@ -200,8 +200,7 @@ func show_menu(has_save: bool, message: String = "") -> void:
 	_message.text = message
 	_message.visible = not message.is_empty()
 	_close_panel()
-	_notice = {}
-	_modal.hide()
+	show_notice({})
 	_toast.hide()
 	_play.hide()
 	_menu.show()
@@ -312,6 +311,7 @@ func show_notice(notice: Dictionary) -> void:
 	if notice.is_empty():
 		_notice = {}
 		_modal.hide()
+		if OS.has_feature("android") or ProjectSettings.get_setting("brumavale/safe_mode",false):_clear_children(_dialog_body)
 		return
 	if _notice.get("merchant","")!=notice.get("merchant",""): _city_shop_tab="buy"
 	_notice = notice.duplicate()
@@ -1255,6 +1255,10 @@ func _close_panel() -> void:
 		_inventory_tabs.hide()
 		_inventory_status.hide()
 	_panel.hide()
+	if OS.has_feature("android") or ProjectSettings.get_setting("brumavale/safe_mode",false):
+		# Large atlas/journal trees should not remain resident while playing.
+		_panel_scroll.reset_gesture()
+		_clear_children(_panel_body)
 	for id in _tabs:
 		_tabs[id].set_pressed_no_signal(false)
 

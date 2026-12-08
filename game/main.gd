@@ -31,6 +31,17 @@ var _heartbeat:=0.0
 var _hud_wait:=0.0
 var _recovered_session:=false
 var _last_runtime_action:="none"
+var _app_suspended:=false
+var _primary_trusted:=false
+var _save_count:=0
+var _last_save_ms:=0
+var _last_save_bytes:=0
+var _peak_memory_mb:=0.0
+var _peak_video_mb:=0.0
+var _peak_frame_ms:=0.0
+var _memory_warnings:=0
+var _background_count:=0
+var _last_save_failed:=false
 
 var _playing := false
 var _boot_stable_time := 0.0
@@ -83,6 +94,11 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _app_suspended:return
+	if _android_runtime:
+		_peak_frame_ms=maxf(_peak_frame_ms,delta*1000)
+		# A resumed/slow frame never forces a long catch-up simulation.
+		delta=minf(delta,0.12)
 	_hud_wait=maxf(0.0,_hud_wait-delta)
 	if _boot_pending:
 		_boot_stable_time += minf(delta,0.1)
@@ -122,6 +138,7 @@ func _process(delta: float) -> void:
 			model.move(direction.x, direction.y)
 		model.tick(delta)
 	var changed_map:bool=world._map_id!=model.state.mapId
+	var save_before:=_save_count
 	if _android_runtime and changed_map:
 		_runtime_sample("map_transition")
 	world.update_world(model,0.0 if paused else delta)
@@ -129,7 +146,7 @@ func _process(delta: float) -> void:
 	_sync_ui()
 	_autosave += delta
 	_runtime_tick(delta)
-	if (_android_runtime and changed_map) or _autosave >= (ANDROID_SAVE_INTERVAL if _android_runtime else SAVE_INTERVAL):
+	if _save_count==save_before and ((_android_runtime and changed_map) or _autosave >= (ANDROID_SAVE_INTERVAL if _android_runtime else SAVE_INTERVAL)):
 		_autosave = 0.0
 		_save_game()
 
@@ -143,12 +160,25 @@ func _update_hud(state:Dictionary,force:bool=false)->void:
 
 func _runtime_sample(stage:String)->void:
 	if not _android_runtime or not _health.active:return
+	var memory_mb:=float(Performance.get_monitor(Performance.MEMORY_STATIC))/(1024.0*1024.0)
+	var video_mb:=float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED))/(1024.0*1024.0)
+	_peak_memory_mb=maxf(_peak_memory_mb,memory_mb)
+	_peak_video_mb=maxf(_peak_video_mb,video_mb)
 	_health.sample(stage,{
 		"version":Model.Content.CONTENT_VERSION,
 		"map":str(model.state.get("mapId","")),
 		"fps":Engine.get_frames_per_second(),
-		"memory_mb":snappedf(float(Performance.get_monitor(Performance.MEMORY_STATIC))/(1024.0*1024.0),0.1),
-		"video_mb":snappedf(float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED))/(1024.0*1024.0),0.1),
+		"memory_mb":snappedf(memory_mb,0.1),
+		"video_mb":snappedf(video_mb,0.1),
+		"peak_memory_mb":snappedf(_peak_memory_mb,0.1),
+		"peak_video_mb":snappedf(_peak_video_mb,0.1),
+		"peak_frame_ms":snappedf(_peak_frame_ms,0.1),
+		"save_ms":_last_save_ms,
+		"save_bytes":_last_save_bytes,
+		"save_count":_save_count,
+		"save_failed":_last_save_failed,
+		"memory_warnings":_memory_warnings,
+		"background_count":_background_count,
 		"nodes":int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
 		"chunks":world._ground_cache.size(),
 		"avatars":world._hero_textures.size(),
@@ -156,7 +186,7 @@ func _runtime_sample(stage:String)->void:
 		"last_action":_last_runtime_action,
 		"combat":float(model.state.get("cooldowns",{}).get("combat",0))>0,
 		"audio_disabled":audio.muted or audio.session_silent,
-		"profile":"android_stable",
+		"profile":"android_152",
 	})
 
 func _runtime_tick(delta:float)->void:
@@ -198,18 +228,45 @@ func _finish_boot() -> void:
 
 
 func _notification(what: int) -> void:
+	if not is_node_ready():return
+	if what==NOTIFICATION_OS_MEMORY_WARNING and _android_runtime:
+		_memory_warnings+=1
+		_runtime_sample("memory_warning")
+		world.trim_runtime_caches()
+		_runtime_sample("memory_trimmed")
+		return
 	# A clean background/exit after rendered frames is not a startup crash.
 	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_CLOSE_REQUEST] and _boot_frames>=3:
 		_finish_boot()
-	if what == NOTIFICATION_APPLICATION_RESUMED and _android_runtime and ui.is_inside_tree():
-		_fit_android_ui.call_deferred()
-		if _playing and not _health.active:_runtime_start()
+	if _android_runtime:
+		if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			_directions.clear()
+			if _playing:model.cancel_charge()
+			return # actual pause/close below owns the save
+		if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_CLOSE_REQUEST]:
+			if _app_suspended:return
+			_app_suspended=true
+			_background_count+=1
+			_directions.clear()
+			if _playing:
+				model.cancel_charge()
+				_save_game()
+				_runtime_sample("backgrounding")
+				_runtime_end("backgrounded")
+			audio.suspend_audio(true)
+			world.trim_runtime_caches()
+			return
+		if what==NOTIFICATION_APPLICATION_RESUMED:
+			if _app_suspended:
+				_app_suspended=false
+				audio.suspend_audio(false)
+				_hud_wait=0.0
+				if _playing and not _health.active:_runtime_start()
+			if OS.has_feature("android"):_fit_android_ui.call_deferred()
+			return
 	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
 		_directions.clear()
-		if _playing:
-			_save_game()
-		if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_CLOSE_REQUEST]:
-			_runtime_end("backgrounded")
+		if _playing:_save_game()
 
 
 func _fit_android_ui() -> void:
@@ -231,7 +288,7 @@ func _fit_android_ui() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _playing:
+	if not _playing or _app_suspended:
 		return
 	if event is InputEventKey and not event.pressed:
 		_directions.erase(event.physical_keycode)
@@ -541,15 +598,18 @@ func _sync_ui() -> void:
 
 func _start_game(avatar: Dictionary) -> void:
 	_guard_game_entry()
+	# A valid prior adventure can still be retained as the backup.
+	_primary_trusted=_has_save and _primary_trusted
 	model.start(avatar)
 	_enter_game()
 
 
 func _continue_game() -> void:
 	_guard_game_entry()
-	for path in [save_path, save_path + ".bak"]:
+	for path in _save_candidates():
 		var saved = _read_save(path)
 		if saved != null and model.restore(saved):
+			_primary_trusted=path==save_path
 			_enter_game()
 			return
 	_finish_boot()
@@ -663,31 +723,52 @@ func _clear_pending() -> void:
 	_pending_avatar = {}
 
 
+func _save_candidates()->Array[String]:
+	# Primary wins. A newly written temporary can rescue an interrupted
+	# promotion, otherwise the last known-good backup remains available.
+	return [save_path,save_path+".tmp",save_path+".bak"]
+
+
+func _save_failure(start:int)->bool:
+	_last_save_failed=true
+	_last_save_ms=Time.get_ticks_msec()-start
+	_runtime_sample("save_failed")
+	return false
+
+
 func _save_game() -> bool:
 	if network.mode in ["joining","client"]:
 		return true
 	if not _playing:
 		return false
+	var started:=Time.get_ticks_msec()
 	_runtime_sample("saving")
-	var temporary := save_path + ".tmp"
-	if not _write_json(temporary, model.save()):
-		_runtime_sample("save_failed")
-		return false
-	var target := ProjectSettings.globalize_path(save_path)
-	var backup := target + ".bak"
-	var moved_old := false
-	if FileAccess.file_exists(target):
-		if DirAccess.rename_absolute(target, backup) != OK:
-			_runtime_sample("save_failed")
-			return false
-		moved_old = true
-	if DirAccess.rename_absolute(ProjectSettings.globalize_path(temporary), target) != OK:
-		if moved_old:
-			DirAccess.rename_absolute(backup, target)
-		_runtime_sample("save_failed")
-		return false
-	_has_save = true
+	# If the only recovered file was .tmp, first preserve it as a fallback.
+	# A failed second write must not destroy that recovered adventure.
+	var target:=ProjectSettings.globalize_path(save_path)
+	var temporary:=target+".tmp"
+	var backup:=target+".bak"
+	var staging:=target+".write"
+	if not _write_json(staging,model.save()):
+		return _save_failure(started)
+	if DirAccess.rename_absolute(staging,temporary)!=OK:
+		return _save_failure(started)
+	var moved_old:=false
+	if _primary_trusted and FileAccess.file_exists(target):
+		if DirAccess.rename_absolute(target,backup)!=OK:
+			return _save_failure(started)
+		moved_old=true
+	if DirAccess.rename_absolute(temporary,target)!=OK:
+		if moved_old:DirAccess.rename_absolute(backup,target)
+		return _save_failure(started)
+	_primary_trusted=true
+	_has_save=true
 	_autosave=0.0
+	_save_count+=1
+	_last_save_ms=Time.get_ticks_msec()-started
+	var written:=FileAccess.open(target,FileAccess.READ)
+	_last_save_bytes=written.get_length() if written!=null else 0
+	_last_save_failed=false
 	_runtime_sample("saved")
 	return true
 
@@ -719,8 +800,9 @@ func _read_save(path: String) -> Variant:
 func _has_valid_save() -> bool:
 	var validator = Model.new()
 	validator.terrain_override = world.is_walkable
-	for path in [save_path, save_path + ".bak"]:
+	for path in _save_candidates():
 		var data = _read_save(path)
 		if data != null and validator.restore(data):
+			_primary_trusted=path==save_path
 			return true
 	return false

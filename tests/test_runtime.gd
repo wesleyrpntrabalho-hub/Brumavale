@@ -47,7 +47,7 @@ func _run()->void:
 	var m=main.model
 	check(Engine.max_fps==30,"mobile frame rate capped")
 	if OS.has_feature("android"):check(root.content_scale_size==Vector2i(480,768),"denser but bounded Android viewport")
-	check(main.ui._hotbar.has("heal") and main.ui._tabs.has("map") and not main.ui._hotbar.has("dodge") and not main.ui._hotbar.has("charge") and not main.ui._hotbar.has("interact"),"simplified mobile controls")
+	check(main.ui._hotbar.has("heal") and main.ui._tabs.has("map") and main.ui._hotbar.has("dodge") and not main.ui._hotbar.has("charge") and not main.ui._hotbar.has("interact"),"simplified mobile controls")
 	m.state.player.hp=1
 	main.ui.update_state(m.state)
 	main.ui._hotbar.heal.pressed.emit()

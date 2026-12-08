@@ -42,6 +42,16 @@ adb start-server
 adb reconnect offline || true
 timeout 90 adb wait-for-device
 adb devices -l
+# Actual native Android WebSocket integration, not a mocked connection.
+PORT=18263 python server/relay.py >dist/android-relay.log 2>&1 &
+relay_pid=$!
+trap 'adb reverse --remove tcp:18263 >/dev/null 2>&1 || true; kill "$relay_pid" 2>/dev/null || true' EXIT
+for _ in $(seq 1 30); do
+    if curl -fsS "http://127.0.0.1:18263/health" >/dev/null; then break; fi
+    sleep .2
+done
+curl -fsS "http://127.0.0.1:18263/health"
+adb reverse tcp:18263 tcp:18263
 installed=0
 for _ in $(seq 1 5); do
     if adb install -r dist/Brumavale-runtime.apk; then installed=1; break; fi
@@ -65,12 +75,13 @@ done
 # Catch native exceptions in the actual Android process, including teardown.
 sleep 3
 adb logcat -d -v threadtime > dist/android-runtime.log
-grep -E 'ANDROID RUNTIME TEST:|SCRIPT ERROR|FATAL EXCEPTION|Fatal signal|org.brumavale.rpg' dist/android-runtime.log | tail -45 || true
+grep -E 'ANDROID RUNTIME TEST:|ANDROID ONLINE SOCKET:|SCRIPT ERROR|FATAL EXCEPTION|Fatal signal|org.brumavale.rpg' dist/android-runtime.log | tail -45 || true
 if [ "$success" -ne 1 ]; then
     echo "Android gameplay did not reach the success marker."
     exit 1
 fi
 if grep -q 'SCRIPT ERROR' dist/android-runtime.log; then exit 1; fi
+grep -q 'ANDROID ONLINE SOCKET: .* · OK' dist/android-runtime.log
 adb logcat -b crash -d -v threadtime > dist/android-runtime-crash.log
 if grep -q 'org.brumavale.rpg' dist/android-runtime-crash.log; then
     cat dist/android-runtime-crash.log

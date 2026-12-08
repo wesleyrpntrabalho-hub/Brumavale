@@ -114,7 +114,11 @@ func _process(delta: float) -> void:
 		world.show_menu(delta)
 		audio.tick({})
 		return
+	var previous_mode:String=network.mode
 	network.tick(model,delta)
+	if previous_mode!="offline" and network.mode=="offline":
+		_directions.clear()
+		ui.show_toast(network.status)
 	if network.mode in ["joining","client"]:
 		if not _blocking_input() and not ui.is_inventory_open() and not ui.is_planner_open() and not _directions.is_empty():
 			network.send("move",_directions.values().back())
@@ -389,22 +393,40 @@ func handle_action(name: String, payload: Variant = null) -> void:
 	if name == "sound":
 		audio.toggle()
 		return
-	if name == "host":
-		network.host(model)
+	if name=="coop_open":
+		if _playing:network.refresh_directory()
+		return
+	if name in ["host","join","host_online","join_online"]:
+		if not _playing or network.mode!="offline":return
+		_directions.clear()
+		if name in ["join","join_online"] and not _save_game():
+			ui.show_toast("Não foi possível proteger o save solo. Tente novamente.")
+			return
+		match name:
+			"host":network.host(model)
+			"join":network.join(str(payload),model.state.player.avatar)
+			"host_online":network.host_online(model,str(payload))
+			"join_online":
+				if payload is Dictionary:network.join_online(str(payload.get("code","")),model.state.player.avatar,str(payload.get("relay","")))
+		model.state.network=network.info()
+		_update_hud(model.state,true)
 		ui.show_toast(network.status)
 		return
-	if name == "join":
-		_save_game()
-		network.join(str(payload),model.state.player.avatar)
-		ui.show_toast(network.status)
+	if name=="coop_copy":
+		if not network.room_code.is_empty():
+			DisplayServer.clipboard_set(network.room_code.left(5)+"-"+network.room_code.right(5))
+			ui.show_toast("Código da sala copiado.")
 		return
 	if name == "disconnect":
+		_directions.clear()
 		network.stop()
-		ui.show_toast("Grupo encerrado.")
+		model.state.network=network.info()
+		_update_hud(model.state,true)
+		ui.show_toast("Grupo encerrado. Campanha solo preservada.")
 		return
 	if network.mode in ["joining","client"]:
 		match name:
-			"attack","skill","interact","class_skill","select_lineage": network.send(name,payload)
+			"attack","skill","interact","class_skill","select_lineage","quick_potion","torch","guard": network.send(name,payload)
 			"move_start": _start_move(payload,payload)
 			"move_end": _directions.erase(payload)
 			"return_menu":

@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: brumavale-relay
+    runtime: python
+    plan: free
+    rootDir: server
+    buildCommand: pip install -r requirements.txt
+    startCommand: python relay.py
+    healthCheckPath: /health
+    autoDeployTrigger: commit

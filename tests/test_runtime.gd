@@ -4,6 +4,8 @@ const Main=preload("res://game/main.gd")
 const Health=preload("res://game/runtime_health.gd")
 const C=preload("res://game/content.gd")
 const V=preload("res://game/visuals.gd")
+const Net=preload("res://game/network.gd")
+const Model=preload("res://game/model.gd")
 var failures:=0
 
 func check(ok:bool,label:String)->void:
@@ -270,6 +272,46 @@ func _run()->void:
 	check(not Health.new().recover(),"clean return does not mark crash")
 	main._continue_game()
 	check(main._playing and m.state.player.autoLoot,"continued save still works")
+	# Exercise the actual Android WebSocket driver, rendering a visitor
+	# snapshot through the normal Main and HUD. CI forwards loopback via adb.
+	if OS.has_feature("android") or not OS.get_environment("BRUMAVALE_RELAY_TEST").is_empty():
+		var url:=OS.get_environment("BRUMAVALE_RELAY_TEST")
+		if url.is_empty():url="ws://127.0.0.1:18263/ws"
+		var host_model=Model.new()
+		host_model.start({"name":"Servidor","classId":"guardian"})
+		host_model.state.player.x=14;host_model.state.player.y=14
+		var host=Net.new()
+		root.add_child(host)
+		check(host.host_online(host_model,url),"native WebSocket host starts")
+		var timeout:=Time.get_ticks_msec()+10000
+		while not host.info().ready and Time.get_ticks_msec()<timeout:
+			host.tick(host_model,.033)
+			await process_frame
+		check(host.info().ready and host.room_code.length()==10,"native Android private invitation")
+		var preserved:Dictionary=m.save()
+		if host.info().ready:
+			main.handle_action("join_online",{"relay":url,"code":host.room_code})
+			timeout=Time.get_ticks_msec()+10000
+			while main.network.snapshot.is_empty() and Time.get_ticks_msec()<timeout:
+				host.tick(host_model,.033)
+				main._process(.033)
+				await process_frame
+			check(main.network.mode=="client" and not main.network.snapshot.is_empty(),"native visitor displays host world")
+			if not main.network.snapshot.is_empty():
+				var original:=Vector2i(main.network.snapshot.player.x,main.network.snapshot.player.y)
+				main.network.send("move",Vector2i.RIGHT)
+				timeout=Time.get_ticks_msec()+5000
+				while Vector2i(main.network.snapshot.player.x,main.network.snapshot.player.y)==original and Time.get_ticks_msec()<timeout:
+					host.tick(host_model,.033)
+					main._process(.033)
+					await process_frame
+				check(Vector2i(main.network.snapshot.player.x,main.network.snapshot.player.y)!=original,"native online movement reflected on screen")
+				check(world._actors.any(func(actor):return actor.kind=="guest"),"native online guest actor rendered")
+			main.handle_action("disconnect")
+			check(m.save()==preserved,"native visitor did not replace solo progress")
+		host.stop();host.queue_free()
+		await process_frame
+		print("ANDROID ONLINE SOCKET: private room, live world, movement and save isolation · ", "OK" if failures==0 else "failure")
 	main._runtime_end("finished_test")
 	main.audio.muted=true
 	main.audio._music.stop()

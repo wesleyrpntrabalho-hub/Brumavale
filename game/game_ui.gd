@@ -308,6 +308,7 @@ func toggle_panel(panel_name: String) -> void:
 		_tabs[key].set_pressed_no_signal(key == panel_name)
 	_refresh_panel()
 	_panel.show()
+	if panel_name=="coop":_command("coop_open")
 
 
 func show_notice(notice: Dictionary) -> void:
@@ -2113,18 +2114,53 @@ func _render_faction_service(entry:Container,player:Dictionary,id:String)->void:
 				entry.add_child(accept)
 
 
+var _coop_relay_draft:=""
+var _coop_code_draft:=""
+var _coop_ip_draft:=""
+
 func _render_coop() -> void:
-	var net: Dictionary = _state.get("network",{})
-	_panel_body.add_child(_wrap("Grupo cooperativo gratuito para até 4 jogadores. Use a mesma rede Wi-Fi ou encaminhe UDP 24520 no roteador do anfitrião. A campanha do anfitrião é compartilhada; visitantes usam um personagem temporário.",14,QUIET))
-	_panel_body.add_child(_wrap(str(net.get("status","Desconectado")),14,GOLD))
-	if net.get("mode","offline") == "offline":
-		_panel_body.add_child(_button("Hospedar aventura",_command.bind("host")))
-		var ip := LineEdit.new()
-		ip.placeholder_text = "IP do anfitrião (ex.: 192.168.1.10)"
+	var net:Dictionary=_state.get("network",{})
+	_panel_body.add_child(_wrap("Aventuras cooperativas · até 4 pessoas",21,GOLD))
+	_panel_body.add_child(_wrap("A campanha avança no save do anfitrião. Visitantes mantêm a própria aparência, mas usam uma ficha temporária equilibrada ao anfitrião; os saves solo ficam intactos. Sem PvP.",14,QUIET))
+	_panel_body.add_child(_wrap(str(net.get("status","Desconectado")),15,GOLD))
+	if net.get("mode","offline")=="offline":
+		_panel_body.add_child(_wrap("Pela internet · sala privada",17,GOLD))
+		_panel_body.add_child(_wrap("Crie uma sala e compartilhe seu código com amigos. Não é preciso abrir portas no roteador. Todos precisam da mesma versão e do mesmo servidor.",13,QUIET))
+		var relay:=LineEdit.new()
+		relay.placeholder_text="wss://servidor.example/ws"
+		relay.text=_coop_relay_draft if not _coop_relay_draft.is_empty() else str(net.get("relay",""))
+		relay.text_changed.connect(func(value):_coop_relay_draft=value)
+		relay.max_length=240
+		_panel_body.add_child(relay)
+		if relay.text.is_empty():_panel_body.add_child(_wrap("Servidor público: aguardando configuração ou consulta. Informe um relay Brumavale ou use a conexão direta abaixo.",13,QUIET))
+		_panel_body.add_child(_button("Criar sala online",func():_command("host_online",relay.text.strip_edges())))
+		var code:=LineEdit.new()
+		code.placeholder_text="Código da sala (XXXXX-XXXXX)"
+		code.max_length=16
+		code.text=_coop_code_draft
+		code.text_changed.connect(func(value):_coop_code_draft=value)
+		_panel_body.add_child(code)
+		_panel_body.add_child(_button("Entrar por código",func():_command("join_online",{"relay":relay.text.strip_edges(),"code":code.text.strip_edges()})))
+		_panel_body.add_child(_wrap("Rede local / IP direto",17,GOLD))
+		_panel_body.add_child(_wrap("Alternativa sem servidor externo, na mesma rede Wi-Fi ou via encaminhamento UDP 24520.",13,QUIET))
+		_panel_body.add_child(_button("Hospedar por IP",_command.bind("host")))
+		var ip:=LineEdit.new()
+		ip.placeholder_text="IP do anfitrião (ex.: 192.168.1.10)"
+		ip.max_length=128
+		ip.text=_coop_ip_draft
+		ip.text_changed.connect(func(value):_coop_ip_draft=value)
 		_panel_body.add_child(ip)
-		_panel_body.add_child(_button("Entrar no grupo",func(): _command("join",ip.text.strip_edges())))
+		_panel_body.add_child(_button("Entrar por IP",func():_command("join",ip.text.strip_edges())))
 	else:
-		_panel_body.add_child(_button("Sair do grupo",_command.bind("disconnect")))
+		if net.get("transport")=="online" and net.get("ready",false):
+			var room:=str(net.get("code",""))
+			if room.length()==10:
+				_panel_body.add_child(_wrap(room.left(5)+"-"+room.right(5),27,GOLD))
+				_panel_body.add_child(_button("Copiar código da sala",_command.bind("coop_copy")))
+			_panel_body.add_child(_wrap("%d/4 jogadores no grupo"%int(net.get("count",1)),15,QUIET))
+		elif net.get("transport")=="online":
+			_panel_body.add_child(_wrap("O servidor gratuito pode demorar para despertar. Aguarde ou cancele.",14,QUIET))
+		_panel_body.add_child(_button("Sair do grupo / cancelar",_command.bind("disconnect")))
 
 
 func _refresh_dialog() -> void:

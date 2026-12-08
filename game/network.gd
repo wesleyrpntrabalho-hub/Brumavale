@@ -1,6 +1,15 @@
 extends Node
-## Cooperação direta. A simulação e a campanha pertencem ao anfitrião.
+## Cooperação direta ou sala privada por relay WSS. O anfitrião é a autoridade.
 const PORT := 24520
+const PROTOCOL := 163
+const DEFAULT_RELAY := "" # The trusted public directory is updated only after a verified deployment.
+const DIRECTORY_URL := "https://raw.githubusercontent.com/wesleyrpntrabalho-hub/Brumavale/main/docs/online-server.json"
+const RELAY_PREFS := "user://brumavale-online.cfg"
+const MAX_PACKET := 128*1024
+const MAX_STATE := 4*1024*1024
+const MAX_COMMAND := 4096
+const CODE_CHARS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+const CONNECT_TIMEOUT := 80.0
 const C = preload("res://game/content.gd")
 const M = preload("res://game/model.gd")
 const Classes=preload("res://game/class_rules.gd")
@@ -16,18 +25,65 @@ var _send_wait := 0.0
 var _input_wait := 0.0
 var _connect_time := 0.0
 var _map := ""
+var transport := "lan"
+var room_code := ""
+var relay_url := DEFAULT_RELAY
+var _ws: WebSocketPeer
+var _online_op := ""
+var _online_sent := false
+var _online_ready := false
+var _online_peers: Dictionary = {}
+var _online_id := 0
+var _ping_wait := 0.0
+var _retry_wait := 0.0
+var _snapshot_cache: Dictionary = {}
+var _players_count := 1
+var _first_state_wait := 0.0
+var _directory_request:HTTPRequest
+var _directory_checked_at: int=-60000
 
 func _ready() -> void:
 	multiplayer.connected_to_server.connect(_connected)
 	multiplayer.connection_failed.connect(func(): stop("Não foi possível conectar."))
 	multiplayer.server_disconnected.connect(func(): stop("O anfitrião encerrou a aventura."))
-	multiplayer.peer_disconnected.connect(func(id): _guests.erase(id))
+	multiplayer.peer_disconnected.connect(_remove_guest)
+	var config:=ConfigFile.new()
+	if config.load(RELAY_PREFS)==OK:
+		relay_url=str(config.get_value("online","relay",DEFAULT_RELAY))
 
 func info() -> Dictionary:
-	return {"mode":mode,"status":status}
+	return {"mode":mode,"status":status,"transport":transport,"code":room_code,
+		"count":_guests.size()+1 if mode=="host" else _players_count,
+		"relay":relay_url,"ready":_online_ready if transport=="online" else mode!="joining"}
+
+func refresh_directory()->void:
+	# Fetch only when the group menu is opened; offline startup is unaffected.
+	if mode!="offline" or not relay_url.is_empty() or is_instance_valid(_directory_request):return
+	if Time.get_ticks_msec()-_directory_checked_at<30000:return
+	_directory_checked_at=Time.get_ticks_msec()
+	var req:=HTTPRequest.new()
+	_directory_request=req
+	req.timeout=8.0
+	req.body_size_limit=2048
+	add_child(req)
+	req.request_completed.connect(func(result:int,code:int,_headers:PackedStringArray,body:PackedByteArray):
+		if result==HTTPRequest.RESULT_SUCCESS and code==200 and relay_url.is_empty() and mode=="offline":
+			var v=JSON.parse_string(body.get_string_from_utf8())
+			if v is Dictionary and int(v.get("protocol",0))==PROTOCOL:
+				var endpoint:=str(v.get("endpoint",""))
+				if endpoint.begins_with("wss://") and valid_relay(endpoint):
+					relay_url=endpoint
+					status="Servidor online disponível. Crie ou entre em uma sala."
+		req.queue_free()
+		_directory_request=null
+	)
+	if req.request(DIRECTORY_URL)!=OK:
+		req.queue_free()
+		_directory_request=null
 
 func host(model) -> bool:
 	stop()
+	transport="lan"
 	var peer := ENetMultiplayerPeer.new()
 	if peer.create_server(PORT,3) != OK:
 		status = "Porta UDP %d indisponível." % PORT
@@ -45,6 +101,7 @@ func host(model) -> bool:
 
 func join(ip: String, avatar: Dictionary) -> bool:
 	stop()
+	transport="lan"
 	if ip.is_empty() or ip.length() > 128:
 		status = "Informe o IP do anfitrião."
 		return false
@@ -59,17 +116,222 @@ func join(ip: String, avatar: Dictionary) -> bool:
 	_connect_time = 0
 	return true
 
+static func valid_relay(url:String)->bool:
+	# Never send gameplay across cleartext internet sockets. Loopback alone
+	# is allowed for automated tests and a locally hosted development relay.
+	if url.length()>240 or " " in url or "\n" in url or "@" in url or "?" in url or "#" in url:return false
+	return (url.begins_with("wss://") and url.length()>10 and url.ends_with("/ws")) or (url.begins_with("ws://127.0.0.1:") and url.ends_with("/ws"))
+
+static func normalize_code(code:String)->String:
+	var value:=code.strip_edges().to_upper().replace("-","").replace(" ","")
+	if value.length()!=10:return ""
+	for letter in value:
+		if not CODE_CHARS.contains(letter):return ""
+	return value
+
+func host_online(model,url:String)->bool:
+	return _begin_online("create",model,{},url,"")
+
+func join_online(code:String,avatar:Dictionary,url:String)->bool:
+	var value:=normalize_code(code)
+	if value.is_empty():
+		status="Código inválido. Informe os 10 caracteres da sala."
+		return false
+	return _begin_online("join",null,avatar,url,value)
+
+func _begin_online(op:String,model,avatar:Dictionary,url:String,code:String)->bool:
+	if mode!="offline":return false
+	var address:=url.strip_edges()
+	if not valid_relay(address):
+		status="Informe o endereço seguro do servidor (wss://…/ws)."
+		return false
+	stop()
+	transport="online"
+	relay_url=address
+	var config:=ConfigFile.new()
+	config.set_value("online","relay",relay_url)
+	config.save(RELAY_PREFS)
+	room_code=code
+	_model=model
+	_avatar=avatar.duplicate(true)
+	_online_op=op
+	mode="host" if op=="create" else "joining"
+	if model!=null:_map=model.state.mapId
+	status="Conectando ao servidor online…"
+	_connect_time=0.0
+	_retry_wait=0.0
+	_open_socket()
+	return true
+
+func _open_socket()->void:
+	_ws=WebSocketPeer.new()
+	_ws.inbound_buffer_size=MAX_PACKET*4
+	_ws.outbound_buffer_size=MAX_PACKET*4
+	_ws.max_queued_packets=64
+	_online_sent=false
+	if _ws.connect_to_url(relay_url)!=OK:
+		_ws=null
+		_retry_wait=3.0
+
+func _online_poll(dt:float)->void:
+	if not _online_ready:
+		_connect_time+=dt
+		if _connect_time>CONNECT_TIMEOUT:
+			stop("Servidor online indisponível. Confira o endereço e tente novamente.")
+			return
+	if _ws==null:
+		_retry_wait-=dt
+		if _retry_wait<=0:_open_socket()
+		return
+	_ws.poll()
+	var state:=_ws.get_ready_state()
+	if state==WebSocketPeer.STATE_OPEN and not _online_sent:
+		_online_sent=true
+		_ws.send_text(JSON.stringify({"op":_online_op,"protocol":PROTOCOL,"code":room_code}))
+	var frames:=0
+	while _ws!=null and _ws.get_available_packet_count()>0 and frames<24:
+		var packet:=_ws.get_packet()
+		frames+=1
+		if _ws.was_string_packet():_online_event(packet.get_string_from_utf8())
+		else:_online_packet(packet)
+	if _ws==null:return
+	if state==WebSocketPeer.STATE_CLOSED:
+		var close_code:=_ws.get_close_code()
+		_ws=null
+		if close_code==1008:
+			stop("Sala recusada pelo servidor. Confira a versão, o código e o limite de jogadores.")
+		elif _online_ready:
+			stop("Conexão online encerrada. A aventura solo foi preservada.")
+		else:
+			_retry_wait=3.0
+			status="Aguardando o servidor online…"
+		return
+	if _online_ready and state==WebSocketPeer.STATE_OPEN:
+		_ping_wait-=dt
+		if _ping_wait<=0:
+			_ping_wait=12.0
+			_ws.send_text("{\"op\":\"ping\"}")
+		if mode=="client" and snapshot.is_empty():
+			_first_state_wait+=dt
+			if _first_state_wait>15.0:stop("O anfitrião não enviou o mundo. Tente entrar novamente.")
+
+func _online_event(message:String)->void:
+	if message.length()>1024:return
+	var event=JSON.parse_string(message)
+	if not event is Dictionary:return
+	match str(event.get("op","")):
+		"created","joined":
+			if _online_ready:return
+			var code:=normalize_code(str(event.get("code","")))
+			if code.is_empty():
+				stop("Resposta de sala inválida.")
+				return
+			var created:bool=event.op=="created"
+			if created!=(_online_op=="create"):
+				stop("Resposta de sala inválida.")
+				return
+			_online_id=int(event.get("id",0))
+			if (created and _online_id!=1) or (not created and _online_id<2):
+				stop("Identidade da sala inválida.")
+				return
+			room_code=code
+			_online_ready=true
+			_connect_time=0
+			_first_state_wait=0.0
+			_ping_wait=12.0
+			if mode=="host":_host_status()
+			else:
+				mode="client"
+				status="Conectado · aguardando mundo"
+				_send_online(1,1,JSON.stringify(_avatar).to_utf8_buffer())
+		"peer_join":
+			var id:=int(event.get("id",0))
+			if mode=="host" and id>1 and _online_peers.size()<3:_online_peers[id]=true
+		"peer_leave":
+			_remove_guest(int(event.get("id",0)))
+		"closed","error":
+			stop(str(event.get("message","Sala online encerrada.")).left(180))
+		"pong":pass
+
+func _send_online(kind:int,id:int,body:PackedByteArray)->bool:
+	if _ws==null or _ws.get_ready_state()!=WebSocketPeer.STATE_OPEN or body.is_empty() or body.size()+5>MAX_PACKET:return false
+	var packet:=PackedByteArray()
+	packet.resize(5)
+	packet[0]=kind
+	packet.encode_u32(1,id)
+	packet.append_array(body)
+	return _ws.send(packet,WebSocketPeer.WRITE_MODE_BINARY)==OK
+
+func _online_packet(packet:PackedByteArray)->void:
+	if not _online_ready or packet.size()<=5 or packet.size()>MAX_PACKET:return
+	var kind:int=packet[0]
+	var id:=packet.decode_u32(1)
+	var body:=packet.slice(5)
+	if mode=="host" and _online_peers.has(id) and kind in [1,2] and packet.size()<=MAX_COMMAND:
+		var value=JSON.parse_string(body.get_string_from_utf8())
+		if kind==1 and value is Dictionary:_add_guest(id,value)
+		elif kind==2 and value is Array and value.size()==2 and value[0] is String:
+			var payload:Variant=value[1]
+			if value[0] in ["move","touch"]:
+				if not payload is Array or payload.size()!=2:return
+				if not payload[0] is float or not payload[1] is float or absf(payload[0])>10000 or absf(payload[1])>10000:return
+				if payload[0]!=floorf(payload[0]) or payload[1]!=floorf(payload[1]):return
+				payload=Vector2i(int(payload[0]),int(payload[1]))
+			_apply_command(id,value[0],payload)
+	elif mode=="client" and id==_online_id and kind in [3,4]:
+		var raw:=body.decompress_dynamic(MAX_STATE,FileAccess.COMPRESSION_GZIP)
+		if raw.is_empty():return
+		var data=bytes_to_var(raw)
+		if not data is Dictionary:return
+		if kind==4:
+			if snapshot.is_empty() or not data.get("changes") is Dictionary or not data.get("removed") is Array:return
+			var merged:=snapshot.duplicate(false)
+			for key in data.removed:
+				if key is String:merged.erase(key)
+			merged.merge(data.changes,true)
+			data=merged
+		_accept_snapshot(data)
+
+func _host_status()->void:
+	if mode!="host":return
+	if transport=="online" and _online_ready:
+		status="Sala "+room_code.left(5)+"-"+room_code.right(5)+" · %d/4 jogadores"%(_guests.size()+1)
+
+func _remove_guest(id:int)->void:
+	_guests.erase(id)
+	_online_peers.erase(id)
+	_snapshot_cache.erase(id)
+	if _model!=null and not _model.state.is_empty():
+		_model.state.summons.erase(str(id))
+		for enemy_id in _model.state.possessions.keys():
+			if _model.state.possessions[enemy_id].owner==str(id):_model.state.possessions.erase(enemy_id)
+		_model.state.party=_guests.values().map(func(g):return g.hero)
+	_host_status()
+
 func stop(message: String = "Desconectado") -> void:
-	if multiplayer.multiplayer_peer != null:
+	mode="offline"
+	if _ws!=null:
+		_ws.close()
+		_ws=null
+	if multiplayer.multiplayer_peer!=null:
 		multiplayer.multiplayer_peer.close()
-		multiplayer.multiplayer_peer = null
-	if _model != null and not _model.state.is_empty():
-		_model.state.erase("party")
-	_model = null
+		multiplayer.multiplayer_peer=null
+	for id in _guests.keys():_remove_guest(int(id))
+	if _model!=null and not _model.state.is_empty():_model.state.erase("party")
+	_model=null
 	_guests.clear()
-	snapshot = {}
-	mode = "offline"
-	status = message
+	_online_peers.clear()
+	_snapshot_cache.clear()
+	_online_ready=false
+	_online_sent=false
+	_online_id=0
+	_online_op=""
+	room_code=""
+	_players_count=1
+	_send_wait=0.0
+	_input_wait=0.0
+	snapshot={}
+	status=message
 
 func _connected() -> void:
 	mode = "client"
@@ -80,11 +342,16 @@ func _connected() -> void:
 func request_join(avatar: Dictionary) -> void:
 	if mode != "host" or _model == null:
 		return
-	var id := multiplayer.get_remote_sender_id()
-	if _guests.has(id) or _guests.size() >= 3:
-		return
+	_add_guest(multiplayer.get_remote_sender_id(),avatar)
+
+func _add_guest(id:int,avatar:Dictionary)->void:
+	if mode!="host" or _model==null or id<=1 or _guests.has(id) or _guests.size()>=3:return
+	var clean:Dictionary={}
+	for key in ["name","classId","race","heritage","bodyType","skin","hair","tunic","accent","eyes","hairStyle","detail"]:
+		var value=avatar.get(key)
+		if value is String:clean[key]=value.left(64)
 	var hero: Dictionary = _model.state.player.duplicate(true)
-	hero.avatar = _model._normalize_avatar(avatar)
+	hero.avatar = _model._normalize_avatar(clean)
 	# Visitors have independent temporary mastery; never inherit the host path.
 	hero.erase("lineageMastery")
 	Evolution.normalize(hero)
@@ -94,12 +361,15 @@ func request_join(avatar: Dictionary) -> void:
 	hero.peer = id
 	hero.x = _model.state.player.x
 	hero.y = _model.state.player.y
-	_guests[id] = {"hero":hero,"move":0.0,"attack":0.0,"skill":0.0,"classCooldowns":{},"path":[],"target":null,"hurt":0.0}
+	_guests[id] = {"hero":hero,"move":0.0,"attack":0.0,"skill":0.0,"classCooldowns":{},"path":[],"target":null,"hurt":0.0,"input":0.0,"guard":0.0,"evade":0.0,"potions":{}}
+	_model.state.party=_guests.values().map(func(g):return g.hero)
+	_host_status()
 	_send_snapshot(id)
 
 func tick(model, dt: float) -> void:
 	_input_wait = maxf(0,_input_wait-dt)
-	if mode == "joining":
+	if transport=="online" and mode!="offline":_online_poll(dt)
+	if transport=="lan" and mode == "joining":
 		_connect_time += dt
 		if _connect_time > 12.0:
 			stop("Tempo de conexão esgotado. Confira Wi-Fi, IP e porta.")
@@ -114,6 +384,12 @@ func tick(model, dt: float) -> void:
 			guest.target = null
 	for id in _guests:
 		var guest: Dictionary = _guests[id]
+		guest.input=maxf(0,float(guest.get("input",0))-dt)
+		var pcd:Dictionary=guest.potions
+		for key in pcd:pcd[key]=maxf(0,float(pcd[key])-dt)
+		if guest.hero.torchLit:
+			guest.hero.torchTime=maxf(0,float(guest.hero.torchTime)-dt)
+			if guest.hero.torchTime<=0:guest.hero.torchLit=false
 		guest.move = maxf(0,guest.move-dt)
 		guest.attack = maxf(0,guest.attack-dt)
 		guest.skill = maxf(0,guest.skill-dt)
@@ -153,35 +429,71 @@ func tick(model, dt: float) -> void:
 	_send_wait -= dt
 	if _send_wait <= 0:
 		_send_wait = 0.20
-		for id in _guests:
-			_send_snapshot(id)
+		for id in _guests.keys():
+			if mode=="host":_send_snapshot(id)
 
 func _send_snapshot(id: int) -> void:
 	if not _guests.has(id):
 		return
 	var guest: Dictionary = _guests[id]
-	var data: Dictionary = _model.state.duplicate(true)
+	var data:Dictionary={}
+	for key in _model.state:
+		if key not in ["player","party","notice","path","classCooldowns","network","cooldowns"]:
+			var value:Variant=_model.state[key]
+			data[key]=value.duplicate(true) if value is Dictionary or value is Array else value
 	data.player = guest.hero.duplicate(true)
 	data.player.discovered = _model.state.player.discovered.duplicate(true)
-	data.party = [_model.state.player.duplicate(true)]
+	data.party = [_visible_hero(_model.state.player)]
 	data.party[0].peer = 1
 	for other in _guests:
 		if other != id:
-			data.party.append(_guests[other].hero.duplicate(true))
+			data.party.append(_visible_hero(_guests[other].hero))
 	data.notice = null
 	data.targetId = guest.target
-	data.path = guest.path
-	data.cooldowns = {"attack":guest.attack,"skill":guest.skill}
-	data.classCooldowns=guest.classCooldowns
-	data.network = {"mode":"client","status":"Conectado · %d jogadores" % (_guests.size()+1)}
-	receive_snapshot.rpc_id(id,data)
+	data.path = guest.path.duplicate(true)
+	data.cooldowns = {"attack":guest.attack,"skill":guest.skill,"guard":guest.guard,"evade":guest.evade}
+	data.cooldowns.merge(guest.potions,true)
+	data.classCooldowns=guest.classCooldowns.duplicate(true)
+	data.network = {"mode":"client","status":"Conectado · %d/4 jogadores" % (_guests.size()+1),"count":_guests.size()+1}
+	if transport=="online":
+		var previous:Dictionary=_snapshot_cache.get(id,{})
+		var kind:=3
+		var payload:Dictionary=data
+		if not previous.is_empty():
+			var changes:Dictionary={}
+			var removed:Array=[]
+			for key in data:
+				if not previous.has(key) or previous[key]!=data[key]:changes[key]=data[key]
+			for key in previous:
+				if not data.has(key):removed.append(key)
+			payload={"changes":changes,"removed":removed}
+			kind=4
+		var raw:=var_to_bytes(payload)
+		if raw.size()>MAX_STATE or not _send_online(kind,id,raw.compress(FileAccess.COMPRESSION_GZIP)):
+			stop("O mundo excedeu o limite seguro da conexão. Progresso preservado.")
+			return
+		_snapshot_cache[id]=data
+	else:receive_snapshot.rpc_id(id,data)
+
+func _visible_hero(hero:Dictionary)->Dictionary:
+	var result:Dictionary={}
+	for key in ["x","y","facing","avatar","hp","maxHp","mana","maxMana","combatClass","equipment","peer","pet","mount","racialTarget","afflictions","level"]:
+		if hero.has(key):result[key]=hero[key]
+	return result.duplicate(true)
 
 @rpc("authority","call_remote","reliable")
 func receive_snapshot(data: Dictionary) -> void:
-	if mode != "client" or not data.has("player") or not C.MAPS.has(data.get("mapId")):
-		return
-	snapshot = data
-	status = data.network.status
+	_accept_snapshot(data)
+
+func _accept_snapshot(data:Dictionary)->void:
+	if mode!="client" or not data.get("player") is Dictionary or not C.MAPS.has(data.get("mapId")) or not data.get("network") is Dictionary:return
+	if not data.get("enemies") is Array or not data.get("party") is Array or not data.get("effects") is Array:return
+	var player:Dictionary=data.player
+	if not player.get("avatar") is Dictionary or not player.get("equipment") is Dictionary or not player.has("x") or not player.has("y"):return
+	snapshot=data
+	_players_count=clampi(int(data.network.get("count",2)),1,4)
+	status="Conectado · %d/4 jogadores"%_players_count
+	snapshot.network=info()
 
 func send(name: String, payload: Variant = null) -> void:
 	if mode != "client" or snapshot.is_empty():
@@ -190,16 +502,22 @@ func send(name: String, payload: Variant = null) -> void:
 		if _input_wait > 0:
 			return
 		_input_wait = 0.15
-	command.rpc_id(1,name,payload)
+	if transport=="online":
+		var value:Variant=[payload.x,payload.y] if payload is Vector2i else payload
+		_send_online(2,1,JSON.stringify([name,value]).to_utf8_buffer())
+	else:command.rpc_id(1,name,payload)
 
 @rpc("any_peer","call_remote","reliable")
 func command(name: String, payload: Variant) -> void:
 	if mode != "host" or _model == null:
 		return
-	var id := multiplayer.get_remote_sender_id()
-	if not _guests.has(id):
-		return
+	_apply_command(multiplayer.get_remote_sender_id(),name,payload)
+
+func _apply_command(id:int,name:String,payload:Variant)->void:
+	if mode!="host" or _model==null or not _guests.has(id):return
 	var guest: Dictionary = _guests[id]
+	if guest.input>0:return
+	guest.input=.06
 	var hero: Dictionary = guest.hero
 	var pos: Vector2i = _model._point(hero)
 	match name:
@@ -217,7 +535,15 @@ func command(name: String, payload: Variant) -> void:
 					return
 			guest.path = _guest_path(pos,payload,0)
 		"class_skill":
-			if payload is String:_guest_class_skill(guest,payload)
+			if payload is String and payload.length()<=64:_guest_class_skill(guest,payload)
+		"quick_potion":
+			if payload is bool:_guest_potion(guest,payload)
+		"torch":
+			_guest_torch(guest)
+		"guard":
+			if guest.guard<=0 and hero.equipment.has("shield") and guest.skill<=0:
+				guest.guard=1.2
+				guest.skill=1.5
 		"select_lineage":
 			if payload is String and _model.can_select_lineage(hero,guest,guest.classCooldowns):Evolution.select_path(hero,payload)
 		"attack", "skill":
@@ -238,12 +564,12 @@ func command(name: String, payload: Variant) -> void:
 					break
 
 func _guest_path(start: Vector2i, goal: Vector2i, reach: int) -> Array:
-	if not _model._walkable(goal):
+	if not _model._walkable(goal) or _model._distance(start,goal)>48:
 		return []
 	var queue: Array[Vector2i] = [start]
 	var prev: Dictionary = {start:start}
 	var head := 0
-	while head < queue.size():
+	while head < queue.size() and head<1200:
 		var current: Vector2i = queue[head]
 		head += 1
 		if _model._within_range(current,goal,reach):
@@ -341,3 +667,35 @@ func _guest_class_skill(guest:Dictionary,id:String)->void:
 	var dealt:int=_model._element_hit(foe,raw,"skill",spec.element,true,true,false)
 	if spec.has("leech"):hero.hp=mini(hero.maxHp,hero.hp+roundi(dealt*float(spec.leech)))
 	_model._spell_splash(foe,center,spec,raw)
+
+func _guest_consume(hero:Dictionary,id:String)->bool:
+	if int(hero.inventory.get(id,0))<=0:return false
+	hero.inventory[id]-=1
+	if hero.inventory[id]<=0:hero.inventory.erase(id)
+	return true
+
+func _guest_potion(guest:Dictionary,heals:bool)->void:
+	var hero:Dictionary=guest.hero
+	var attribute:="hp" if heals else "mana"
+	var limit:int=hero.maxHp if heals else hero.maxMana
+	var key:="healthPotion" if heals else "manaPotion"
+	if hero[attribute]>=limit or float(guest.potions.get(key,0))>0:return
+	var small:="health" if heals else "mana"
+	var large:="greater_"+small
+	var stat:="heal" if heals else "mana"
+	var id:=large if hero.inventory.has(large) and (limit-hero[attribute]>=int(C.ITEMS[large].get(stat,0)) or not hero.inventory.has(small)) else small
+	if not _guest_consume(hero,id):return
+	var amount:=mini(limit-int(hero[attribute]),int(C.ITEMS[id].get(stat,0)))
+	hero[attribute]+=amount
+	guest.potions[key]=8.0 if heals else 6.0
+	_model._effect("heal",hero,"+%d"%amount)
+
+func _guest_torch(guest:Dictionary)->void:
+	var hero:Dictionary=guest.hero
+	if hero.torchLit:
+		hero.torchLit=false
+		return
+	if hero.torchTime<=0:
+		if not _guest_consume(hero,"torch"):return
+		hero.torchTime=M.TORCH_SECONDS
+	hero.torchLit=true

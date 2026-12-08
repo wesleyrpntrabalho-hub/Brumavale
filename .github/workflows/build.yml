@@ -2,7 +2,7 @@ name: Build Brumavale
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'original/**', '.github/workflows/android-runtime.yml', 'tools/android_runtime_smoke.sh']
+    paths-ignore: ['**.md', 'original/**', 'docs/online-server.json', '.github/workflows/android-runtime.yml', 'tools/android_runtime_smoke.sh']
   workflow_dispatch:
 permissions:
   contents: write
@@ -39,6 +39,14 @@ jobs:
         run: |
           godot --headless --editor --import --quit
           BRUMAVALE_TEST_JOBS=3 bash tools/run_regression.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify private online rooms and protocol
+        run: |
+          python -m pip install -r server/requirements.txt
+          (cd server && python -m unittest -v test_relay)
+          bash tools/test_online.sh
       - name: Render cave preview (when a software display is available)
         run: |
           mkdir -p dist
@@ -141,7 +149,7 @@ jobs:
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
           for attempt in 1 2 3; do
-            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.62.0 • Nova direção de arte • conteúdo $REVISION" --notes "Atualização cumulativa 1.61–1.62: motor de apresentação com profundidade, câmera suave, zoom e armaduras direcionais; Vila do Vale e Mina do Breu reconstruídas visualmente com pixel art original, 16 materiais, 16 objetos, 16 construções completas e 24 poses de criaturas da Mina. Compare os PNGs Antes-Depois: esquerda clássica, direita nova. Escolha arte detalhada, econômica ou clássica no menu. Controles, combate, loot automático, mapas, missões e saves v14 preservados. Multiplayer sem alterações." --latest && exit 0
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.63.0 • Salas cooperativas online • conteúdo $REVISION" --notes "1.63: salas cooperativas privadas para até quatro jogadores, código de convite, relay WebSocket seguro, sincronização compactada, movimento, combate, cura, poções e troca de região. LAN/IP permanece disponível. O save solo do visitante não é alterado; campanha e recompensas pertencem ao anfitrião. Arte 1.62, controles e saves v14 preservados. Salas pela internet requerem um servidor relay compatível configurado." --latest && exit 0
             echo "Release publishing attempt $attempt failed; retrying."
             sleep $((attempt * 5))
           done

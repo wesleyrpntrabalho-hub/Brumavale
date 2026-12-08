@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## BRUMAVALE — conteúdo do universo original.
-const CONTENT_VERSION = "1.62.0"
+const CONTENT_VERSION = "1.63.0"
 
 const BASE_MAPS = {
 	"village": {

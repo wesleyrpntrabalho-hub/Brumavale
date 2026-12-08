@@ -4,11 +4,11 @@ RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto 
 
 ## 1.63.0 — Multiplayer cooperativo pela internet
 
-- Salas privadas de até quatro jogadores, código de convite de dez caracteres e relay WSS; Windows e Android usam o mesmo protocolo 163. Não precisa de encaminhamento de portas quando um relay público estiver disponível.
+- Salas privadas de até quatro jogadores, código de convite de dez caracteres e relay WSS; Windows e Android usam o mesmo protocolo 163. Não precisa de encaminhamento de portas: o relay público está hospedado no Render.
 - O anfitrião calcula colisões, movimentos, alcance, combate, inimigos e loot. Visitantes sincronizam o mapa, criaturas e equipe, mantêm sua aparência, podem atacar, usar magias raciais, cura universal, poções e tocha. A campanha, recompensas e progressão pertencem ao anfitrião; as fichas visitantes são temporárias. Sem PvP, MMO, conta ou mundo persistente.
 - Encerre a sala ou desconecte para retornar ao progresso solo preservado. Salas são fechadas se o anfitrião sair; o mesmo código permite reentrada enquanto estiver ativo.
-- Menu → Grupo online → Criar sala online / Entrar por código. O endereço público é consultado no diretório `docs/online-server.json`; inicialmente vazio até a hospedagem ser ativada e validada. Também é possível informar manualmente um relay seguro. Wi-Fi/IP direto e UDP 24520 continuam disponíveis.
-- Servidor independente em `server/`, sem banco, contas ou armazenamento de saves. Limite de convidados, versões, taxa, mensagem e memória; snapshots completos e deltas compactados. Blueprint Render Free e Dockerfile incluídos para hospedagem. A ativação do endereço público é uma etapa distinta da compilação do APK.
+- Menu → Grupo online → Criar sala online / Entrar por código. O endereço público é consultado no diretório `docs/online-server.json`; configurado para o Render Free. Se necessário, informe manualmente `wss://brumavale-relay.onrender.com/ws`. A primeira conexão após inatividade pode demorar até 80 segundos; aguarde o servidor despertar. Wi-Fi/IP direto e UDP 24520 continuam disponíveis.
+- Servidor independente em `server/`, sem banco, contas ou armazenamento de saves. Limite de convidados, versões, taxa, mensagem e memória; snapshots completos e deltas compactados. Instância Render Free ativa, com Blueprint e Dockerfile para hospedagens alternativas; a detecção de desconexão pode levar alguns segundos.
 - Arte 1.62, HUD, mapas, loot automático e saves v14 preservados.
 
 ## 1.61.0–1.62.0 — Nova direção de arte

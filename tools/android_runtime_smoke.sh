@@ -6,7 +6,7 @@ mkdir -p dist
 if [ "${1:-}" = "build" ]; then
 sed -e 's/^extends SceneTree$/extends Node/' \
     -e 's/^func _initialize()/func _ready()/' \
-    -e 's/root\.add_child(main)/get_tree().root.add_child(main)/' \
+    -e 's/\<root\>/get_tree().root/g' \
     -e 's/await process_frame/await get_tree().process_frame/g' \
     -e 's/quit(failures)/get_tree().quit(failures)/' \
     tests/test_runtime.gd > game/runtime_test_ci.gd
@@ -29,6 +29,7 @@ export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$key"
 export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
 export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
 godot --headless --editor --import --quit
+godot --headless --check-only --script game/runtime_test_ci.gd
 godot --headless --export-debug Android dist/Brumavale-runtime.apk
 test -s dist/Brumavale-runtime.apk
 exit 0
@@ -59,7 +60,7 @@ for _ in $(seq 1 90); do
         success=1
         break
     fi
-    if grep -q 'ANDROID RUNTIME TEST: .*failures' dist/android-runtime.log; then break; fi
+    if grep -Eq 'ANDROID RUNTIME TEST: .*failures|SCRIPT ERROR' dist/android-runtime.log; then break; fi
 done
 # Catch native exceptions in the actual Android process, including teardown.
 sleep 3

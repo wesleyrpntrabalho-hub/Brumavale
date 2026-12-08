@@ -44,7 +44,6 @@ const MapView = preload("res://game/map_view.gd")
 const FeedScroll = preload("res://game/feed_scroll.gd")
 const Visuals = preload("res://game/visuals.gd")
 const ICONS = {
-	"dodge":preload("res://assets/ui/icons/dodge.svg"),
 	"equipped":preload("res://assets/ui/icons/equipped.svg"),
 	"head":preload("res://assets/ui/icons/head.svg"),
 	"legs":preload("res://assets/ui/icons/legs.svg"),
@@ -1114,7 +1113,7 @@ func _build_controls() -> void:
 	_extra_combat.add_child(racial)
 	_combat = _box_row(4)
 	_play.add_child(_combat)
-	for spec in [["heal","Cura","heal"],["health","Vida","potion"],["mana","Mana","mana"],["rune","Runa","rune"],["torch","Tocha","tool"],["dodge","Esquiva","dodge"]]:
+	for spec in [["heal","Cura","heal"],["health","Vida","potion"],["mana","Mana","mana"],["rune","Runa","rune"],["torch","Tocha","tool"]]:
 		var button := _icon_button(spec[1],spec[2],_hotbar_action.bind(spec[0]),54)
 		_hotbar[spec[0]] = button
 		_combat.add_child(button)
@@ -1157,12 +1156,6 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 		_hotbar.health.tooltip_text=("Fratura" if wound.get("kind")=="fracture" else "Trauma")+" · %ds"%ceili(float(wound.left))
 	var cds:Dictionary=state.get("cooldowns",{})
 	var guest:bool=state.get("network",{}).get("mode")=="client"
-	var dodge_cd:float=float(cds.get("dodge",0))
-	var dodge_button:Button=_hotbar.dodge
-	var dodge_cost:float=25.0-Model.LootRules.artifact_value(player,Content.ITEMS,"dodge_cost")
-	dodge_button.text="%.1fs"%dodge_cd if dodge_cd>0 else "Esquiva"
-	dodge_button.disabled=dodge_cd>0 or float(player.get("stamina",100))<dodge_cost
-	dodge_button.tooltip_text="Esquiva · Espaço · %.0f vigor. Use uma direção + Espaço para escolher o rumo."%dodge_cost
 	var list:Array=Lineages.skills(player.get("avatar",{}).get("race","human"))
 	for i in range(6):
 		var button:Button=_hotbar["class"+str(i)]
@@ -2920,7 +2913,7 @@ func _render_inventory(player: Dictionary) -> void:
 
 
 func _render_combat(player: Dictionary) -> void:
-	_panel_body.add_child(_wrap("Use Esquiva ou Espaço para avançar até três passos; com direção + Espaço, escolha o rumo. Escapar de um ataque marcado abre uma brecha de 2,5s para um ataque básico com +15% de dano. Escudos e armaduras continuam protegendo. Impactos pesados podem provocar fratura (movimento reduzido) ou trauma (ataque reduzido), recuperáveis com tempo, poções ou descanso. Reações: fogo + gelo, gelo → raio, veneno → fogo e sombra → luz. Duas magias em até 4s causam +15% no segundo impacto, com 6s de intervalo por inimigo.",13,GOLD))
+	_panel_body.add_child(_wrap("No celular, toque em quadrículas livres para sair dos ataques marcados. No teclado, Espaço permite esquivar até três passos; com direção + Espaço, escolha o rumo. Escapar de um ataque marcado abre uma brecha de 2,5s para um ataque básico com +15% de dano. Escudos e armaduras continuam protegendo. Impactos pesados podem provocar fratura (movimento reduzido) ou trauma (ataque reduzido), recuperáveis com tempo, poções ou descanso. Reações: fogo + gelo, gelo → raio, veneno → fogo e sombra → luz. Duas magias em até 4s causam +15% no segundo impacto, com 6s de intervalo por inimigo.",13,GOLD))
 	_panel_body.add_child(_wrap("Escolha o elemento adequado ao inimigo: ↑ indica fraqueza; ↓ indica resistência. Nenhuma criatura é imune. O ataque básico usa o elemento da arma. Runas podem ser usadas com qualquer arma.",14,QUIET))
 	_panel_body.add_child(_label("Sua proteção",18,GOLD,true))
 	for element in Rules.ELEMENTS:

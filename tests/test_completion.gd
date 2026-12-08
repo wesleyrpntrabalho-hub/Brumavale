@@ -58,7 +58,10 @@ func _run()->void:
 	var occupied:Dictionary={}
 	for npc in m.state.npcs:
 		var q:Vector2i=m._point(npc)
-		if before.get(npc.id,q)!=q:moved+=1
+		if before.get(npc.id,q)!=q:
+			moved+=1
+			if npc.get("ambient_resident",false) and not npc.get("caravan",false):
+				check(not m._civilian_reserved.has(q),"resident leaves interactions and streets clear")
 		check(not occupied.has(q),"civilian tile unique")
 		occupied[q]=true
 	check(moved>0,"autonomous residents move")

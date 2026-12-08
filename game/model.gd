@@ -60,6 +60,7 @@ var _trial_enemy:Dictionary={}
 var _civilian_wait:float=0.0
 var _civilian_cursor:int=0
 var _civilian_terrain:Dictionary={}
+var _civilian_reserved:Dictionary={}
 var _siege_units:Array=[]
 var _siege_key:String=""
 var _charge_target:String=""
@@ -4810,6 +4811,30 @@ func _reset_civilians()->void:
 	_civilian_terrain=_terrain
 	state.civilianMap=_terrain.id
 	state.npcs=_terrain.npcs.duplicate(true)
+	# Reserve streets, narrow corridors and the approach to essential
+	# interactions. Residents can inhabit courtyards without blocking quests.
+	_civilian_reserved={}
+	if _terrain.get("town",false) or state.npcs.any(func(n):return n.get("ambient_resident",false)):
+		for road in _terrain.get("road_tiles",{}):_civilian_reserved[road]=true
+		for y in range(1,_terrain.height-1):
+			for x in range(1,_terrain.width-1):
+				var cell:=Vector2i(x,y)
+				if not _walkable(cell):continue
+				var token:String=_terrain.tiles[y][x]
+				if token in [":","="]:
+					_civilian_reserved[cell]=true
+					continue
+				# A two-neighbor tile may be a corridor, not a safe standing spot.
+				var open_neighbors:int=0
+				for d in DIRECTIONS:
+					if _walkable(cell+d):open_neighbors+=1
+				if open_neighbors<3:_civilian_reserved[cell]=true
+		var essential:Array=_terrain.exits+_terrain.get("features",[])+_terrain.get("resources",[])
+		essential+=state.npcs.filter(func(n):return not n.get("ambient_resident",false))
+		for entity in essential:
+			var cell:=_point(entity)
+			_civilian_reserved[cell]=true
+			for d in DIRECTIONS:_civilian_reserved[cell+d]=true
 	for npc in state.npcs:
 		Population.enrich(_terrain,npc)
 		if npc.get("ambient_resident",false):npc.routine=Population.activity(npc,Calendar.slot(_player))
@@ -4825,7 +4850,7 @@ func _civilian_blocked()->Dictionary:
 	for npc in _active_npcs():blocked[_point(npc)]=true
 	return blocked
 
-func _reachable_near(origin:Vector2i,radius:int,blocked:Dictionary)->Dictionary:
+func _reachable_near(origin:Vector2i,radius:int,blocked:Dictionary,reserved:Dictionary={})->Dictionary:
 	var steps:Dictionary={origin:origin}
 	var queue:Array[Vector2i]=[origin]
 	var cursor:int=0
@@ -4833,7 +4858,7 @@ func _reachable_near(origin:Vector2i,radius:int,blocked:Dictionary)->Dictionary:
 		var pos:Vector2i=queue[cursor];cursor+=1
 		for direction in DIRECTIONS:
 			var q:Vector2i=pos+direction
-			if steps.has(q) or blocked.has(q) or _distance(q,origin)>radius or not _walkable(q):continue
+			if steps.has(q) or blocked.has(q) or reserved.has(q) or _distance(q,origin)>radius or not _walkable(q):continue
 			steps[q]=q if pos==origin else steps[pos]
 			queue.append(q)
 	return steps
@@ -4863,7 +4888,6 @@ func _tick_civilians(dt:float)->void:
 	_civilian_wait=0.0
 	if not is_same(_civilian_terrain,_terrain) or state.npcs.is_empty():return
 	var blocked:Dictionary=_civilian_blocked()
-	for road in _terrain.get("road_tiles",{}):blocked[road]=true
 	# Spread pathfinding work across frames instead of updating every civilian
 	# simultaneously. Each receives approximately one decision per 2.5s.
 	var budget:int=mini(state.npcs.size(),maxi(1,ceili(state.npcs.size()*elapsed/2.5)))
@@ -4899,7 +4923,11 @@ func _tick_civilians(dt:float)->void:
 					offset=(anchor-_point(other)).clamp(Vector2i(-4,-4),Vector2i(4,4))
 					npc.routine="Evita "+str(other.name);break
 		var goal:Vector2i=anchor+offset
-		var paths:Dictionary=_reachable_near(origin,8,blocked)
+		var navigation:Dictionary=blocked
+		if npc.get("caravan",false):
+			navigation=_civilian_blocked()
+			for road in _terrain.get("road_tiles",{}):navigation[road]=true
+		var paths:Dictionary=_reachable_near(origin,8,navigation,{} if npc.get("caravan",false) else _civilian_reserved)
 		var closest:Vector2i=origin
 		for q in paths:
 			if _distance(q,anchor)<=8 and _distance(q,goal)<_distance(closest,goal):closest=q

@@ -291,7 +291,7 @@ func _guest_attack(guest: Dictionary, enemy: Dictionary, skill: bool) -> void:
 func _guest_class_skill(guest:Dictionary,id:String)->void:
 	var hero:Dictionary=guest.hero
 	var spec:Dictionary=Evolution.ability(hero,id)
-	if spec.is_empty() or hero.level<spec.level or guest.skill>0 or guest.classCooldowns.get(id,0)>0 or hero.mana<spec.cost:return
+	if spec.is_empty() or hero.level<spec.level or guest.skill>0 or guest.classCooldowns.get(id,0)>0 or hero.mana<spec.cost or hero.get("afflictions",{}).has("shock"):return
 	var foe:Dictionary={}
 	if spec.has("summon"):
 		if not _model._can_summon(hero,str(hero.peer)):return
@@ -325,7 +325,9 @@ func _guest_class_skill(guest:Dictionary,id:String)->void:
 		if spec.get("cleanse",false):
 			hero.afflictions.erase("burn")
 			hero.afflictions.erase("venom")
-		hero.hp=mini(hero.maxHp,hero.hp+roundi(hero.maxHp*float(spec.heal)))
+		var restored:int=mini(hero.maxHp-hero.hp,roundi(hero.maxHp*float(spec.heal)))
+		hero.hp+=restored
+		_model._effect("heal",hero,"+%d"%restored)
 		return
 	if spec.has("guard"):
 		guest.guard=maxf(guest.guard,spec.guard)

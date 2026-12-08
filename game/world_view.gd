@@ -93,6 +93,9 @@ var _motes: GPUParticles2D
 var _blood: Array[Dictionary] = []
 var _blood_seen: Dictionary = {}
 var _horror := 0.0
+var _text_layer:Node2D
+var _world_labels:Array=[]
+const WORLD_FONT=preload("res://assets/ui/fonts/DejaVuSans.ttf")
 var _transition:float=0.0
 
 
@@ -109,6 +112,12 @@ func _ready() -> void:
 	_overlay.z_index = 1
 	add_child(_overlay)
 	_overlay.draw.connect(_draw_foreground)
+	_text_layer=Node2D.new()
+	_text_layer.name="LegendasNitidas"
+	_text_layer.z_index=2
+	_text_layer.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(_text_layer)
+	_text_layer.draw.connect(_draw_labels)
 	_ambient = CanvasModulate.new()
 	_ambient.name = "Atmosfera"
 	add_child(_ambient)
@@ -167,6 +176,17 @@ func tile_at(point: Vector2) -> Vector2i:
 
 func interaction_tile(point: Vector2) -> Vector2i:
 	var world_point := _overlay.to_local(point)
+	var tile:=Vector2i((world_point/TILE).floor())
+	var player:Dictionary=_state.get("player",{})
+	# Exact occupied tiles take precedence over tall overlapping sprites.
+	for actor in _actors:
+		if actor.kind in ["npc","enemy","feature","resource","loot"] and Vector2i(_at(actor.data))==tile:return tile
+	if CONTENT.MAPS.has(_map_id):
+		for gate in CONTENT.MAPS[_map_id].exits:
+			if Vector2i(gate.x,gate.y)==tile:return tile
+	var center:=Vector2(tile*TILE)+Vector2.ONE*TILE*.5
+	if not player.is_empty() and (_state.get("targetId")!=null or float(_state.get("cooldowns",{}).get("combat",0))>0):
+		if abs(tile.x-int(player.x))+abs(tile.y-int(player.y))==1 and (center-world_point).length()<=TILE*.41 and is_walkable(_map_id,tile.x,tile.y):return tile
 	for index in range(_actors.size() - 1, -1, -1):
 		var actor: Dictionary = _actors[index]
 		var foot: Vector2 = actor.foot
@@ -190,7 +210,11 @@ func interaction_tile(point: Vector2) -> Vector2i:
 				continue
 		if hitbox.has_point(world_point):
 			return Vector2i(_at(actor.data))
-	return tile_at(point)
+	if CONTENT.MAPS.has(_map_id):
+		for gate in CONTENT.MAPS[_map_id].exits:
+			var foot:=_foot(Vector2(gate.x,gate.y))
+			if Rect2(foot-Vector2(6,16),Vector2(12,18)).has_point(world_point):return Vector2i(gate.x,gate.y)
+	return tile
 
 
 func is_walkable(map_id: String, x: int, y: int) -> bool:
@@ -772,7 +796,27 @@ func _draw() -> void:
 	draw_rect(get_viewport_rect(), base)
 
 
+func _world_string(_font:Font,origin:Vector2,value:String,alignment:int,width:float,font_size:int,color:Color)->void:
+	_world_labels.append([origin,value,alignment,width,font_size,color,0])
+
+func _world_string_outline(_font:Font,origin:Vector2,value:String,alignment:int,width:float,font_size:int,outline:int,color:Color)->void:
+	_world_labels.append([origin,value,alignment,width,font_size,color,outline])
+
+func _draw_labels()->void:
+	for label in _world_labels:
+		var origin:Vector2=_overlay.to_global(label[0])
+		var width:float=float(label[3])*_zoom if float(label[3])>0 else -1.0
+		if not _visible_playfield().grow(20).has_point(origin+(Vector2(width*.5,0) if width>0 and int(label[2])==HORIZONTAL_ALIGNMENT_CENTER else Vector2.ZERO)):continue
+		var font_size:int=clampi(roundi(float(label[4])*1.45),10,17)
+		if int(label[6])>0:
+			_text_layer.draw_string_outline(WORLD_FONT,origin,label[1],label[2],width,font_size,2,label[5])
+		else:
+			_text_layer.draw_string_outline(WORLD_FONT,origin,label[1],label[2],width,font_size,2,Color("#10171cdd"))
+			_text_layer.draw_string(WORLD_FONT,origin,label[1],label[2],width,font_size,label[5])
+
 func _draw_foreground() -> void:
+	_world_labels.clear()
+	_text_layer.queue_redraw()
 	if not _map_id.is_empty():
 		for gate in CONTENT.MAPS[_map_id].exits:
 			var position := _foot(Vector2(gate.x, gate.y))
@@ -823,15 +867,15 @@ func _draw_foreground() -> void:
 				if actor.data.get("torchLit",false) and float(actor.data.get("torchTime",0)) > 0: _draw_torch(foot)
 				_draw_afflictions(foot,actor.data)
 				if actor.kind == "guest":
-					_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-12,-28),str(appearance.get("name","Aliado")).left(12),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#87e2e2"))
+					_world_string(ThemeDB.fallback_font,foot+Vector2(-12,-28),str(appearance.get("name","Aliado")).left(12),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#87e2e2"))
 			"summon":
 				_draw_hero(foot,actor.data.avatar,str(actor.data.facing),int(actor.frame))
 				_overlay.draw_arc(foot-Vector2(0,3),9,0,TAU,20,Color("#aa9fea"),1.2)
-				_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-40,-30),"%s · %ds"%[actor.data.avatar.name,ceili(actor.data.left)],HORIZONTAL_ALIGNMENT_CENTER,80,7,Color("#bcb1ef"))
+				_world_string(ThemeDB.fallback_font,foot+Vector2(-40,-30),"%s · %ds"%[actor.data.avatar.name,ceili(actor.data.left)],HORIZONTAL_ALIGNMENT_CENTER,80,7,Color("#bcb1ef"))
 			"ally":
 				_draw_hero(foot,actor.data.avatar,str(actor.data.facing),int(actor.frame))
 				_draw_equipment(foot,actor.data)
-				_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-11,-30),str(actor.data.avatar.name),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#9bdbc3"))
+				_world_string(ThemeDB.fallback_font,foot+Vector2(-11,-30),str(actor.data.avatar.name),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#9bdbc3"))
 				_overlay.draw_rect(Rect2(foot+Vector2(-10,-27),Vector2(20,2)),Color("#242f33"))
 				_overlay.draw_rect(Rect2(foot+Vector2(-10,-27),Vector2(20*float(actor.data.hp)/maxf(1,float(actor.data.maxHp)),2)),Color("#8bc9a6"))
 			"npc": _draw_npc(foot, actor.data,int(actor.get("frame",0)))
@@ -975,16 +1019,13 @@ func _draw_npc(foot: Vector2, npc: Dictionary,frame:int=0) -> void:
 	if not nearby_player.is_empty() and abs(int(nearby_player.x)-int(npc.x))+abs(int(nearby_player.y)-int(npc.y))<=2:
 		var font:=ThemeDB.fallback_font
 		var name:String=str(npc.name)
-		var width:float=font.get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
-		var text_pos:=foot-Vector2(width/2,38)
-		_overlay.draw_rect(Rect2(text_pos+Vector2(-2,-10),Vector2(width+4,12)),Color("#111820df"))
-		_overlay.draw_string(font,text_pos,name,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#e9d5ac"))
+		_world_string(font,foot-Vector2(65,38),name,HORIZONTAL_ALIGNMENT_CENTER,130,10,Color("#e9d5ac"))
 	if npc.get("ambient_resident",false): return
 	if npc.has("city_role"):
 		var badge:=foot-Vector2(0,31)
 		_overlay.draw_rect(Rect2(badge-Vector2(7,7),Vector2(14,12)),Color("#151e24ed"))
 		_overlay.draw_rect(Rect2(badge-Vector2(7,7),Vector2(14,12)),Color(npc.color),false,1)
-		_overlay.draw_string(ThemeDB.fallback_font,badge+Vector2(-3,2),"$" if merchant else ("!" if npc.has("localquest") and _state.get("player",{}).get("cityQuests",{}).get(npc.localquest,{}).get("stage")!="complete" else "i"),HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color(npc.color))
+		_world_string(ThemeDB.fallback_font,badge+Vector2(-3,2),"$" if merchant else ("!" if npc.has("localquest") and _state.get("player",{}).get("cityQuests",{}).get(npc.localquest,{}).get("stage")!="complete" else "i"),HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color(npc.color))
 		return
 	var stage: String = _state.get("quest", {}).get("stage", "available")
 	if npc.id == "elder" and stage == "complete":
@@ -1027,7 +1068,7 @@ func _draw_npc(foot: Vector2, npc: Dictionary,frame:int=0) -> void:
 		_overlay.draw_rect(Rect2(position - Vector2(3, 3), Vector2(6, 5)), gold)
 		_overlay.draw_line(position + Vector2(0, -4), position + Vector2(0, 3), Color("#97714d"), 1.0)
 	else:
-		_overlay.draw_string(ThemeDB.fallback_font,position+Vector2(-3,3),marker,HORIZONTAL_ALIGNMENT_LEFT,-1,10,gold)
+		_world_string(ThemeDB.fallback_font,position+Vector2(-3,3),marker,HORIZONTAL_ALIGNMENT_LEFT,-1,10,gold)
 
 
 func _draw_loot(foot: Vector2, loot: Dictionary) -> void:
@@ -1116,30 +1157,30 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 		for n in phase:_draw_fx_diamond(foot+Vector2((n-(phase-1)*.5)*7,-46),2.5,hue)
 	if enemy.get("aiSummoned",false):
 		_overlay.draw_arc(foot-Vector2(0,4),10,0,TAU,24,Color("#9bccb0"),1.0)
-		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-36,-31),"INVOCADO · %ds"%ceili(enemy.get("aiLife",0)),HORIZONTAL_ALIGNMENT_CENTER,72,8,Color("#a9d8ba"))
+		_world_string(ThemeDB.fallback_font,foot+Vector2(-36,-31),"INVOCADO · %ds"%ceili(enemy.get("aiLife",0)),HORIZONTAL_ALIGNMENT_CENTER,72,8,Color("#a9d8ba"))
 	if _state.get("possessions",{}).has(enemy.id):
 		_overlay.draw_arc(foot-Vector2(0,4),12,0,TAU,24,Color("#e086ec"),1.5)
-		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-35,-40),"POSSESSÃO · %ds"%ceili(_state.possessions[enemy.id].left),HORIZONTAL_ALIGNMENT_CENTER,70,8,Color("#e3a3ee"))
+		_world_string(ThemeDB.fallback_font,foot+Vector2(-35,-40),"POSSESSÃO · %ds"%ceili(_state.possessions[enemy.id].left),HORIZONTAL_ALIGNMENT_CENTER,70,8,Color("#e3a3ee"))
 	if enemy.has("trialEvent"):
 		_overlay.draw_arc(foot-Vector2(0,4),13,0,TAU,24,Color("#72cecb"),1.6)
-		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-30,-48),"PROVAÇÃO",HORIZONTAL_ALIGNMENT_CENTER,60,8,Color("#a6e8e2"))
+		_world_string(ThemeDB.fallback_font,foot+Vector2(-30,-48),"PROVAÇÃO",HORIZONTAL_ALIGNMENT_CENTER,60,8,Color("#a6e8e2"))
 	elif enemy.has("legendaryEvent"):
 		_overlay.draw_arc(foot-Vector2(0,4),15,0,TAU,28,Color("#f9cb77"),2.0)
-		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-35,-48),"LENDÁRIO",HORIZONTAL_ALIGNMENT_CENTER,70,8,Color("#ffe0a6"))
+		_world_string(ThemeDB.fallback_font,foot+Vector2(-35,-48),"LENDÁRIO",HORIZONTAL_ALIGNMENT_CENTER,70,8,Color("#ffe0a6"))
 	elif enemy.get("eventEnemy",false):
 		_overlay.draw_arc(foot-Vector2(0,4),11,0,TAU,24,Color("#ddaa7b"),1.4)
-		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-14,-30),"AMEAÇA",HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#ffd3a6"))
+		_world_string(ThemeDB.fallback_font,foot+Vector2(-14,-30),"AMEAÇA",HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#ffd3a6"))
 	if rare:
 		_overlay.draw_arc(foot-Vector2(0,4),12,0,TAU,24,Color("#c998f6"),1.5)
-		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-11,-39),"RARO",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#e9baff"))
+		_world_string(ThemeDB.fallback_font,foot+Vector2(-11,-39),"RARO",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#e9baff"))
 	elif challenge:
 		var hue: Color=Biomes.color(enemy)
 		_overlay.draw_arc(foot-Vector2(0,4),13 if enemy.rank=="elite" else 10,0,TAU,24,hue,1.6)
 		var tag: String=Biomes.rank_name(enemy).to_upper()
-		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-40,-39),tag,HORIZONTAL_ALIGNMENT_CENTER,80,8,hue)
+		_world_string(ThemeDB.fallback_font,foot+Vector2(-40,-39),tag,HORIZONTAL_ALIGNMENT_CENTER,80,8,hue)
 	elif elite:
 		_overlay.draw_arc(foot-Vector2(0,4),10,0,TAU,20,Color("#d2a3ef"),1.3)
-		_overlay.draw_string(ThemeDB.fallback_font,foot+Vector2(-10,-38),"VIGIA",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#d2a3ef"))
+		_world_string(ThemeDB.fallback_font,foot+Vector2(-10,-38),"VIGIA",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#d2a3ef"))
 	if enemy.get("enraged",false):
 		_overlay.draw_arc(foot+Vector2(0,-10),14,0,TAU,20,Color("#e7564b9c"),1.3)
 		for i in 4:
@@ -1162,8 +1203,8 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 		var meter:=Rect2(foot+Vector2(-13,-49 if boss else -32),Vector2(26,3))
 		_overlay.draw_rect(meter,Color("#391e24"))
 		_overlay.draw_rect(Rect2(meter.position,Vector2(meter.size.x*progress,3)),Color("#a6dfb0") if channeling else Color("#ffb66c"))
-		_overlay.draw_string_outline(ThemeDB.fallback_font,meter.position+Vector2(-22,-3),label,HORIZONTAL_ALIGNMENT_CENTER,70,8,2,Color("#21191b"))
-		_overlay.draw_string(ThemeDB.fallback_font,meter.position+Vector2(-22,-3),label,HORIZONTAL_ALIGNMENT_CENTER,70,8,Color("#ffd6a4"))
+		_world_string_outline(ThemeDB.fallback_font,meter.position+Vector2(-22,-3),label,HORIZONTAL_ALIGNMENT_CENTER,70,8,2,Color("#21191b"))
+		_world_string(ThemeDB.fallback_font,meter.position+Vector2(-22,-3),label,HORIZONTAL_ALIGNMENT_CENTER,70,8,Color("#ffd6a4"))
 	if targeted or enemy.hp < enemy.maxHp:
 		var width := 22.0 if boss else 15.0
 		var bar := Rect2(foot - Vector2(width / 2, (40.0 if boss else 24.0)*_dragon_scale(enemy_kind)), Vector2(width, 3))
@@ -1346,8 +1387,8 @@ func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 	var width := font.get_string_size(phrase, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var origin := (foot - Vector2(width / 2.0, 23.0 + age * 13.0)).round()
 	var alpha := Color(tint, 1.0 - age * age)
-	_overlay.draw_string_outline(font, origin, phrase, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 2, Color(0.07, 0.07, 0.1, alpha.a))
-	_overlay.draw_string(font, origin, phrase, HORIZONTAL_ALIGNMENT_LEFT, -1, size, alpha)
+	_world_string_outline(font, origin, phrase, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 2, Color(0.07, 0.07, 0.1, alpha.a))
+	_world_string(font, origin, phrase, HORIZONTAL_ALIGNMENT_LEFT, -1, size, alpha)
 
 func _draw_strike(foot: Vector2, effect: Dictionary, ability: bool) -> void:
 	var origin := _foot(Vector2(float(effect.get("originX", effect.x)), float(effect.get("originY", effect.y)))) - Vector2(0, 10)
@@ -1806,10 +1847,7 @@ func _draw_torch(foot: Vector2) -> void:
 # Native pixel-aligned exploration props; secret entrances remain subtle until visited.
 func _road_label(foot:Vector2,text:String)->void:
 	var font:=ThemeDB.fallback_font
-	var width:=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
-	var p:=foot-Vector2(width/2,24)
-	_overlay.draw_rect(Rect2(p-Vector2(3,10),Vector2(width+6,14)),Color("#151e24e8"))
-	_overlay.draw_string(font,p,text,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#e4cd9e"))
+	_world_string(font,foot-Vector2(65,24),text,HORIZONTAL_ALIGNMENT_CENTER,130,10,Color("#e4cd9e"))
 
 func _draw_feature(foot: Vector2, data: Dictionary) -> void:
 	if data.kind=="adventure":
@@ -2020,7 +2058,7 @@ func _draw_adventure_site(foot: Vector2, site: Dictionary) -> void:
 		var pos:=origin+Vector2(0,-31-pulse)
 		_overlay.draw_rect(Rect2(pos-Vector2(6,6),Vector2(12,12)),Color("#252032e6"))
 		_overlay.draw_rect(Rect2(pos-Vector2(6,6),Vector2(12,12)),violet,false,1)
-		_overlay.draw_string(ThemeDB.fallback_font,pos+Vector2(-3,4),"?" if site.stage=="return" else "!",HORIZONTAL_ALIGNMENT_LEFT,-1,10,violet)
+		_world_string(ThemeDB.fallback_font,pos+Vector2(-3,4),"?" if site.stage=="return" else "!",HORIZONTAL_ALIGNMENT_LEFT,-1,10,violet)
 	else:
 		_shadow(origin,9)
 		if site.stage=="offer":

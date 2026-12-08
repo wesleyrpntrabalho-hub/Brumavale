@@ -1,6 +1,15 @@
-# BRUMAVALE — 1.50.2: Estabilidade em sessões Android
+# BRUMAVALE — 1.51.0: Controles, cura e mundo vivo
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.51.0 — Controles, cura e mundo vivo
+
+- HUD: saíram os botões Interagir, Esquiva e Carga. Toque nos NPCs, recursos, passagens ou criaturas; toque em quadrículas livres para andar e escapar dos ataques anunciados sem perder o alvo.
+- Cura universal no nível 1, em todas as 12 raças, com atalho fixo Cura ou tecla 8: 10 mana, 6 segundos de recarga, aproximadamente 12% dos PV inicialmente. Arcanismo e maestria de cajado equipado fortalecem cura e magias elementais. Maestrias dos saves existentes são utilizadas.
+- Mapa-múndi direto na barra superior, com posição, origem, destino e rota da missão selecionada ou em andamento. Talentos e maestrias ficam dentro do Menu.
+- Fontes vetoriais DejaVu incorporadas, tamanhos padronizados e legendas do mundo desenhadas em tamanho de interface. Resolução lógica Android 480 × 768 com aspecto expandido; mantém 30 FPS e cache de terreno reduzido.
+- Moradores com histórias de sua cultura, locais de trabalho reais, aspirações, preocupações e reações à confiança, clima e perigo. Rotinas seguem períodos do dia; NPCs de missão permanecem acessíveis.
+- Atlas de texturas pixel art autoral com relevos de pedra, tijolos, grama, água, areia, neve, madeira e telhados. Mesmas dimensões e colisões. Saves v14, loot automático e estabilidade 1.50.2 preservados.
 
 ## 1.50.2 — Estabilidade em sessões Android
 

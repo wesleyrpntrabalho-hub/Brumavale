@@ -1,5 +1,6 @@
 extends RefCounted
 ## Mortal paths deepen a lineage without gods, class locks or new save format.
+const Content=preload("res://game/content.gd")
 const Mysteries=preload("res://game/mystery_rules.gd")
 const Lineages=preload("res://game/lineage_rules.gd")
 const LEVELS=[20,30,40]
@@ -123,7 +124,40 @@ static func empowered(data:Dictionary,degree:int,scale:float)->Dictionary:
 	result["evolved"]=true
 	return result
 
+const HEAL_ID:="universal_heal"
+
+static func staff_equipped(player:Dictionary)->bool:
+	var weapon:String=str(player.get("equipment",{}).get("weapon",""))
+	return Content.ITEMS.get(weapon,{}).get("branch","")=="staff"
+
+static func magic_multiplier(player:Dictionary)->float:
+	var arcane:float=clampf(float(player.get("passives",{}).get("arcane",0)),0,20)
+	var staff:float=clampf(float(player.get("mastery",{}).get("staff",0)),0,60)
+	# The staff bonus is only active while wielding a staff. Arcanismo is a
+	# lasting skill gained naturally by spells/runes and staff strikes.
+	return 1.0+arcane*.008+(staff*.007 if staff_equipped(player) else 0.0)
+
+static func _channel(player:Dictionary,base:Dictionary)->Dictionary:
+	if base.is_empty():return base
+	var data:Dictionary=base.duplicate(true)
+	var multiplier:float=magic_multiplier(player)
+	if multiplier<=1.0:return data
+	var magical:bool=data.get("element","physical")!="physical"
+	if magical and float(data.get("factor",0))>0:data.factor=float(data.factor)*multiplier
+	if data.has("heal"):data.heal=minf(.65,float(data.heal)*multiplier)
+	if magical and data.has("leech"):data.leech=minf(.65,float(data.leech)*multiplier)
+	if magical and data.has("summon"):data.summon.factor=float(data.summon.factor)*multiplier
+	if magical or data.has("heal"):
+		data.desc+=" · Arcanismo/cajado: +%d%% potência."%roundi((multiplier-1.0)*100)
+	return data
+
+static func universal_heal(player:Dictionary)->Dictionary:
+	var fraction:float=.12+(minf(60,float(player.get("mastery",{}).get("staff",0)))*.0015 if staff_equipped(player) else 0.0)
+	fraction=minf(.40,fraction*magic_multiplier(player))
+	return {"id":HEAL_ID,"name":"Cura universal","short":"Cura","level":1,"cost":10,"delay":6.0,"reach":0,"element":"light","factor":0,"heal":fraction,"desc":"Restaura %.0f%% da vida. Evolui com Arcanismo e com maestria de cajado quando equipado."%(fraction*100.0)}
+
 static func ability(player:Dictionary,id:String)->Dictionary:
+	if id==HEAL_ID:return universal_heal(player)
 	var race:String=race_of(player)
 	var path:Dictionary=active(player)
 	var degree:int=rank(player)
@@ -132,11 +166,11 @@ static func ability(player:Dictionary,id:String)->Dictionary:
 		if awakened(player):
 			result.cost=maxi(1,int(result.cost)-5)
 			result.desc+=" · Despertar: −5 mana."
-		return result
+		return _channel(player,result)
 	var base:Dictionary=Lineages.ability(race,id)
-	if base.is_empty() or path.is_empty():return base
+	if base.is_empty() or path.is_empty():return _channel(player,base)
 	var suffix:String="innate" if id=="racial_"+race else id.trim_prefix("lineage_"+race+"_")
-	return empowered(base,degree,.08*degree) if suffix in path.boost else base
+	return _channel(player,empowered(base,degree,.08*degree) if suffix in path.boost else base)
 
 static func signature(player:Dictionary)->Dictionary:
 	var path:Dictionary=active(player)

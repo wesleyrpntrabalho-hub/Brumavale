@@ -1,6 +1,7 @@
 extends RefCounted
 ## Simulação do RPG em quadrículas. A interface cuida dos controles e dos arquivos de save.
 
+const Population=preload("res://game/population_identity.gd")
 const Age=preload("res://game/age_rules.gd")
 const Politics=preload("res://game/frontier_sim.gd")
 const Chronicle=preload("res://game/world_chronicle.gd")
@@ -273,6 +274,17 @@ func interact(point: Vector2i = NO_TILE) -> bool:
 			_action = {"kind":"gather", "id":resource.id}
 			_follow_action()
 			return true
+	# A neighboring free square is a deliberate step, not a special
+	# dodge skill. Move immediately when ready and retain the combat target.
+	if on_tile and _distance(_point(_player),point)==1 and _walkable(point) and not _occupied(point):
+		cancel_charge()
+		_clear_motion()
+		if _movement_wait<=0:
+			_movement_wait=_step_delay()
+			return _take_step(point)
+		_action={"kind":"walk","point":point}
+		state.path=[point]
+		return true
 	return on_tile and go_to(point)
 
 
@@ -288,7 +300,7 @@ func cast_class_skill(id:String)->bool:
 	if state.is_empty() or state.notice!=null or state.cooldowns.skill>0 or _has_status(_player,"shock"):return false
 	var spec:Dictionary=Evolution.ability(_player,id)
 	if spec.is_empty() or _player.level<spec.level or float(state.classCooldowns.get(id,0))>0:return false
-	var data:Dictionary=spec.duplicate() if spec.get("racial",false) else _discipline_skill(spec.duplicate())
+	var data:Dictionary=spec.duplicate() if spec.get("racial",false) or id==Evolution.HEAL_ID else _discipline_skill(spec.duplicate())
 	if _player.mana<data.cost:return false
 	var enemy:Dictionary={}
 	if data.has("summon"):
@@ -334,7 +346,10 @@ func cast_class_skill(id:String)->bool:
 		var healed:int=mini(_player.maxHp-_player.hp,maxi(1,roundi(_player.maxHp*float(data.heal))))
 		_player.hp+=healed
 		_effect("heal",_player,"+%d"%healed)
-		if not data.get("racial",false):_practice_passive("arcane")
+		if healed>0 and (id!=Evolution.HEAL_ID or _lineage_threat(_player)):
+			_practice_passive("arcane")
+			if Evolution.staff_equipped(_player):_practice_mastery("staff")
+		_record("Cura recuperou %d pontos de vida."%healed,"combat")
 		return true
 	if data.has("guard"):
 		state.cooldowns.guard=maxf(state.cooldowns.guard,data.guard)
@@ -356,7 +371,9 @@ func cast_class_skill(id:String)->bool:
 		_player.hp+=healed
 		_effect("heal",_player,"+%d"%healed)
 	_spell_splash(enemy,center,data,raw)
-	if data.get("racial",false):return true
+	if data.get("racial",false):
+		if dealt>0 and data.element!="physical" and Evolution.staff_equipped(_player):_practice_weapon_hit("staff")
+		return true
 	var branch:String=_weapon_branch()
 	_practice_weapon_hit(branch,2)
 	if dealt>0:
@@ -1204,11 +1221,15 @@ func _open_notice(kind: String, title: String, message: String) -> void:
 
 func _open_npc(npc:Dictionary)->void:
 	var previous:int=Chronicle.visit(_player,state.mapId,str(npc.id))
-	_open_npc_content(npc)
+	_open_npc_content(npc,previous)
 	if state.notice!=null:
 		state.notice.npc_id=npc.id
 		if npc.get("ambient_resident",false):
 			state.notice.text+="\nAtividade: "+str(npc.get("routine","Passeio"))+"."
+		elif npc.has("life") and state.notice.kind in ["dialog","shop","quest","story","localquest"]:
+			var bond:Dictionary=Age.bond(_player,state.mapId,str(npc.id))
+			var voice:String=Population.voice(npc,int(bond.trust),previous,Calendar.slot(_player),Calendar.NAMES.get(Calendar.weather(_terrain,_player),""),0)
+			if not voice.is_empty():state.notice.text+="\n\n"+voice
 		if state.notice.kind in ["dialog","shop"]:
 			var region:String=_terrain.get("root_region",_terrain.id)
 			var memory:Dictionary=_player.adventure.regions.get(region,{})
@@ -1227,7 +1248,10 @@ func _open_npc(npc:Dictionary)->void:
 		if npc.get("ambient_resident",false) and not npc.get("caravan",false) and state.notice.kind=="dialog":
 			var personality:int=Age.temperament(str(npc.id))
 			var bond:Dictionary=Age.bond(_player,state.mapId,str(npc.id))
+			var life:Dictionary=npc.get("life",{})
 			state.notice.text+="\n\n"+Age.PERSONALITIES[personality]+" · valoriza "+Age.VALUES[personality]+". "+Age.VOICES[personality]+"\nConfiança: "+str(bond.trust)
+			if not life.is_empty():
+				state.notice.text+="\nOfício: "+life.role+" · Lugar habitual: "+life.site+"."
 			for other in _active_npcs():
 				if other.id==npc.id or not other.get("ambient_resident",false) or other.get("caravan",false):continue
 				var relation:String=Age.relation(str(npc.id),str(other.id))
@@ -1236,13 +1260,18 @@ func _open_npc(npc:Dictionary)->void:
 					break
 			if int(bond.day)!=int(_player.worldDay):
 				state.notice.kind="era_social"
-				state.notice.choices=[{"id":"listen","text":"Ouvir sua história"},{"id":"aid","text":"Oferecer uma poção de vida (+confiança)"},{"id":"dismiss","text":"Dispensar com frieza"}]
+				state.notice.choices=[{"id":"listen","text":"Perguntar sobre "+str(life.get("site","o passado"))},{"id":"aid","text":"Oferecer uma poção de vida (+confiança)","disabled":not _player.inventory.has("health")},{"id":"dismiss","text":"Encerrar a conversa com frieza"}]
 
-func _open_npc_content(npc: Dictionary) -> void:
+func _open_npc_content(npc: Dictionary,previous:int=0) -> void:
 	if npc.get("caravan",false):
 		_open_notice("dialog",npc.name,"A caravana traz suprimentos e notícias das fronteiras. O abastecimento reduz preços no mercado local.")
 		return
 	_progress_city_task("talk",npc.id)
+	if npc.get("ambient_resident",false) and npc.has("life") and not npc.has("localquest") and not Living.QUESTS.has(npc.id):
+		var memory:Dictionary=_player.adventure.regions.get(_terrain.get("root_region",_terrain.id),{})
+		var bond:Dictionary=Age.bond(_player,state.mapId,str(npc.id))
+		_open_notice("dialog",npc.name,Population.voice(npc,int(bond.trust),previous,Calendar.slot(_player),Calendar.NAMES.get(Calendar.weather(_terrain,_player),""),int(memory.get("peril",0))))
+		return
 	if npc.has("localquest"):
 		_open_city_quest(npc.localquest)
 		return
@@ -3867,7 +3896,14 @@ func dialogue_choice(option: String) -> bool:
 		if option=="aid" and not _player.inventory.has("health"):return false
 		if not Age.respond(_player,state.mapId,str(npc.id),option):return false
 		if option=="aid":_remove_item("health")
-		_open_notice("dialog",npc.name,"Sua atitude foi lembrada. Confiança atual: "+str(Age.bond(_player,state.mapId,str(npc.id)).trust))
+		var life:Dictionary=npc.get("life",{})
+		var reply:String="Obrigado por escutar. Há muito que recordar por aqui."
+		match option:
+			"listen":reply="Lembro de quando "+str(life.get("memory","a cidade precisou de ajuda"))+". Desde então quero "+str(life.get("dream","proteger os meus"))+"."
+			"aid":reply="Você não precisava fazer isso. Vou cuidar melhor de mim e ajudar meus vizinhos."
+			"dismiss":reply="Entendo. Não vou atrapalhar seu caminho."
+		_open_notice("dialog",npc.name,reply+"\nConfiança atual: "+str(Age.bond(_player,state.mapId,str(npc.id)).trust))
+		state.notice.npc_id=npc.id
 		return true
 	if notice.kind=="era_ending":
 		var f:Dictionary=_find_id(_terrain.features,notice.get("feature_id",""))
@@ -4774,6 +4810,9 @@ func _reset_civilians()->void:
 	_civilian_terrain=_terrain
 	state.civilianMap=_terrain.id
 	state.npcs=_terrain.npcs.duplicate(true)
+	for npc in state.npcs:
+		Population.enrich(_terrain,npc)
+		if npc.get("ambient_resident",false):npc.routine=Population.activity(npc,Calendar.slot(_player))
 	_civilian_wait=0.0
 	_civilian_cursor=0
 	_sync_caravan()
@@ -4832,16 +4871,22 @@ func _tick_civilians(dt:float)->void:
 		var npc:Dictionary=state.npcs[posmod(_civilian_cursor,state.npcs.size())]
 		_civilian_cursor=posmod(_civilian_cursor+1,state.npcs.size())
 		if not npc.get("ambient_resident",false):continue
+		var routine:String="Transporte de mercadorias" if npc.get("caravan",false) else Population.activity(npc,Calendar.slot(_player))
+		npc.routine=routine
 		# Never move away from an approaching player or during a conversation.
 		if _distance(_point(npc),_point(_player))<=2 or (_action.get("kind")=="talk" and _action.get("id")==npc.id):continue
 		var origin:Vector2i=_point(npc)
 		if not npc.has("anchorX"):
 			npc.anchorX=origin.x;npc.anchorY=origin.y
 		var anchor:=Vector2i(npc.anchorX,npc.anchorY)
-		var routine:String="Transporte de mercadorias" if npc.get("caravan",false) else Politics.routine(npc,Calendar.slot(_player))
-		npc.routine=routine
-		var phase:int=posmod(Calendar.slot(_player)+int(hash(str(npc.id)))%4,4)
-		var offset:Vector2i=[Vector2i.ZERO,Vector2i(3,0),Vector2i(0,3),Vector2i(-3,0)][phase]
+		var life:Dictionary=npc.get("life",{})
+		var phase:int=posmod(Calendar.slot(_player),4)
+		var personal:int=int(life.get("phase",0))
+		var direction:Vector2i=DIRECTIONS[personal%4]
+		var job:Vector2i=Vector2i(int(life.get("workX",anchor.x)),int(life.get("workY",anchor.y)))-anchor
+		var work_offset:Vector2i=job.clamp(Vector2i(-5,-5),Vector2i(5,5))
+		if work_offset==Vector2i.ZERO:work_offset=direction*3
+		var offset:Vector2i=[(direction*2 if life.get("outfit")=="guard" else Vector2i.ZERO),work_offset,direction*4,-direction*3][phase]
 		if npc.get("caravan",false):offset=Vector2i(6 if int(state.time/10.0)%2 else -5,0)
 		if not npc.get("caravan",false) and phase in [2,3]:
 			for other in state.npcs:

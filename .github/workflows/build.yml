@@ -46,6 +46,7 @@ jobs:
           timeout 90 godot --headless --script tests/test_game.gd
           timeout 90 godot --headless --script tests/test_quests.gd
           timeout 90 godot --headless --script tests/test_interface.gd
+          XDG_DATA_HOME="$(mktemp -d)" timeout 150 godot --headless --script tests/test_mobile_refinement.gd
           timeout 90 godot --headless --script tests/test_touch_scroll.gd
           timeout 90 godot --headless --script tests/test_progression.gd
           timeout 90 godot --headless --script tests/test_exploration.gd
@@ -184,11 +185,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           files=(dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk dist/Brumavale-Windows.zip)
-          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png; do
+          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png Brumavale-Vila-Mobile.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
           for attempt in 1 2 3; do
-            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.50.2 • Estabilidade em sessões Android • conteúdo $REVISION" --notes "Correção 1.50.2: perfil Android a 30 FPS, sem pós-processamento de tela, cache reduzido, áudio conservador, HUD e autosaves otimizados, diagnóstico local de sessão. Saque automático e saves v14 preservados." --latest && exit 0
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.51.0 • Controles, cura e mundo vivo • conteúdo $REVISION" --notes "Atualização 1.51.0: interação direta e deslocamento para esquivar, HUD sem Interagir/Esquiva/Carga, cura universal escalável com arcanismo e cajado, mapa-múndi com rotas de missões, talentos no Menu, tipografia consistente, NPCs com histórias e horários, novas texturas pixel art. Perfil Android conservador, saque automático e saves v14 preservados." --latest && exit 0
             echo "Release publishing attempt $attempt failed; retrying."
             sleep $((attempt * 5))
           done

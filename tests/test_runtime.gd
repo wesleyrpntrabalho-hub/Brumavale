@@ -42,6 +42,16 @@ func _run()->void:
 	var world=main.world
 	var m=main.model
 	check(Engine.max_fps==30,"mobile frame rate capped")
+	if OS.has_feature("android"):check(root.content_scale_size==Vector2i(480,768),"denser but bounded Android viewport")
+	check(main.ui._hotbar.has("heal") and main.ui._tabs.has("map") and not main.ui._hotbar.has("dodge") and not main.ui._hotbar.has("charge") and not main.ui._hotbar.has("interact"),"simplified mobile controls")
+	m.state.player.hp=1
+	main.ui.update_state(m.state)
+	main.ui._hotbar.heal.pressed.emit()
+	check(m.state.player.hp>1,"heal works through native HUD")
+	main.ui.toggle_panel("map")
+	for i in 4:await process_frame
+	check(main.ui.is_planner_open(),"world atlas opens on mobile")
+	main.ui._close_panel()
 	check(world._safe_rendering and world._fog.material==null and world._fog_material==null,"no screen-copy post-processing")
 	check(world._gate_lights.is_empty() and world._scene_lights.is_empty() and world._spell_lights.is_empty() and world._motes==null,"one dynamic torch light only")
 	var stream:AudioStream=main.audio._music.stream

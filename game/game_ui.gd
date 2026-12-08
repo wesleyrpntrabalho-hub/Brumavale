@@ -58,7 +58,7 @@ const ICONS = {
 	"power":preload("res://assets/ui/icons/power.svg"),
 	"rune":preload("res://assets/ui/icons/advanced.svg"),
 	"advanced":preload("res://assets/ui/icons/advanced.svg"),
-	"dodge":preload("res://assets/ui/icons/dodge.svg"),
+	"heal":preload("res://assets/ui/icons/heal.svg"),
 	"interact":preload("res://assets/ui/icons/interact.svg")
 }
 const INVENTORY_CATEGORIES = [
@@ -115,7 +115,7 @@ var _city_shop_tab := "buy"
 var _player_portrait_key := ""
 var _notice: Dictionary = {}
 var _toast_time := 0.0
-var _title_face: SystemFont
+var _title_face: Font
 var _menu: Control
 var _menu_shade: TextureRect
 var _editor_scroll: FeedScroll
@@ -171,10 +171,9 @@ var _dialog_body: VBoxContainer
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_title_face = SystemFont.new()
-	_title_face.font_names = PackedStringArray(["Georgia", "Noto Serif", "DejaVu Serif"])
-	_title_face.font_weight = 700
+	# Interface text is independent of the nearest-filtered pixel art.
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_title_face = preload("res://assets/ui/fonts/DejaVuSerif-Bold.ttf")
 	_build_theme()
 	_build_menu()
 	_build_play()
@@ -425,7 +424,8 @@ func update_state(state: Dictionary) -> void:
 
 func _build_theme() -> void:
 	var palette := Theme.new()
-	palette.default_font_size = 15
+	palette.default_font = preload("res://assets/ui/fonts/DejaVuSans.ttf")
+	palette.default_font_size = 14
 	palette.set_color("font_color", "Label", PAPER)
 	palette.set_color("font_color", "Button", PAPER)
 	palette.set_color("font_focus_color", "Button", PAPER)
@@ -518,7 +518,7 @@ func _label(text: String, font_size: int = 15, color: Color = PAPER, title: bool
 	var node := Label.new()
 	node.text = text
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	node.add_theme_font_size_override("font_size", font_size)
+	node.add_theme_font_size_override("font_size", clampi(font_size,10,22))
 	node.add_theme_color_override("font_color", color)
 	if title:
 		node.add_theme_font_override("font", _title_face)
@@ -559,6 +559,7 @@ func _box_row(gap: int = 8) -> HBoxContainer:
 
 func _texture() -> TextureRect:
 	var node := TextureRect.new()
+	node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -960,10 +961,12 @@ func _build_play() -> void:
 		_meter_labels[meter[0]] = caption
 	_tab_row = _box_row(3)
 	_play.add_child(_tab_row)
-	for tab in [["inventory", "▣\nMochila"], ["journal", "☷\nDiário"], ["skills", "✦\nTalentos"], ["settings", "⚙\nMenu"]]:
+	for tab in [["inventory", "Mochila"], ["journal", "Diário"], ["map", "Mapa\nmúndi"], ["settings", "Menu"]]:
 		var control := _button(tab[1], toggle_panel.bind(tab[0]), 48)
 		control.toggle_mode = true
-		control.add_theme_font_size_override("font_size", 13)
+		control.add_theme_font_size_override("font_size", 11)
+		control.clip_text = true
+		control.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_tabs[tab[0]] = control
 		_tab_row.add_child(control)
 	_location = _placard(Color("172129f0"), 7, COPPER, true)
@@ -1000,7 +1003,7 @@ func _build_play() -> void:
 	_objective_label.max_lines_visible=2
 	_objective_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	objective_stack.add_child(_objective_label)
-	_keyboard_tip = _label("Clique no inimigo para atacar · 1–6 poderes · E interage", 11, QUIET)
+	_keyboard_tip = _label("Clique no inimigo para atacar · 1–6 poderes · 8 cura", 11, QUIET)
 	_keyboard_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	objective_stack.add_child(_keyboard_tip)
 	_play.add_child(_objective)
@@ -1052,18 +1055,13 @@ func _build_controls() -> void:
 	_extra_combat.add_child(racial)
 	_combat = _box_row(4)
 	_play.add_child(_combat)
-	for spec in [["health","Vida","potion"],["mana","Mana","mana"],["rune","Runa","rune"],["torch","Tocha","tool"],["interact","Interagir","interact"],["dodge","Esquiva","dodge"],["guard","Bloq.","shield"]]:
+	for spec in [["heal","Cura","heal"],["health","Vida","potion"],["mana","Mana","mana"],["rune","Runa","rune"],["torch","Tocha","tool"],["guard","Bloq.","shield"]]:
 		var button := _icon_button(spec[1],spec[2],_hotbar_action.bind(spec[0]),54)
 		_hotbar[spec[0]] = button
 		_combat.add_child(button)
 	var supreme:=_icon_button("Ascensão","power",_ascendance_slot,54)
 	_hotbar["ascendance"]=supreme
 	_combat.add_child(supreme)
-	var charge:=_icon_button("Carga","weapon",func():pass,54)
-	_hotbar["charge"]=charge
-	charge.button_down.connect(func():_command("charge_start"))
-	charge.button_up.connect(func():_command("charge_release"))
-	_combat.add_child(charge)
 
 func _ascendance_slot()->void:
 	var spec:Dictionary=Evolution.signature(_state.get("player",{}))
@@ -1082,6 +1080,7 @@ func _class_slot(index:int)->void:
 func _hotbar_action(slot: String) -> void:
 	var player: Dictionary = _state.get("player",{})
 	match slot:
+		"heal": _command("class_skill",Evolution.HEAL_ID)
 		"health": _command("quick_potion",true)
 		"mana": _command("quick_potion",false)
 		"rune":
@@ -1159,20 +1158,15 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 	_hotbar.torch.text = "Tocha %ds" % ceili(left) if player.get("torchLit",false) else ("Acender" if left>0 else "Tocha ×%d" % int(inv.get("torch",0)))
 	_hotbar.torch.disabled = guest or (left<=0 and int(inv.get("torch",0))<=0)
 	_hotbar.torch.tooltip_text = "Ilumina cavernas e noites. Toque de novo para apagar e conservar a tocha."
-	_hotbar.interact.tooltip_text = "Conversar ou recolher itens próximos"
-	var dodge_cd:float=float(cds.get("dodge",0))
+	var heal:Dictionary=Evolution.ability(player,Evolution.HEAL_ID)
+	var heal_cd:float=float(state.get("classCooldowns",{}).get(Evolution.HEAL_ID,0))
+	_hotbar.heal.text="Cura %.0fs"%ceilf(heal_cd) if heal_cd>0 else "Cura"
+	_hotbar.heal.disabled=heal_cd>0 or float(cds.get("skill",0))>0 or player.mana<heal.cost or player.hp>=player.maxHp or player.get("afflictions",{}).has("shock")
+	_hotbar.heal.tooltip_text="Cura universal (8) · %d PV · %d mana · %.0fs de recarga"%( [roundi(player.maxHp*float(heal.heal)),heal.cost,heal.delay])
 	var guard_cd:float=maxf(float(cds.get("guard",0)),float(cds.get("manualGuard",0)))
-	_hotbar.dodge.text="%.1fs"%dodge_cd if dodge_cd>0 else "Esquiva"
-	_hotbar.dodge.disabled=guest or dodge_cd>0 or float(player.get("stamina",0))<25.0-LootRules.artifact_value(player,Content.ITEMS,"dodge_cost")
-	_hotbar.dodge.tooltip_text="Esquiva · 25 vigor (Espaço)"
 	_hotbar.guard.text="%.1fs"%guard_cd if guard_cd>0 else "Bloq."
 	_hotbar.guard.disabled=guest or guard_cd>0 or float(player.get("stamina",0))<30
 	_hotbar.guard.tooltip_text="Bloqueio · 30 vigor · reduz dano direto por 1,25s (G)"
-	var charge:float=float(state.get("charge",0))
-	var cd:float=float(cds.get("chargeReady",0))
-	_hotbar.charge.text=("%d%%"%roundi(minf(1.0,charge/1.5)*100)) if charge>0 else ("%.1fs"%cd if cd>0 else "Carga")
-	_hotbar.charge.disabled=guest or (charge<=0 and (cd>0 or float(player.get("stamina",0))<20))
-	_hotbar.charge.tooltip_text="Segure 0,65–1,5s e solte (C). Custa 20 vigor."
 
 
 func _build_panel() -> void:
@@ -1424,7 +1418,7 @@ func _refresh_panel() -> void:
 		"skills":
 			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch"),player.get("disciplines"),player.get("discipline"),player.get("lineageMastery"),player.get("exploration",{}).get("flags"),ceili(float(_state.get("cooldowns",{}).get("formReady",0))),_state.mapId,_state.get("classCooldowns",{}).values().any(func(cd):return float(cd)>0),float(_state.get("cooldowns",{}).get("combat",0))>0])
 		"map":
-			signature += str([_state.mapId,player.x,player.y,player.get("exploration"),_state.get("adventureSites"),player.get("trackedQuest"),quest,player.get("inventory"),player.get("sideQuests"),player.get("level")])
+			signature += str([_state.mapId,player.x,player.y,player.get("exploration"),_state.get("adventureSites"),player.get("trackedQuest"),quest,player.get("inventory"),player.get("sideQuests"),player.get("cityQuests"),player.get("level")])
 		"professions":
 			signature += str([_state.mapId,player.get("professions"),player.get("inventory"),player.get("gold"),_recipe_filter])
 		"factions":
@@ -1520,7 +1514,8 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_label("Versão de conteúdo "+Content.CONTENT_VERSION,15,GOLD,true))
 			_panel_body.add_child(_button("Saque automático: ATIVADO" if player.get("autoLoot",true) else "Saque automático: DESATIVADO",_command.bind("toggle_auto_loot")))
 			_panel_body.add_child(_wrap("Ouro e itens de monstros derrotados vão direto para a mochila quando ativado.",13,QUIET))
-			_panel_body.add_child(_button("☀ Mundo Vivo e clima",toggle_panel.bind("world")))
+			_panel_body.add_child(_button("Talentos e maestrias",toggle_panel.bind("skills")))
+			_panel_body.add_child(_button("Mundo Vivo e clima",toggle_panel.bind("world")))
 			_panel_body.add_child(_button("◇ Crônicas de aventura",toggle_panel.bind("adventures")))
 			_panel_body.add_child(_button("✧ Mistérios do Vale",toggle_panel.bind("mysteries")))
 			_panel_body.add_child(_button("✦ Caçadas Lendárias",toggle_panel.bind("legendary")))
@@ -1542,7 +1537,7 @@ func _refresh_panel() -> void:
 			_panel_body.add_child(_button("◎ Grupo online",toggle_panel.bind("coop")))
 			_panel_body.add_child(_button("Ativar som" if _state.get("muted",false) else "Silenciar som",_command.bind("sound")))
 			_panel_body.add_child(_wrap("Toque no chão para andar. Toque em alguém para conversar, num monstro para atacar ou num prêmio para coletar."))
-			_panel_body.add_child(_wrap("Teclado · WASD ou setas para andar, clique no inimigo para atacar, 1–6 para magias raciais, 7 para a magia suprema, E para interagir, B para a mochila, J para o diário, H/N para poções e U para a runa.", 13, QUIET))
+			_panel_body.add_child(_wrap("Teclado · WASD ou setas para andar, clique no inimigo para atacar, 1–6 para magias raciais, 7 para a magia suprema, 8 para curar, clique nos objetos e NPCs para interagir, B para a mochila, J para o diário, H/N para poções e U para a runa.", 13, QUIET))
 			_panel_body.add_child(_button("Salvar progresso", _command.bind("save")))
 			_panel_body.add_child(_button("Exportar save", _command.bind("export_save")))
 			if OS.has_feature("android"):
@@ -1589,6 +1584,11 @@ func _render_skills(player: Dictionary) -> void:
 	var race:String=player.avatar.get("race","human")
 	_panel_body.add_child(_label(Living.RACES[race].name+" · "+Lineages.tradition(race),20,GOLD,true))
 	_panel_body.add_child(_wrap("Toque no inimigo para atacar com a arma equipada. Toque no chão para andar sem perder o alvo. As magias são próprias da raça e liberadas por nível, independentemente da arma.",13,QUIET))
+	var heal:Dictionary=Evolution.ability(player,Evolution.HEAL_ID)
+	var magic:=_entry_body(_panel_body,Color("#91cfa1"))
+	magic.add_child(_wrap("Cura universal · nível 1",16,GOLD))
+	magic.add_child(_wrap("Restaura %d PV (%d%% da vida) · %d mana · %.0fs de recarga. Arcanismo: %d · Maestria de cajado: %d. Canalização: +%d%% de potência mágica com a arma atual."%[roundi(player.maxHp*float(heal.heal)),roundi(heal.heal*100),heal.cost,heal.delay,player.passives.get("arcane",0),mastery.get("staff",0),roundi((Evolution.magic_multiplier(player)-1.0)*100)],13,QUIET))
+	magic.add_child(_wrap("Cajado e arcanismo fortalecem a cura e magias elementais. A prática efetiva durante combate desenvolve a aptidão.",12,QUIET))
 	_render_lineage_evolution(player)
 	_panel_body.add_child(_label("Magias da raça",18,GOLD,true))
 	for base in Lineages.skills(race):
@@ -1749,16 +1749,24 @@ func _render_journey_journal(player:Dictionary)->void:
 
 
 func _render_map(player: Dictionary) -> void:
-	_panel_body.add_child(_label(_floor_name(Content.MAPS[_state.mapId]),18,GOLD,true))
+	_panel_body.add_child(_wrap(_floor_name(Content.MAPS[_state.mapId]),18,GOLD))
 	var current_map: Dictionary=Content.MAPS[_state.mapId]
+	_panel_body.add_child(_wrap("MAPA-MÚNDI · sua posição, rotas conhecidas e destino rastreado",14,GOLD))
+	var guidance:Dictionary=Tracker.guidance(_state)
+	var route_map:=MapView.new()
+	route_map.setup(_state,true,false,guidance)
+	_panel_body.add_child(route_map)
+	_panel_body.add_child(_wrap("Anel branco: você · losango dourado: objetivo · linha dourada: rota da missão. Selecione uma missão no Diário para alterar o destino.",12,QUIET))
+	if not guidance.is_empty():
+		_panel_body.add_child(_wrap("Você está em "+current_map.name+" · Destino: "+(Content.MAPS[guidance.map].name if Content.MAPS.has(guidance.map) else "Reunir materiais"),14,GOLD))
+		if guidance.id!=player.get("trackedQuest",""):
+			_panel_body.add_child(_wrap("Missão sugerida: "+guidance.title+" · "+guidance.hint,13,QUIET))
+			var pin:=_button("Rastrear esta missão",_command.bind("track_quest",guidance.id),38,"GoldButton")
+			pin.disabled=_state.get("network",{}).get("mode","offline")=="client"
+			_panel_body.add_child(pin)
 	_render_tracking_card(_panel_body)
+	_panel_body.add_child(_button("Escolher missão no Diário",toggle_panel.bind("journal"),38))
 	_panel_body.add_child(_button("Escolher destino de viagem",_scroll_to_destinations,38))
-	var planned:Dictionary=Tracker.plan(_state,Tracker.current(_state))
-	if not planned.steps.is_empty():
-		_panel_body.add_child(_label("Rota entre regiões",15,GOLD,true))
-		var route_map:=MapView.new()
-		route_map.setup(_state,true)
-		_panel_body.add_child(route_map)
 	_panel_body.add_child(_wrap(current_map.history,14,QUIET))
 	if current_map.has("culture"):_panel_body.add_child(_wrap("Cultura · "+current_map.culture,15,GOLD))
 	if current_map.has("city_quests"):
@@ -1810,14 +1818,9 @@ func _render_map(player: Dictionary) -> void:
 	_destinations_heading=_label("Regiões da superfície e entradas",17,GOLD,true)
 	_panel_body.add_child(_destinations_heading)
 	_panel_body.add_child(_wrap("Quadrados coloridos: cidades dos povos · círculos: regiões de fronteira · linhas: estradas terrestres.",13,QUIET))
-	if planned.steps.is_empty():
-		var atlas := MapView.new()
-		atlas.setup(_state,true)
-		_panel_body.add_child(atlas)
 	var index := 0
-	for id in Content.MAPS:
+	for id in MapView.atlas_ids():
 		var m: Dictionary = Content.MAPS[id]
-		if m.has("root_region"): continue
 		index += 1
 		var card:=_entry_body(_panel_body, GOLD if id == _state.mapId else Color("899678"))
 		card.add_child(_wrap("%02d · %s · Nv. %d–%d · %s" % [index,m.name,m.min_level,m.max_level,"explorada" if player.discovered.has(id) else "desconhecida"],13,GOLD if id == _state.mapId else QUIET))
@@ -2108,7 +2111,7 @@ func _refresh_dialog() -> void:
 	var scroll := _dialog_scroll.scroll_vertical
 	_clear_children(_dialog_body)
 	if _notice.has("npc_id") and Content.MAPS.has(_state.get("mapId","")):
-		for npc in Content.MAPS[_state.mapId].npcs:
+		for npc in _state.get("npcs",Content.MAPS[_state.mapId].npcs):
 			if npc.id!=_notice.npc_id or not npc.has("appearance"):continue
 			var card:=_entry_body(_dialog_body,Color(Living.RACES[npc.race].color))
 			var row:=_box_row(8)
@@ -2122,7 +2125,8 @@ func _refresh_dialog() -> void:
 			text.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			row.add_child(text)
 			text.add_child(_wrap(npc.name,17,GOLD))
-			text.add_child(_wrap(npc.bio,12,QUIET))
+			text.add_child(_wrap(npc.get("bio",npc.get("occupation","Morador")),12,QUIET))
+			if npc.has("routine"):text.add_child(_wrap(npc.routine,12,Color("#a4ccb3")))
 			break
 	_dialog_body.add_child(_wrap(str(_notice.get("text", "")), 16))
 	if shop:
@@ -2270,10 +2274,10 @@ func _layout() -> void:
 	var menu_width := minf(screen.x - menu_left * 2.0, 455.0)
 	if portrait:
 		menu_left = (screen.x - menu_width) * 0.5
-	_menu_title.add_theme_font_size_override("font_size", 30 if screen.x < 380 else 38)
+	_menu_title.add_theme_font_size_override("font_size", 25 if screen.x < 380 else 30)
 	var vertical:=screen.y>screen.x
 	_title_backdrop.texture=preload("res://assets/ui/title_vale_vertical.png") if vertical else preload("res://assets/ui/title_vale.png")
-	_front_title.add_theme_font_size_override("font_size", 40 if screen.x<390 else (48 if portrait else 60))
+	_front_title.add_theme_font_size_override("font_size", 33 if screen.x<390 else (39 if portrait else 48))
 	var front_width:=minf(screen.x-28,440.0)
 	var front_x:float=(screen.x-front_width)*0.5 if portrait else clampf(screen.x*0.075,22.0,100.0)
 	var front_top:=screen.y*0.30 if vertical else 6.0
@@ -2284,7 +2288,7 @@ func _layout() -> void:
 	_set_menu_shade(portrait)
 	_player_portrait.visible = not narrow
 	for id in _tabs:
-		_tabs[id].custom_minimum_size.x = 47 if narrow else 69
+		_tabs[id].custom_minimum_size.x = 54 if narrow else 72
 	var tab_width := _tab_row.get_combined_minimum_size().x
 	var player_width := minf(screen.x * 0.5, 248.0)
 	if narrow:
@@ -2785,7 +2789,7 @@ func _render_inventory(player: Dictionary) -> void:
 
 
 func _render_combat(player: Dictionary) -> void:
-	_panel_body.add_child(_wrap("Esquiva (Espaço), Bloqueio (G) e Carga (C) custam vigor. Segure Carga até o indicador preencher. Impactos pesados podem provocar fratura (movimento reduzido) ou trauma (ataque reduzido), recuperáveis com tempo, poções ou descanso. Reações: fogo + gelo, gelo → raio, veneno → fogo e sombra → luz. Duas magias em até 4s causam +15% no segundo impacto, com 6s de intervalo por inimigo.",13,GOLD))
+	_panel_body.add_child(_wrap("Saia das quadrículas destacadas para esquivar: toque no chão vizinho para andar, mantendo o alvo. Bloqueio (G) custa vigor. Impactos pesados podem provocar fratura (movimento reduzido) ou trauma (ataque reduzido), recuperáveis com tempo, poções ou descanso. Reações: fogo + gelo, gelo → raio, veneno → fogo e sombra → luz. Duas magias em até 4s causam +15% no segundo impacto, com 6s de intervalo por inimigo.",13,GOLD))
 	_panel_body.add_child(_wrap("Escolha o elemento adequado ao inimigo: ↑ indica fraqueza; ↓ indica resistência. Nenhuma criatura é imune. O ataque básico usa o elemento da arma. Runas podem ser usadas com qualquer arma.",14,QUIET))
 	_panel_body.add_child(_label("Sua proteção",18,GOLD,true))
 	for element in Rules.ELEMENTS:

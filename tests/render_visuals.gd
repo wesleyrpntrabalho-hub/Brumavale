@@ -71,6 +71,8 @@ func _render_profile(mobile:bool) -> void:
 		check(root.get_texture().get_image().save_png("res://dist/Brumavale-Personagem.png")==OK,"save creator preview")
 	main._start_game({"name":"Ari","classId":"guardian"})
 	if mobile:
+		var village:Image=await _capture()
+		check(village.save_png("res://dist/Brumavale-Vila-Mobile.png")==OK,"save refined mobile terrain and controls")
 		main.model.track_quest("campaign")
 		main.ui.update_state(main.model.state)
 		main.ui.toggle_panel("journal")

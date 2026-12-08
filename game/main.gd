@@ -55,6 +55,8 @@ func _ready() -> void:
 		# Also applies when this script arrives as a content pack in an older APK.
 		if OS.has_feature("android"):
 			get_window().content_scale_mode=Window.CONTENT_SCALE_MODE_VIEWPORT
+			# Slightly denser UI raster, still far below native phone resolution.
+			get_window().content_scale_size=Vector2i(480,768)
 		_recovered_session=_health.recover()
 		if _recovered_session:
 			audio.session_silent=true
@@ -266,6 +268,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		match key:
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6: ui._class_slot(key-KEY_1)
 			KEY_7: ui._ascendance_slot()
+			KEY_8: handle_action("class_skill",Model.Evolution.HEAL_ID)
 			KEY_E: handle_action("interact")
 			KEY_B: ui.toggle_panel("inventory")
 			KEY_J: ui.toggle_panel("journal")

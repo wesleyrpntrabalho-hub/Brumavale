@@ -111,3 +111,73 @@ static func decorate(map:Dictionary)->void:
 		map.npcs[i]=map.npcs[i].duplicate(true)
 		identity(map,map.npcs[i],i,used)
 		map.npc_races[map.npcs[i].id]=map.npcs[i].race
+
+# Deterministic lives, not a random greeting each time a visitor clicks.
+# Occupational motives are written independently from quest scripts.
+const CULTURAL_MEMORY={
+	"human":["uma enchente isolou a ponte por dias","os primeiros vigias acenderam fogueiras contra a Bruma","uma caravana perdida ensinou os moradores a sinalizar trilhas"],
+	"sylvan":["uma árvore antiga adoeceu e o bosque inteiro cuidou dela","as pontes vivas precisaram ser guiadas por muitas estações","uma semente rara sobreviveu a um inverno cruel"],
+	"forgekin":["o ar parou de circular numa galeria profunda","uma liga nova salvou as ferramentas durante um desabamento","os primeiros pilares foram escavados à mão"],
+	"veiled":["as lanternas abrigaram refugiados durante uma noite sem lua","a névoa escondeu uma rota durante semanas","um viajante sem nome encontrou abrigo entre os véus"],
+	"tideborn":["uma ressaca levou redes e parte de um cais","um barco pequeno trouxe suprimentos no pior inverno","um recife oculto mudou todas as cartas de navegação"],
+	"astral":["uma estrela desconhecida apareceu no observatório","os relógios discordaram durante uma tempestade celeste","as lentes antigas foram restauradas sem perder uma inscrição"],
+	"orc":["os clãs dividiram provisões após uma estação de escassez","uma sentinela voltou carregando os feridos","um aprendiz recusou uma arma mal temperada diante dos anciãos"],
+	"goblin":["um guincho improvisado salvou uma carga inteira","os mecânicos construíram uma bomba d'água com sucata","uma disputa por cristais terminou com um contrato justo"],
+	"troll":["uma cheia cobriu o caminho entre duas ilhas","os curandeiros descobriram um jeito de filtrar a água","as canoas levaram vizinhos para terrenos mais altos"],
+	"undead":["um nome quase desapareceu de uma lápide","o arquivo guardou uma memória que ninguém mais possuía","uma lamparina permaneceu acesa durante a longa vigília"],
+	"dragonkin":["uma nevasca fechou o principal mirante","os guardas observaram um dragão atravessar as cristas","os primeiros mapas das correntes de vento foram copiados"],
+	"demon":["uma nuvem de cinzas obrigou o bairro a se abrigar","o vidro vulcânico passou a ser lapidado com segurança","um forno comunitário manteve as casas quentes durante dias"]
+}
+const WORK={
+	"guard":["revisar minhas rondas","observar as estradas antes de anoitecer","ensinar os mais novos a reconhecer perigo"],
+	"artisan":["experimentar uma técnica que meu mestre não conhecia","reparar uma ferramenta antes de entregá-la","escolher os melhores materiais para uma encomenda"],
+	"merchant":["conferir o estoque antes da próxima caravana","procurar um fornecedor honesto","separar mercadorias para um cliente que ainda não voltou"],
+	"robe":["registrar uma descoberta antes que seja esquecida","estudar os sinais da Bruma","preparar um remédio para os moradores"],
+	"sailor":["refazer as amarras e conferir o tempo","manter as rotas navegáveis","separar mantimentos para a próxima viagem"],
+	"citizen":["cuidar do meu pequeno ofício","ajudar na manutenção do bairro","juntar materiais para consertar minha casa"]
+}
+const WANTS=["ter minha própria oficina","poder visitar outras terras sem medo","ensinar o que aprendi a alguém mais jovem","guardar muitas histórias num diário","reunir pessoas que há tempos não se veem","deixar o bairro mais seguro do que encontrei"]
+const WORRIES=["a escassez de suprimentos","as criaturas além da estrada","as notícias que chegam com atraso","o destino dos viajantes desaparecidos","a próxima mudança brusca no clima","a falta de gente para ajudar os vizinhos"]
+
+static func enrich(map:Dictionary,npc:Dictionary)->void:
+	if npc.has("life") or npc.get("caravan",false):return
+	var seed:int=posmod(hash(map.id+":"+str(npc.id)),2147483647)
+	var race:String=npc.get("race",npc.get("appearance",{}).get("race",map.get("dominant_race","human")))
+	var role:String=npc.get("occupation",npc.get("city_role","Mercador" if npc.get("kind")=="merchant" else "Morador"))
+	var outfit:String=role_outfit(role,npc.get("kind","guide"))
+	var origin:=Vector2i(npc.x,npc.y)
+	var site:String=map.name
+	var work:=origin
+	var distance:int=2147483647
+	# Tie each resident to a real landmark, never fabricate a map destination.
+	for f in map.get("local_sites",[]):
+		var point:=Vector2i(f.x,f.y)
+		var d:int=absi(point.x-origin.x)+absi(point.y-origin.y)
+		if d<distance:work=point;site=f.name;distance=d
+	var memories:Array=CULTURAL_MEMORY.get(race,CULTURAL_MEMORY.human)
+	var tasks:Array=WORK.get(outfit,WORK.citizen)
+	npc.life={
+		"origin":map.name,"role":role,"outfit":outfit,"site":site,"workX":work.x,"workY":work.y,
+		"memory":memories[seed%memories.size()],"work":tasks[(seed/7)%tasks.size()],
+		"dream":WANTS[(seed/37)%WANTS.size()],"worry":WORRIES[(seed/173)%WORRIES.size()],
+		"restX":origin.x,"restY":origin.y,"phase":seed%4
+	}
+
+static func activity(npc:Dictionary,slot:int)->String:
+	var life:Dictionary=npc.get("life",{})
+	var phase:int=posmod(slot,4)
+	if life.get("outfit")=="guard":
+		return ["Vigília noturna","Ronda da manhã","Inspeção das vias","Troca da guarda"][phase]
+	return ["Descanso","Trabalho","Afazeres no bairro","Encontro ao anoitecer"][phase]
+
+static func voice(npc:Dictionary,trust:int,visits:int,slot:int,weather:String,peril:int)->String:
+	var life:Dictionary=npc.get("life",{})
+	if life.is_empty():return ""
+	if trust<0:return "Prefiro manter distância. Já tenho motivos para me preocupar com "+life.worry+"."
+	if peril>=4:return "Você ouviu as notícias? Estou preocupado com "+life.worry+". Preciso cuidar de "+life.site+"."
+	if trust>=4:return "Posso falar com você de verdade. Meu sonho é "+life.dream+"."
+	match posmod(slot+visits+int(life.phase),4):
+		0:return "Lembro de quando "+life.memory+". Desde então, "+life.origin+" nunca foi a mesma."
+		1:return "Hoje preciso "+life.work+". Costumo passar por "+life.site+"."
+		2:return "Ando pensando em "+life.dream+". Quem sabe um dia."
+		_:return ("Com "+weather.to_lower()+", " if not weather.is_empty() else "Por estes dias, ")+"o que mais me preocupa é "+life.worry+"."

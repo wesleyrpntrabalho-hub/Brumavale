@@ -284,6 +284,28 @@ static func catalog(state:Dictionary)->Array[Dictionary]:
 static func current(state:Dictionary)->Dictionary:
 	return entry(state,str(state.get("player",{}).get("trackedQuest","")))
 
+# Suggest an ongoing quest without changing the player's pinned journey.
+static func guidance(state:Dictionary)->Dictionary:
+	var pinned:=current(state)
+	if not pinned.is_empty() and pinned.status in ["active","available"]:return pinned
+	var candidates:Array[Dictionary]=[]
+	var player:Dictionary=state.player
+	for id in player.get("cityQuests",{}):
+		if player.cityQuests[id].get("stage","")=="active":candidates.append(entry(state,"city:"+str(id)))
+	for id in player.get("sideQuests",{}):
+		if player.sideQuests[id].get("stage","")=="active":candidates.append(entry(state,"story:"+str(id)))
+	for id in state.quest.get("expeditions",{}):
+		if state.quest.expeditions[id].get("stage","")=="hunt":candidates.append(entry(state,"expedition:"+str(id)))
+	if state.quest.stage in ["hunt","warden"] or (state.mapId=="village" and state.quest.stage=="available"):
+		candidates.append(entry(state,"campaign"))
+	var adventure:=entry(state,"adventure")
+	if not adventure.is_empty() and adventure.status=="active":candidates.append(adventure)
+	for candidate in candidates:
+		if not candidate.is_empty() and candidate.status=="active" and candidate.map==state.mapId:return candidate
+	for candidate in candidates:
+		if not candidate.is_empty() and candidate.status=="active":return candidate
+	return {}
+
 static func _edges(map_id:String,p:Dictionary,allow_blocked:bool)->Array[Dictionary]:
 	var edges:Array[Dictionary]=[]
 	var m:Dictionary=C.MAPS[map_id]

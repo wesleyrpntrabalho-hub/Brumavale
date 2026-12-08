@@ -271,6 +271,43 @@ func _compare_art()->void:
 	main.model._add_item("torch",1)
 	check(main.model.toggle_torch(),"light cave for art comparison")
 	await _compare_scene("Mina")
+	# Real framebuffer previews across the newly detailed biomes.
+	for id in ["forest","desert","marsh","mountains","harbor","crypt","volcano"]:
+		main.model.dismiss_notice()
+		var region:Dictionary=C.MAPS[id]
+		main.model._destination(id,region.start)
+		p.worldMinutes=660
+		p.torchLit=false
+		main.world._movement.clear()
+		# Choose a walkable point near a living enemy to show both terrain and art.
+		var found:=false
+		for enemy in main.model.state.enemies:
+			for delta in [Vector2i.RIGHT,Vector2i.LEFT,Vector2i.DOWN,Vector2i.UP]:
+				var pos:Vector2i=Vector2i(enemy.x,enemy.y)+delta
+				if main.model._walkable(pos) and not main.model._occupied(pos):
+					p.x=pos.x;p.y=pos.y
+					found=true
+					break
+			if found:break
+		var scene:Image=await _capture()
+		check(scene.save_png("res://dist/Brumavale-Visual-"+id+".png")==OK,"save actual regional framebuffer "+id)
+	# Preview the nine effect renderers in an actual village scene.
+	main.model.dismiss_notice()
+	main.model._destination("village",{"x":14,"y":14})
+	p.worldMinutes=1120
+	main.world._movement.clear()
+	var sheet:Image
+	var index:=0
+	for kind in ["fire","ice","lightning","necromancy","possess","light","poison","shadow","earth"]:
+		main.model.state.effects.clear()
+		main.model.state.effects.append({"kind":"skill","x":p.x,"y":p.y,"ttl":0.47,"text":"","visualSpell":kind})
+		var scene:Image=await _capture()
+		scene.convert(Image.FORMAT_RGBA8)
+		if index==0:sheet=Image.create(scene.get_width()*3,scene.get_height()*3,false,Image.FORMAT_RGBA8)
+		sheet.blit_rect(scene,Rect2i(Vector2i.ZERO,scene.get_size()),Vector2i(index%3*scene.get_width(),floori(index/3.0)*scene.get_height()))
+		index+=1
+	check(sheet.save_png("res://dist/Brumavale-Visual-Magias.png")==OK,"save actual magic effect samples")
+	main.model.state.effects.clear()
 	DirAccess.remove_absolute(main.save_path)
 	main.queue_free()
 	await process_frame

@@ -347,10 +347,12 @@ func cast_class_skill(id:String)->bool:
 		var restored:int=mini(_player.maxMana-_player.mana,maxi(1,roundi(_player.maxMana*float(data.manaGain))))
 		_player.mana+=restored
 		_effect("heal",_player,"+%d mana"%restored)
+		state.effects[-1].visualSpell=str(data.get("element","lightning"))
 		return true
 	if data.has("evade"):
 		state.cooldowns.evade=maxf(state.cooldowns.evade,data.evade)
 		_effect("heal",_player,data.short)
+		state.effects[-1].visualSpell=str(data.get("element","shadow"))
 		return true
 	if data.has("heal"):
 		if data.get("cleanse",false):
@@ -359,6 +361,7 @@ func cast_class_skill(id:String)->bool:
 		var healed:int=mini(_player.maxHp-_player.hp,maxi(1,roundi(_player.maxHp*float(data.heal))))
 		_player.hp+=healed
 		_effect("heal",_player,"+%d"%healed)
+		state.effects[-1].visualSpell="heal"
 		_tag_motion(state.effects[-1],"hero","heal",_player,_player)
 		if healed>0 and (id!=Evolution.HEAL_ID or _lineage_threat(_player)):
 			_practice_passive("arcane")
@@ -368,6 +371,7 @@ func cast_class_skill(id:String)->bool:
 	if data.has("guard"):
 		state.cooldowns.guard=maxf(state.cooldowns.guard,data.guard)
 		_effect("heal",_player,"Guarda")
+		state.effects[-1].visualSpell=str(data.get("element","earth"))
 		return true
 	_face(_player,_point(enemy))
 	var center:Vector2i=_point(_player) if data.get("self_area",false) else _point(enemy)
@@ -2173,6 +2177,7 @@ func _raise_enemy(caster:Dictionary)->bool:
 		state.enemies=state.enemies.duplicate()
 		state.enemies.append(minion)
 		_effect("heal",minion,"Erguido")
+		state.effects[-1].visualSpell="necromancy"
 		return true
 	return false
 
@@ -3897,6 +3902,7 @@ func cast_rune(id: String = "") -> bool:
 	if element=="ward":
 		_player.wardTime = 12.0
 		_effect("heal",_player,"Proteção elemental")
+		state.effects[-1].visualSpell="light"
 		_record("Proteção elemental ativa por 12 segundos.","combat")
 		return true
 	_face(_player,_point(enemy))
@@ -4933,6 +4939,7 @@ func _possess(enemy:Dictionary,owner:String,duration:float,attack:int)->void:
 	state.possessions[enemy.id]={"owner":owner,"left":duration,"wait":0.0,"damage":maxi(2,roundi(attack*0.65)+3)}
 	state.cooldowns.combat=maxf(state.cooldowns.combat,duration)
 	_effect("skill",enemy,"Possuído")
+	state.effects[-1].visualSpell="possess"
 	_record("Possessão: "+str(Content.ENEMY_TYPES[enemy.type].name)+" sob domínio por %ds."%duration,"combat")
 
 func _summon_spot(hero:Dictionary)->Vector2i:
@@ -4948,6 +4955,7 @@ func _summon(hero:Dictionary,owner:String,spec:Dictionary)->void:
 	var pos:Vector2i=_summon_spot(hero)
 	state.summons[owner]={"id":"summon:"+owner,"owner":owner,"x":pos.x,"y":pos.y,"facing":"down","left":spec.duration,"wait":0.0,"move":0.0,"damage":maxi(2,roundi(hero.attack*float(spec.factor))+3),"avatar":{"name":spec.name,"race":"undead","classId":"guardian","skin":"#c5c5b9","hair":"#58515e","tunic":"#51485a","eyes":"#a8cfff","heritage":"0","bodyType":"0"}}
 	_effect("heal",state.summons[owner],"Invocado")
+	state.effects[-1].visualSpell="necromancy"
 	_record(str(spec.name)+" por %ds."%spec.duration,"combat")
 
 func _racial_owner(owner:String)->Dictionary:

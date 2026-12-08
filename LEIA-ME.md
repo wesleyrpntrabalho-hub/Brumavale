@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.64.0: Minions e início acessível
+# BRUMAVALE — 1.65.0: Renascimento Visual
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.65.0 — Renascimento Visual
+
+- As 48 regiões usam o modo de arte detalhada: 36 materiais regionais adicionais, 60 objetos/estruturas novos (incluindo neve, deserto, pântano, floresta, lava, litoral, fortalezas, criptas, observatórios e forjas). As novas fachadas seguem as quadrículas originais, não substituem a geometria.
+- As 90 espécies de inimigos têm representação detalhada: 84 sprites novos, mais as seis espécies já redesenhadas da Mina. O sistema de movimento, impacto, escala por espécie e queda continua animando os sprites. NPCs têm 36 modelos de raça/ofício e cores locais individuais. Viajantes mantêm a personalização, armaduras e 12 poses direcionais.
+- Nove artes de magia: fogo, gelo, raio, necromancia, possessão, luz/cura, veneno, sombra e terra. Efeitos com círculos animados, partículas, trilhas e luz transitória; no Android, brilho visual de baixo custo sem adicionar luzes dinâmicas ao perfil seguro.
+- Arte moderna/econômica e clássica continuam selecionáveis. Colisões, mapas, missões, recompensas, dano, XP, minions, saves v14 e protocolo online 163 não mudaram.
+- Os conceitos aprovados orientam os atlas de produção; o enquadramento e a escala reais do jogo variam conforme a câmera e os mapas existentes.
 
 ## 1.64.0 — Minions e início acessível
 

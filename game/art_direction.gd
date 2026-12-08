@@ -10,7 +10,7 @@ const TRAVELER=preload("res://assets/world/art_v162/traveler.png")
 const MASK=preload("res://assets/world/art_v162/traveler_mask.png")
 const ARMOR=preload("res://assets/world/art_v162/armor.png")
 const CREATURES=preload("res://assets/world/art_v162/mine_creatures.png")
-const REWORKED=["village","cave"]
+const Regional=preload("res://game/regional_art.gd")
 const MODES=["modern","economy","classic"]
 const MODE_LABELS={"modern":"Nova arte · detalhada","economy":"Nova arte · econômica","classic":"Clássica · 1.60"}
 const ZOOM_LABELS=["Amplo","Normal","Próximo"]
@@ -39,7 +39,7 @@ static var _armor:Image
 static var _ground_tiles:Dictionary={}
 static var _cliff_shadow:Image
 static func active(map_id:String,mode:String)->bool:
-	return mode!="classic" and map_id in REWORKED
+	return mode!="classic" and C.MAPS.has(map_id)
 static func prop_region(index:int)->Rect2:
 	var source:Rect2=PROP_RECTS[index]
 	source.position+=Vector2(index%4*160,index/4*160)
@@ -98,6 +98,29 @@ static func paint(map:Dictionary,area:Rect2i)->Image:
 			var p:=(Vector2i(x,y)-area.position)*32
 			var idx:=material(map,x,y)
 			var t:=token(map,x,y)
+			if not Regional.original(map):
+				var rid:=Regional.map_surface(map,x,y,t)
+				var deep_wall:=t=="#" and token(map,x,y+1)=="#"
+				output.blit_rect(Regional.tile(rid,x,y,deep_wall),Rect2i(0,0,32,32),p)
+				var noise:=posmod(x*19+y*37,17)
+				for side in 4:
+					var d:Vector2i=[Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT][side]
+					var other:=token(map,x+d.x,y+d.y)
+					if other in ["#","H","W","D"] or t in ["#","H","W","D"]:continue
+					var adj:=Regional.map_surface(map,x+d.x,y+d.y,other)
+					if adj!=rid:_edge_mix(output,p,Regional.tile(adj,x,y),side,noise+side)
+				if t not in ["#","H","W","D"] and token(map,x,y-1) in ["#","H","W","D"]:
+					if _cliff_shadow==null:
+						_cliff_shadow=Image.create(32,7,false,Image.FORMAT_RGBA8)
+						for yy in 7:_cliff_shadow.fill_rect(Rect2i(0,yy,32,1),Color(0,0,0,.34*(1.0-float(yy)/7.0)))
+					output.blend_rect(_cliff_shadow,Rect2i(0,0,32,7),p)
+				if t=="F":
+					for yy in [7,19]:
+						output.fill_rect(Rect2i(p+Vector2i(0,yy),Vector2i(32,4)),Color("#887154"))
+						output.fill_rect(Rect2i(p+Vector2i(0,yy+3),Vector2i(32,2)),Color("#362c24"))
+					for xx in [2,27]:
+						output.fill_rect(Rect2i(p+Vector2i(xx,4),Vector2i(4,23)),Color("#4e3828"))
+				continue
 			var deep:bool=map.id=="cave" and t=="#" and token(map,x,y+1)=="#" and token(map,x,y-1)=="#" and token(map,x-1,y)=="#" and token(map,x+1,y)=="#"
 			output.blit_rect(_tile(idx,x,y,deep),Rect2i(0,0,32,32),p)
 			var seed:=posmod(x*19+y*37,17)
@@ -126,7 +149,6 @@ static func paint(map:Dictionary,area:Rect2i)->Image:
 	return output
 static func buildings(map:Dictionary)->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
-	if map.id!="village":return result
 	var visited:Dictionary={}
 	for y in map.height:
 		for x in map.width:
@@ -142,7 +164,7 @@ static func buildings(map:Dictionary)->Array[Dictionary]:
 				lo=lo.min(pos);hi=hi.max(pos)
 				for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
 					var q:Vector2i=pos+d
-					if not visited.has(q) and token(map,q.x,q.y) in ["H","W","D"]:
+					if not visited.has(q) and token(map,q.x,q.y) in ["H","W","D"] and (map.id=="village" or (absi(q.x-start.x)<6 and absi(q.y-start.y)<6)):
 						cells.append(q);visited[q]=true
 			var bounds:=Rect2i(lo,hi-lo+Vector2i.ONE)
 			var art:=4+posmod(lo.x*3+lo.y,4)
@@ -152,7 +174,9 @@ static func buildings(map:Dictionary)->Array[Dictionary]:
 			elif lo.x>24 and lo.x<31 and lo.y<15:art=7
 			var pixel_bounds:=Rect2(Vector2(bounds.position*16),Vector2(bounds.size*16))
 			var foot:=Vector2(pixel_bounds.get_center().x,pixel_bounds.end.y-2)
-			result.append({"kind":"building","foot":foot,"bounds":bounds,"rect":pixel_bounds,"art":art,"cells":cells})
+			var regional:=not Regional.original(map)
+			if regional:art=Regional.building_index(map,lo.x*3+lo.y)
+			result.append({"kind":"building","foot":foot,"bounds":bounds,"rect":pixel_bounds,"art":art,"cells":cells,"regional":regional})
 	return result
 static func armor_kind(id:String,item:Dictionary)->int:
 	var label:=(id+" "+str(item.get("name",""))+" "+str(item.get("description",""))).to_lower()
@@ -283,3 +307,4 @@ static func avatar(appearance:Dictionary,facing:String,phase:int,worn:Dictionary
 	return im
 static func clear_terrain_cache()->void:
 	_ground_tiles.clear()
+	Regional.clear_cache()

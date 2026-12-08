@@ -145,11 +145,11 @@ jobs:
         run: |
           cp assets/world/visual/equipment.png dist/Brumavale-Equipamentos.png
           files=(dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk dist/Brumavale-Windows.zip)
-          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png Brumavale-Vila-Mobile.png Brumavale-Arvendal.png Brumavale-Drakhar.png Brumavale-Animacao.png Brumavale-Equipamentos.png Brumavale-Vila-Antes-Depois.png Brumavale-Mina-Antes-Depois.png Brumavale-Vila-Modernizada.png Brumavale-Mina-Modernizada.png; do
+          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png Brumavale-Vila-Mobile.png Brumavale-Arvendal.png Brumavale-Drakhar.png Brumavale-Animacao.png Brumavale-Equipamentos.png Brumavale-Vila-Antes-Depois.png Brumavale-Mina-Antes-Depois.png Brumavale-Vila-Modernizada.png Brumavale-Mina-Modernizada.png Brumavale-Visual-forest.png Brumavale-Visual-desert.png Brumavale-Visual-marsh.png Brumavale-Visual-mountains.png Brumavale-Visual-harbor.png Brumavale-Visual-crypt.png Brumavale-Visual-volcano.png Brumavale-Visual-Magias.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
           for attempt in 1 2 3; do
-            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.64.0 • Minions e início acessível • conteúdo $REVISION" --notes "1.64: minions de 100/150 PV próximos às cidades iniciais e 180–240 PV nas rotas mais distantes, dano e XP reduzidos, criaturas visualmente menores e sem bloqueio manual na barra inferior. Progressão, chefes, defesa passiva, loot automático, saves v14 e salas online da 1.63 preservados." --latest && exit 0
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.65.0 • Renascimento Visual • conteúdo $REVISION" --notes "1.65: arte detalhada nas 48 regiões, 60 objetos e fachadas, 36 materiais regionais, 90 espécies detalhadas, NPCs por raça/ofício e 9 efeitos de magia. Mecânicas, minions, saves v14 e salas online preservados." --latest && exit 0
             echo "Release publishing attempt $attempt failed; retrying."
             sleep $((attempt * 5))
           done

@@ -654,6 +654,7 @@ func _guest_class_skill(guest:Dictionary,id:String)->void:
 		var restored:int=mini(hero.maxHp-hero.hp,roundi(hero.maxHp*float(spec.heal)))
 		hero.hp+=restored
 		_model._effect("heal",hero,"+%d"%restored)
+		_model.state.effects[-1].visualSpell="heal"
 		return
 	if spec.has("guard"):
 		guest.guard=maxf(guest.guard,spec.guard)

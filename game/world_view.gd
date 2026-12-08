@@ -1,6 +1,8 @@
 extends Node2D
 
 const ArtDirection=preload("res://game/art_direction.gd")
+const RegionalArt=preload("res://game/regional_art.gd")
+const MagicArt=preload("res://game/magic_art.gd")
 const CreatureIdentity=preload("res://game/creature_identity.gd")
 const GearIdentity=preload("res://game/equipment_identity.gd")
 const Residents=preload("res://game/resident_life.gd")
@@ -79,6 +81,8 @@ var _menu := true
 var _art_source: Image
 var _hero_textures: Dictionary = {}
 var _hero_texture_order: Array[String] = []
+var _npc_textures:Dictionary={}
+var _npc_order:Array[String]=[]
 var _movement: Dictionary = {}
 var _motion_cues:Dictionary={}
 var _speech_count:=0
@@ -119,7 +123,7 @@ func terrain_resolution()->int:
 	return 16 if _safe_rendering and (not uses_new_art() or art_mode=="economy") else 32
 
 func chunk_span()->int:
-	# Higher density only in the two upgraded regions. Smaller chunks bound
+	# High-density artwork in all regions. Smaller chunks bound
 	# texture uploads and memory on Android instead of allocating whole maps.
 	return 12 if _safe_rendering and terrain_resolution()==32 else CHUNK
 
@@ -128,6 +132,7 @@ func set_art_mode(mode:String)->void:
 	art_mode=mode
 	_camera_ready=false
 	_hero_textures.clear();_hero_texture_order.clear()
+	_npc_textures.clear();_npc_order.clear()
 	_ground_cache.clear();_ground_order.clear();_chunk_data.clear()
 	if is_instance_valid(_overlay) and not _map_id.is_empty():_prepare_map_chunks(_map_id)
 
@@ -255,11 +260,15 @@ func interaction_tile(point: Vector2) -> Vector2i:
 				var half_width := 22.0 if boss else 15.0
 				var height := 38.0 if boss else 29.0
 				var new_row:int=ArtDirection.CREATURE_IDS.find(str(actor.data.get("art_type",actor.data.get("type",""))))
-				if uses_new_art() and _map_id=="cave" and new_row>=0:
+				if uses_new_art() and new_row>=0:
 					var visual_size:Vector2=ArtDirection.CREATURE_SIZES[new_row]
 					half_width=maxf(half_width,visual_size.x*.48)
 					height=maxf(height,visual_size.y)
-				var scale_factor:=_dragon_scale(str(actor.data.get("type","")))
+				if uses_new_art() and new_row<0:
+					var size:=RegionalArt.enemy_size(str(actor.data.get("type","")),boss)
+					half_width=maxf(half_width,size.x*.48)
+					height=maxf(height,size.y)
+				var scale_factor:=1.0 if uses_new_art() and new_row<0 else _dragon_scale(str(actor.data.get("type","")))
 				half_width*=scale_factor
 				height*=scale_factor
 				hitbox = Rect2(foot - Vector2(half_width, height), Vector2(half_width * 2.0, height + 2.0))
@@ -349,16 +358,21 @@ func _make_chunk(id: String, cell: Vector2i) -> Dictionary:
 		for x in range(rect.position.x,rect.end.x):
 			var tile:=Vector2i(x,y)
 			var token: String=m.tiles[y][x]
+			if uses_new_art() and not RegionalArt.original(m) and token=="#" and y+1<m.height and m.tiles[y+1][x]!="#" and _seed(tile)%9==0 and RegionalArt.architecture_row(m)>=0:
+				props.append({"kind":"prop","token":"^","foot":_foot(Vector2(tile)),"seed":_seed(tile)})
 			if PROP_IDS.has(token) and not m.get("roadside_lodges",{}).has(tile):
 				props.append({"kind":"prop","token":token,"foot":_foot(Vector2(tile)),"seed":_seed(tile)})
 			elif token=="~": water.append(tile)
 			if token=="!" or token=="D" or (token=="c" and _seed(tile)%3==0): lamps.append({"cell":tile,"cold":token=="c"})
+			if uses_new_art() and m.get("roadside_lodges",{}).has(tile):
+				props.append({"kind":"lodge","foot":_foot(Vector2(tile)),"seed":_seed(tile)})
 			var decor: String="" if m.get("roadside_lodges",{}).has(tile) else Visuals.wall_decor(m,x,y)
 			if not decor.is_empty():
 				props.append({"kind":"prop","token":decor,"foot":_foot(Vector2(tile)),"seed":_seed(tile)})
 				lamps.append({"cell":tile,"cold":decor=="c"})
 			var detail: int=-1 if _interactive.has(tile) else Visuals.detail_row(m,x,y)
-			if uses_new_art() and id=="village" and token in ["H","W","D"]:detail=-1
+			if uses_new_art() and token in ["H","W","D"]:detail=-1
+			if uses_new_art() and not RegionalArt.original(m) and detail<0 and not _interactive.has(tile) and token in [",","*"] and _seed(tile)%11==0:detail=8
 			if uses_new_art() and id=="village" and token=="F" and not _interactive.has(tile):
 				if tile==Vector2i(6,12):detail=10
 				elif tile==Vector2i(19,12):detail=13
@@ -457,6 +471,8 @@ func trim_runtime_caches()->void:
 		if key not in _visible_chunks:_drop_chunk(key)
 	_hero_textures.clear()
 	_hero_texture_order.clear()
+	_npc_textures.clear()
+	_npc_order.clear()
 	_movement.clear()
 	_motion_cues.clear()
 	Visuals.trim_caches()
@@ -997,13 +1013,21 @@ func _draw_foreground() -> void:
 		match actor.kind:
 			"building": _draw_building(actor)
 			"prop": _draw_prop(foot, actor.token, int(actor.seed))
+			"lodge":
+				var index:=RegionalArt.building_index(CONTENT.MAPS[_map_id],int(actor.seed))
+				_draw_regional_prop(foot,index,Vector2(36,35))
 			"detail":
 				var tint := Color.WHITE
 				if int(actor.row) in [7,10,13,14] and _foot(_at(_state.get("player",{}))).distance_to(foot)<20:
 					tint.a=0.5
 				if uses_new_art():
-					var detail_art:=ArtDirection.detail_index(_map_id,int(actor.row))
-					_draw_art_prop(foot,detail_art,ArtDirection.prop_size(detail_art,int(actor.seed)),tint)
+					var map:Dictionary=CONTENT.MAPS[_map_id]
+					if RegionalArt.original(map) or int(actor.row) in [7,9,10,13]:
+						var detail_art:=ArtDirection.detail_index(_map_id,int(actor.row))
+						_draw_art_prop(foot,detail_art,ArtDirection.prop_size(detail_art,int(actor.seed)),tint)
+					else:
+						var detail_art:=RegionalArt.detail_index(map,int(actor.row))
+						_draw_regional_prop(foot,detail_art,RegionalArt.prop_size(detail_art,int(actor.seed)),tint)
 				else:_draw_atlas(SCENERY,foot,int(actor.seed)%10,int(actor.row),tint)
 			"hero", "guest":
 				var pose:=_pose(actor.data,actor.motion_key,int(actor.frame))
@@ -1033,7 +1057,10 @@ func _draw_foreground() -> void:
 					_world_string(ThemeDB.fallback_font,foot+Vector2(-12,-46 if art_mode!="classic" else -28),str(appearance.get("name","Aliado")).left(12),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#87e2e2"))
 			"summon":
 				var pose:=_pose(actor.data,actor.motion_key,int(actor.frame))
-				_draw_hero(foot,actor.data.avatar,str(actor.data.facing),int(pose.frame),1.0,pose)
+				if uses_new_art():
+					pose.mirror=actor.data.facing=="left"
+					_draw_regional_enemy(foot,"wandering_skeleton",false,Color("#b2e3c9"),pose)
+				else:_draw_hero(foot,actor.data.avatar,str(actor.data.facing),int(pose.frame),1.0,pose)
 				_motion_feedback(foot,pose,Color("#b3a2e0"))
 				_overlay.draw_arc(foot-Vector2(0,3),9,0,TAU,20,Color("#aa9fea"),1.2)
 				_world_string(ThemeDB.fallback_font,foot+Vector2(-40,-30),"%s · %ds"%[actor.data.avatar.name,ceili(actor.data.left)],HORIZONTAL_ALIGNMENT_CENTER,80,7,Color("#bcb1ef"))
@@ -1112,10 +1139,36 @@ func _draw_building(actor:Dictionary)->void:
 	var player:=_foot(_at(_state.get("player",{})))
 	# Roofs fade only if they would genuinely cover a player behind them.
 	var tint:=Color.WHITE
-	if player.y<foot.y and rect.has_point(player) and not is_walkable(_map_id,int(player.x/TILE),int(player.y/TILE)):tint.a=.86
-	_overlay.draw_texture_rect_region(ArtDirection.PROPS,rect,ArtDirection.prop_region(actor.art),tint)
+	if player.y<foot.y and rect.has_point(player):
+		tint.a=.55 if is_walkable(_map_id,int(player.x/TILE),int(player.y/TILE)) else .86
+	if actor.get("regional",false):
+		var height:=maxf(rect.size.y,32.0)
+		var width:=maxf(rect.size.x,24.0)
+		rect=Rect2(foot-Vector2(width*.5,height+3),Vector2(width,height+3))
+		if rect.has_point(player) and player.y<foot.y:tint.a=.5
+		_overlay.draw_texture_rect_region(RegionalArt.prop_texture(actor.art),rect,RegionalArt.prop_cell(actor.art),tint)
+	else:_overlay.draw_texture_rect_region(ArtDirection.PROPS,rect,ArtDirection.prop_region(actor.art),tint)
+
+func _draw_regional_prop(foot:Vector2,index:int,size:Vector2,tint:Color=Color.WHITE)->void:
+	var rect:=Rect2(foot-Vector2(size.x*.5,size.y),size)
+	_overlay.draw_texture_rect_region(RegionalArt.prop_texture(index),rect,RegionalArt.prop_cell(index),tint)
 
 func _draw_new_prop(foot:Vector2,token:String,seed:int)->void:
+	var map:Dictionary=CONTENT.MAPS[_map_id]
+	if not RegionalArt.original(map) and token in ["T","^","b","o","x","c"]:
+		var index:=RegionalArt.prop_index(map,token,seed)
+		var size:=RegionalArt.prop_size(index,seed)
+		var hero:=_foot(_at(_state.get("player",{})))
+		var tint:=Color.WHITE
+		if hero.y<foot.y and Rect2(foot-Vector2(size.x*.5,size.y),size).has_point(hero):tint.a=.46
+		if token in ["T","^","b"] and (not _safe_rendering or (_scenery_anim_count<10 and hero.distance_to(foot)<96)):
+			_scenery_anim_count+=1
+			var sway:=sin(_time*1.55+float(seed%101)*.11)*.024
+			_overlay.draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2(sway,1),foot))
+			_draw_regional_prop(Vector2.ZERO,index,size,tint)
+			_overlay.draw_set_transform_matrix(Transform2D.IDENTITY)
+		else:_draw_regional_prop(foot,index,size,tint)
+		return
 	var art:=ArtDirection.prop_index(_map_id,token,seed)
 	var size:=ArtDirection.prop_size(art,seed)
 	var hero:=_foot(_at(_state.get("player",{})))
@@ -1139,6 +1192,8 @@ func _draw_scenery_shadows() -> void:
 			elif actor.kind=="prop":
 				var index:=ArtDirection.prop_index(_map_id,actor.token,int(actor.seed))
 				var size:=ArtDirection.prop_size(index,int(actor.seed))
+				if not RegionalArt.original(CONTENT.MAPS[_map_id]) and actor.token in ["T","^","b","o","x","c"]:
+					size=RegionalArt.prop_size(RegionalArt.prop_index(CONTENT.MAPS[_map_id],actor.token,int(actor.seed)),int(actor.seed))
 				_overlay.draw_texture_rect(_contact_shadow,Rect2(actor.foot-Vector2(size.x*.42,5),Vector2(size.x*.84,13)),false,Color(1,1,1,.73))
 		return
 	var tint := Color("#0d15276c")
@@ -1236,6 +1291,21 @@ func _draw_mine_creature(foot:Vector2,row:int,frame:int,tint:Color,pose:Dictiona
 	_overlay.draw_texture_rect_region(ArtDirection.CREATURES,rect,region,tint)
 	if bool(pose.get("mirror",false)):_overlay.draw_set_transform(Vector2.ZERO)
 
+func _draw_regional_enemy(foot:Vector2,kind:String,boss:bool,tint:Color,pose:Dictionary)->bool:
+	var art:=RegionalArt.enemy_art(kind)
+	if art.is_empty():return false
+	var stretch:Vector2=pose.get("scale",Vector2.ONE)
+	var size:=RegionalArt.enemy_size(kind,boss)*stretch
+	var body:=foot+Vector2(pose.get("offset",Vector2.ZERO))
+	var rect:=Rect2(body-Vector2(size.x*.5,size.y*.96),size)
+	var mirrored:bool=pose.get("mirror",false)
+	if mirrored:
+		_overlay.draw_set_transform(body,0,Vector2(-1,1))
+		rect.position-=body
+	_overlay.draw_texture_rect_region(art.texture,rect,art.rect,tint)
+	if mirrored:_overlay.draw_set_transform(Vector2.ZERO)
+	return true
+
 func _draw_fallen(foot:Vector2,effect:Dictionary)->void:
 	var kind:String=str(effect.fallenType)
 	var row:=Visuals.monster_row(kind)
@@ -1248,9 +1318,40 @@ func _draw_fallen(foot:Vector2,effect:Dictionary)->void:
 	elif species=="flight":pose={"scale":Vector2(1.0+.14*fall,1.0-.7*fall),"offset":Vector2(0,age*4)}
 	elif species=="coil" or species=="crawl":pose.scale=Vector2(1.0-fall*.24,1.0-fall*.58)
 	var new_row:=ArtDirection.CREATURE_IDS.find(kind)
-	if uses_new_art() and _map_id=="cave" and new_row>=0:_draw_mine_creature(foot,new_row,3,Color(.77,.65,.63,(1.0-age)*.76),pose)
-	else:_draw_atlas(ENEMIES,foot,posmod(row,2)*4+3,floori(float(row)/2),Color(.77,.65,.63,(1.0-age)*.76),_dragon_scale(kind),pose)
+	if uses_new_art() and new_row>=0:_draw_mine_creature(foot,new_row,3,Color(.77,.65,.63,(1.0-age)*.76),pose)
+	elif not uses_new_art() or not _draw_regional_enemy(foot,kind,_is_boss(kind),Color(.77,.65,.63,(1.0-age)*.76),pose):_draw_atlas(ENEMIES,foot,posmod(row,2)*4+3,floori(float(row)/2),Color(.77,.65,.63,(1.0-age)*.76),_dragon_scale(kind),pose)
 
+
+func _npc_texture(index:int,appearance:Dictionary)->Texture2D:
+	var key:=str(index)+":"+str(appearance.get("tunic",""))+":"+str(appearance.get("accent",""))
+	if _npc_textures.has(key):
+		_npc_order.erase(key);_npc_order.append(key)
+		return _npc_textures[key]
+	while _npc_textures.size()>=(64 if _safe_rendering else 128) and not _npc_order.is_empty():
+		_npc_textures.erase(_npc_order.pop_front())
+	var frame:=ImageTexture.create_from_image(RegionalArt.npc_image(index,appearance))
+	_npc_textures[key]=frame
+	_npc_order.append(key)
+	return frame
+
+func _draw_detailed_npc(foot:Vector2,npc:Dictionary,appearance:Dictionary,pose:Dictionary={})->void:
+	var index:=RegionalArt.npc_index(CONTENT.MAPS[_map_id],npc,appearance)
+	var race:String=appearance.get("race","human")
+	var stretch:Vector2=pose.get("scale",Vector2.ONE)
+	var size:=Vector2(43,43)*stretch
+	if race=="forgekin" or race=="goblin":size*=.88
+	elif race=="troll":size*=1.12
+	var body_type:String=str(appearance.get("bodyType","1"))
+	size.x*=.92 if body_type=="0" else (1.08 if body_type=="2" else 1.0)
+	var body:Vector2=foot+Vector2(pose.get("offset",Vector2.ZERO))
+	var rect:=Rect2(body-Vector2(size.x*.5,size.y*.97),size)
+	_shadow(foot,7.0)
+	var mirrored:bool=npc.get("facing","down")=="left"
+	if mirrored:
+		_overlay.draw_set_transform(body,0,Vector2(-1,1))
+		rect.position-=body
+	_overlay.draw_texture_rect(_npc_texture(index,appearance),rect,false)
+	if mirrored:_overlay.draw_set_transform(Vector2.ZERO)
 
 func _draw_npc(foot: Vector2, npc: Dictionary,frame:int=0,pose:Dictionary={}) -> void:
 	var merchant: bool = npc.get("kind", "") == "merchant"
@@ -1267,7 +1368,8 @@ func _draw_npc(foot: Vector2, npc: Dictionary,frame:int=0,pose:Dictionary={}) ->
 		for offset in [-16,-4]:
 			_overlay.draw_circle(foot+Vector2(offset,-2),4,Color("28252b"))
 			_overlay.draw_arc(foot+Vector2(offset,-2),3,_time*3.0,_time*3.0+PI*1.7,12,Color("a48357"),1.0)
-	_draw_hero(foot, appearance, str(npc.get("facing","down")), frame,1.0,pose)
+	if uses_new_art():_draw_detailed_npc(foot,npc,appearance,pose)
+	else:_draw_hero(foot, appearance, str(npc.get("facing","down")), frame,1.0,pose)
 	var nearby_player:Dictionary=_state.get("player",{})
 	if not nearby_player.is_empty() and abs(int(nearby_player.x)-int(npc.x))+abs(int(nearby_player.y)-int(npc.y))<=2:
 		var font:=ThemeDB.fallback_font
@@ -1423,10 +1525,10 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 		var tint:=Color("#c19269") if enemy.has("legendaryEvent") else (Color("#dcb3ff") if rare else (Color("#d2a3ef") if elite else (Color.WHITE.lerp(Biomes.color(enemy),0.28) if challenge else Color.WHITE)))
 		tint=tint.lerp(Color("#ff9b84"),float(pose.flash))
 		var new_row:=ArtDirection.CREATURE_IDS.find(str(enemy.get("art_type",enemy_kind)))
-		if uses_new_art() and _map_id=="cave" and new_row>=0:
+		if uses_new_art() and new_row>=0:
 			pose.mirror=enemy.get("facing","down")=="left"
 			_draw_mine_creature(foot,new_row,frame,tint,pose)
-		else:_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),tint,_dragon_scale(enemy_kind),pose)
+		elif not uses_new_art() or not _draw_regional_enemy(foot,str(enemy.get("art_type",enemy_kind)),boss,tint,pose):_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),tint,_dragon_scale(enemy_kind),pose)
 	else:
 		var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
 		_draw_new_monster(foot+pose.offset,spec,boss,frame)
@@ -1440,6 +1542,7 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 		_overlay.draw_arc(foot-Vector2(0,4),10,0,TAU,24,Color("#9bccb0"),1.0)
 		_world_string(ThemeDB.fallback_font,foot+Vector2(-36,-31),"INVOCADO · %ds"%ceili(enemy.get("aiLife",0)),HORIZONTAL_ALIGNMENT_CENTER,72,8,Color("#a9d8ba"))
 	if _state.get("possessions",{}).has(enemy.id):
+		if uses_new_art():MagicArt.ring(_overlay,foot,14,MagicArt.hue("possess"),.65,_time*.3)
 		_overlay.draw_arc(foot-Vector2(0,4),12,0,TAU,24,Color("#e086ec"),1.5)
 		_world_string(ThemeDB.fallback_font,foot+Vector2(-35,-40),"POSSESSÃO · %ds"%ceili(_state.possessions[enemy.id].left),HORIZONTAL_ALIGNMENT_CENTER,70,8,Color("#e3a3ee"))
 	if enemy.has("trialEvent"):
@@ -1494,7 +1597,8 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 		var width := 22.0 if boss else 15.0
 		var height:float=(40.0 if boss else 24.0)*_dragon_scale(enemy_kind)
 		var mine_index:=ArtDirection.CREATURE_IDS.find(str(enemy.get("art_type",enemy_kind)))
-		if uses_new_art() and _map_id=="cave" and mine_index>=0:height=maxf(height,ArtDirection.CREATURE_SIZES[mine_index].y+4)
+		if uses_new_art() and mine_index>=0:height=maxf(height,ArtDirection.CREATURE_SIZES[mine_index].y+4)
+		elif uses_new_art():height=maxf(height,RegionalArt.enemy_size(enemy_kind,boss).y+2)
 		var bar := Rect2(foot - Vector2(width / 2,height), Vector2(width, 3))
 		var fraction := clampf(float(enemy.hp) / maxf(1.0, float(enemy.maxHp)), 0.0, 1.0)
 		_overlay.draw_rect(bar, Color("#211c24"))
@@ -1685,6 +1789,11 @@ func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 	elif kind == "hurt":
 		tint = Color("#fa8183")
 	var element := str(effect.get("element", ""))
+	if uses_new_art():
+		var magic:String=str(effect.get("visualSpell",""))
+		if magic.is_empty() and kind=="heal" and effect.get("motionAction","")=="heal":magic="heal"
+		if not magic.is_empty() and MagicArt.supported(magic):
+			MagicArt.burst(_overlay,_lamp_halo,foot-Vector2(0,3),magic,age,1,_safe_rendering)
 	if Rules.ELEMENTS.has(element) and not (kind == "hurt" and element == "physical"):
 		tint = Color(Rules.ELEMENTS[element].color)
 	if kind=="heal" and effect.get("motionAction","")=="heal":
@@ -1793,6 +1902,9 @@ func _draw_spell(foot: Vector2, effect: Dictionary, rune: bool) -> void:
 	var age := 1.0 - clampf(float(effect.get("ttl", lifespan)) / lifespan, 0.0, 1.0)
 	var source := _foot(Vector2(effect.originX, effect.originY)) - Vector2(0, 12)
 	var target := foot - Vector2(0, 9)
+	if uses_new_art() and MagicArt.supported(element):
+		MagicArt.cast(_overlay,_lamp_halo,source,target,element,age,int(effect.get("area",0)),_safe_rendering)
+		return
 	var direction := source.direction_to(target)
 	var orb := source.lerp(target, minf(1.0, age / 0.43))
 	var trail := orb - direction * minf(orb.distance_to(source), 21.0 if rune else 14.0)
@@ -1833,6 +1945,9 @@ func _draw_spell(foot: Vector2, effect: Dictionary, rune: bool) -> void:
 		_draw_spell_impact(target, element, hue, radius, impact_age)
 
 func _draw_spell_impact(center: Vector2, element: String, hue: Color, radius: float, age: float) -> void:
+	if uses_new_art() and MagicArt.supported(element):
+		MagicArt.burst(_overlay,_lamp_halo,center,element,age,1 if radius>15 else 0,_safe_rendering)
+		return
 	var alpha := (1.0 - age) * 0.8
 	match element:
 		"ice", "light":
@@ -1889,6 +2004,18 @@ func _is_boss(id: String) -> bool:
 
 func _draw_resource(foot: Vector2, data: Dictionary) -> void:
 	var available: bool = _state.get("player",{}).get("resourceCooldowns",{}).get(data.id,0) <= Time.get_unix_time_from_system()
+	if uses_new_art() and data.kind in ["mining","woodcutting","herbalism"]:
+		var map:Dictionary=CONTENT.MAPS[_map_id]
+		var token:String={"mining":"c","woodcutting":"T","herbalism":"b"}[data.kind]
+		var shade:=Color.WHITE if available else Color(.55,.58,.55,.7)
+		if RegionalArt.original(map):
+			var art:=ArtDirection.prop_index(_map_id,token,0)
+			_draw_art_prop(foot,art,ArtDirection.prop_size(art,0)*.68,shade)
+		else:
+			var art:=RegionalArt.prop_index(map,token,0)
+			_draw_regional_prop(foot,art,RegionalArt.prop_size(art,0)*.68,shade)
+		if available:_overlay.draw_rect(Rect2(foot+Vector2(4,-12),Vector2(2,2)),Color("#f7e6a0"))
+		return
 	var color := Color(data.get("color",CONTENT.PROFESSIONS[data.kind].color))
 	if not available:
 		color = Color("#696f68")
@@ -2398,7 +2525,11 @@ func _draw_adventure_site(foot: Vector2, site: Dictionary) -> void:
 		appearance.hair=["#4c3f3a","#c7b39b","#66564a"][posmod(hash(site.get("character","")),3)]
 		appearance.skin=["#b89470","#805b50","#d4af87"][posmod(hash(scene),3)]
 		appearance.classId="scout" if scene in ["hunter","courier"] else ("mystic" if scene in ["shrine","night"] else "guardian")
-		_draw_hero(origin,appearance,"down",0)
+		if uses_new_art():
+			appearance.race=CONTENT.MAPS[_map_id].get("dominant_race","human")
+			appearance.outfit="merchant" if scene=="caravan" else ("robe" if scene in ["shrine","night"] else "citizen")
+			_draw_detailed_npc(origin,site,appearance)
+		else:_draw_hero(origin,appearance,"down",0)
 		if scene=="caravan" and site.stage=="offer":
 			_overlay.draw_rect(Rect2(origin+Vector2(-8,-8),Vector2(3,3)),Color("#a34846"))
 		var pos:=origin+Vector2(0,-31-pulse)
@@ -2598,14 +2729,15 @@ func _draw_lightweight_blood() -> void:
 func _update_spell_lights()->void:
 	var active:Array=[]
 	for effect in _state.get("effects",[]):
-		if effect.get("kind") in ["rune_burst","enemy_bolt","enemy_impact"] and Rules.ELEMENTS.has(effect.get("element","")):active.append(effect)
+		if (effect.get("kind") in ["rune_burst","enemy_bolt","enemy_impact"] and Rules.ELEMENTS.has(effect.get("element",""))) or effect.has("visualSpell"):active.append(effect)
 	for i in _spell_lights.size():
 		var light:PointLight2D=_spell_lights[i]
 		light.enabled=not _menu and i<active.size()
 		if not light.enabled:continue
 		var effect:Dictionary=active[active.size()-1-i]
 		light.position=_foot(_at(effect))-Vector2(0,5)
-		light.color=Color(Rules.ELEMENTS[effect.element].color)
+		var hue_key:String=str(effect.get("visualSpell",effect.get("element","light")))
+		light.color=MagicArt.hue(hue_key) if uses_new_art() else Color(Rules.ELEMENTS.get(hue_key,Rules.ELEMENTS.light).color)
 		light.energy=clampf(float(effect.ttl)*1.6,0.0,0.85)
 		light.texture_scale=0.9+minf(0.6,float(effect.get("area",0))*0.18)
 

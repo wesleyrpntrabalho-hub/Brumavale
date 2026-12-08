@@ -24,5 +24,6 @@ jobs:
           BRUMAVALE_RELAY_TEST: wss://brumavale-relay.onrender.com/ws
         run: |
           set -o pipefail
-          XDG_DATA_HOME="$(mktemp -d)" timeout 90 godot --headless --script tests/online_integration.gd | tee /tmp/public-online.log
+          curl -fsS --retry 3 --max-time 90 https://brumavale-relay.onrender.com/health
+          XDG_DATA_HOME="$(mktemp -d)" timeout 120 godot --headless --script tests/online_integration.gd | tee /tmp/public-online.log
           grep -F 'ONLINE GAMEPLAY: 4 player rooms, movement, heal, supplies, combat, region change, rejoin, isolation and preserved saves · OK' /tmp/public-online.log

@@ -51,7 +51,7 @@ func _run()->void:
 	check(not Net.valid_relay("ws://publico.example/ws"),"reject insecure internet")
 	check(Net.normalize_code(" abcd2-efgh3 ")=="ABCD2EFGH3","normalize invitation")
 	check(host.host_online(m,url),"host creates live socket")
-	check(await _wait(func():return host.info().ready and host.room_code.length()==10),"server generates private invitation")
+	check(await _wait(func():return host.info().ready and host.room_code.length()==10,35.0),"server generates private invitation")
 	var code:String=host.room_code
 	check(first.join_online(code,models[1].state.player.avatar,url),"first guest joins")
 	check(second.join_online(code,models[2].state.player.avatar,url),"second guest joins")
@@ -109,7 +109,7 @@ func _run()->void:
 	check(first.join_online(code,models[1].state.player.avatar,url),"rejoin freed slot")
 	check(await _wait(func():return host._guests.size()==3 and not first.snapshot.is_empty()),"rejoin receives fresh complete state")
 	host.stop()
-	check(await _wait(func():return first.mode=="offline" and second.mode=="offline" and third.mode=="offline"),"host closure returns all guests offline")
+	check(await _wait(func():return first.mode=="offline" and second.mode=="offline" and third.mode=="offline",22.0),"host closure returns all guests offline (including proxy heartbeat timeout)")
 	check(stranger.mode=="host" and stranger.info().ready,"closing one room does not affect other room")
 	check(models[1].save()==solo and models[1].save().version==14,"solo save preserved")
 	for n in clients:n.stop()

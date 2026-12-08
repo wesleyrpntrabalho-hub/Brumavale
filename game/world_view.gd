@@ -1403,6 +1403,7 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var rare: bool=enemy.get("rare",false)
 	var challenge: bool=Biomes.challenge(enemy)
 	var boss: bool = elite or rare or challenge or _is_boss(enemy_kind)
+	var minion:bool=enemy.get("rank","")=="minion"
 	if targeted:
 		var radius := 12.0 if boss else 7.5
 		var arc := PackedVector2Array()
@@ -1411,13 +1412,14 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 			arc.append(foot + Vector2(cos(angle) * radius, sin(angle) * 3.0))
 		_overlay.draw_polyline(arc, Color("#f29d72"), 1.0)
 	var pose:=_pose(enemy,"enemy:"+str(enemy.id),stride,true)
+	if minion:pose.scale=Vector2(pose.get("scale",Vector2.ONE))*.78
 	# Profile creatures in the atlas face right; mirror only those silhouettes.
 	var art:String=CONTENT.ENEMY_TYPES[enemy_kind].get("art","")
 	pose.mirror=enemy.get("facing","down")=="left" and (art in ["dragon","beast","serpent","boar","lizard","fox","eel","worm","centipede","larva","leech"] or enemy_kind in ["rat","wolf"])
 	var frame:int=pose.frame
 	var row: int = Visuals.monster_row(str(enemy.get("art_type",enemy_kind)))
 	if row>=0:
-		_shadow(foot,10.0 if boss else 7.0)
+		_shadow(foot,10.0 if boss else (5.5 if minion else 7.0))
 		var tint:=Color("#c19269") if enemy.has("legendaryEvent") else (Color("#dcb3ff") if rare else (Color("#d2a3ef") if elite else (Color.WHITE.lerp(Biomes.color(enemy),0.28) if challenge else Color.WHITE)))
 		tint=tint.lerp(Color("#ff9b84"),float(pose.flash))
 		var new_row:=ArtDirection.CREATURE_IDS.find(str(enemy.get("art_type",enemy_kind)))
@@ -1457,6 +1459,10 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 		_overlay.draw_arc(foot-Vector2(0,4),13 if enemy.rank=="elite" else 10,0,TAU,24,hue,1.6)
 		var tag: String=Biomes.rank_name(enemy).to_upper()
 		_world_string(ThemeDB.fallback_font,foot+Vector2(-40,-39),tag,HORIZONTAL_ALIGNMENT_CENTER,80,8,hue)
+	elif minion:
+		var hue:=Biomes.color(enemy)
+		_overlay.draw_arc(foot-Vector2(0,2),6.5,0,TAU,18,Color(hue,.8),1.2)
+		_world_string(ThemeDB.fallback_font,foot+Vector2(-25,-30),"MINION",HORIZONTAL_ALIGNMENT_CENTER,50,8,hue)
 	elif elite:
 		_overlay.draw_arc(foot-Vector2(0,4),10,0,TAU,20,Color("#d2a3ef"),1.3)
 		_world_string(ThemeDB.fallback_font,foot+Vector2(-10,-38),"VIGIA",HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#d2a3ef"))

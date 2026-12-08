@@ -411,10 +411,10 @@ func tick(model, dt: float) -> void:
 			for enemy in model.state.enemies:
 				if enemy.alive and not B.neutral(enemy) and not model.state.possessions.has(enemy.id) and model._distance(model._point(enemy),model._point(guest.hero)) <= 1:
 					var spec: Dictionary = C.ENEMY_TYPES[enemy.type]
-					var damage: int=roundi(B.regional_damage(C.MAPS[model.state.mapId],spec,spec.damage)*B.rank_damage(enemy))
+					var damage: int=B.attack_damage(C.MAPS[model.state.mapId],spec,enemy,int(spec.damage))
 					if enemy.get("aiSummoned",false):damage=maxi(1,roundi(damage*0.55))
 					if guest.evade<=0:guest.hero.hp = maxi(0,guest.hero.hp-maxi(2,roundi((damage-guest.hero.defense)*(0.45 if guest.guard>0 else 1.0))))
-					guest.hurt = 1.2
+					guest.hurt = 2.1 if enemy.get("rank","")=="minion" else 1.2
 					if guest.hero.hp == 0:
 						guest.hero.hp = guest.hero.maxHp
 						guest.hero.mana = guest.hero.maxMana

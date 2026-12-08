@@ -762,6 +762,8 @@ func restore(value: Variant) -> bool:
 				var count:int=saved.worlds[id].enemies.size()
 				if count in [map.enemies.size()-extra_count,map.enemies.size()-civ_count,map.enemies.size()-territory_count,map.enemies.size()-civ_count-territory_count] and count<map.enemies.size():
 					saved.worlds[id].enemies.append_array(_map_spawns(map).slice(count))
+			# Rank balance changed without changing the save schema or spawn order.
+			if not _migrate_minions(map,saved.worlds[id]):return false
 		saved.version = SAVE_VERSION
 	var map_id = saved.get("mapId")
 	if int(saved.get("cityLayoutRevision",0))<2 and Content.MAPS.has(map_id) and saved.get("player") is Dictionary:
@@ -945,7 +947,8 @@ func _migrate_biomes(map: Dictionary, world: Variant, old_version: int) -> bool:
 		if old_version==11:
 			if e.maxHp!=v11_hp: return false
 			for key in ["rank","optional_encounter","encounter_name","encounter_lore","trophy","art_type"]:
-				if e.get(key)!=spawn.get(key): return false
+				var expected= "pawn" if key=="rank" and spawn.rank=="minion" else spawn.get(key)
+				if e.get(key)!=expected: return false
 		elif e.maxHp!=former_hp and e.maxHp!=v11_hp and e.maxHp!=spawn.maxHp: return false
 		if e.maxHp!=spawn.maxHp:
 			e.hp=clampi(roundi(float(e.hp)/float(e.maxHp)*spawn.maxHp),1,spawn.maxHp) if e.alive else 0
@@ -954,6 +957,27 @@ func _migrate_biomes(map: Dictionary, world: Variant, old_version: int) -> bool:
 			if spawn.has(key): e[key]=spawn[key]
 			else: e.erase(key)
 	old.append_array(canonical.slice(old.size()))
+	return true
+
+
+func _migrate_minions(map:Dictionary,world:Variant)->bool:
+	if not Biomes.MINION_SPAWNS.has(map.id):return true
+	if not world is Dictionary or not world.get("enemies") is Array:return false
+	if world.enemies.size()!=map.enemies.size():return false
+	for i in map.enemies.size():
+		var spawn:Dictionary=map.enemies[i]
+		if Biomes.minion_hp(map,spawn)<=0:continue
+		var e=world.enemies[i]
+		if not e is Dictionary:return false
+		var spec:Dictionary=Content.ENEMY_TYPES[spawn.type]
+		if e.get("rank")=="minion":continue # Validated normally below.
+		if e.get("rank")!="pawn" or e.get("id")!=spawn.id or e.get("type")!=spawn.type or e.get("homeX")!=spawn.x or e.get("homeY")!=spawn.y:return false
+		var prior:int=Biomes.previous_spawn_hp(map,spawn,spec)
+		if not _nonnegative_integer(e.get("hp")) or e.get("maxHp")!=prior or e.hp>prior or e.get("alive")!=(e.hp>0):return false
+		var hp:=Biomes.minion_hp(map,spawn)
+		e.hp=clampi(roundi(float(e.hp)/prior*hp),1,hp) if e.alive else 0
+		e.maxHp=hp
+		e.rank="minion"
 	return true
 
 
@@ -1657,6 +1681,7 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 	if not Biomes.opt_in(enemy):Chronicle.defeat(_player,Chronicle.region(_terrain))
 	var challenge: bool = Biomes.challenge(enemy)
 	var rank: String = str(enemy.get("rank","pawn"))
+	var minion:bool=rank=="minion"
 	var first: bool = challenge and not _explored_flag("defeat:"+str(enemy.id))
 	enemy.alive = false
 	if challenge:
@@ -1672,7 +1697,7 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		items.shard = 2
 	var tier: int = _terrain.get("loot_tier", 1)
 	var boss: bool = challenge or rare or Biomes.legacy_boss(enemy.type,spec)
-	if boss or randf() < 0.17 + int(_player.passives.get("fortune",0))*0.015:
+	if not minion and (boss or randf() < 0.17 + int(_player.passives.get("fortune",0))*0.015):
 		if boss and state.mapId == "crypt" and randf() < 0.25:
 			tier = 4
 		var branches: Array = Content.BRANCHES.keys()
@@ -1690,11 +1715,11 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 			if Content.ITEMS.has(extra):
 				items[extra] = 1
 	# Regional armor pieces and rings complement the original weapon loot.
-	if randf() < (0.55 if boss else 0.10):
+	if not minion and randf() < (0.55 if boss else 0.10):
 		var armor_tier: int = clampi(1+floori(float(tier-1)/2.0),1,4)
 		items[["helm","legs","boots","ring"].pick_random()+"_%d" % armor_tier]=1
 	var exclusive: Dictionary = Content.HUNT_DROPS.get(enemy.type,{})
-	if not exclusive.is_empty() and randf()<float(exclusive.chance):
+	if not minion and not exclusive.is_empty() and randf()<float(exclusive.chance):
 		items[exclusive.item]=1
 	if enemy.get("elite",false) and randf()<0.12:
 		items[enemy.rare_loot] = 1
@@ -1719,24 +1744,27 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 			if not extras.is_empty(): affixes[id]=extras
 	if _terrain.get("weather") in ["cave","storm","ash"] and (boss or randf()<0.27):
 		items.torch = 1
-	if boss or randf() < 0.10:
+	if not minion and (boss or randf() < 0.10):
 		items.rune_fragment = 2 if boss else 1
 	# Loot supplies for future hunts, with a greater chance from bosses.
-	if boss or randf()<0.08:
+	if not minion and (boss or randf()<0.08):
 		var rune_id: String = ["rune_fire","rune_ice","rune_poison","rune_lightning"].pick_random()
 		if tier>=3: rune_id=["rune_light","rune_shadow","rune_ward","rune_lightning"].pick_random()
 		items[rune_id] = 2 if boss else 1
 	if Rules.attack_element(enemy.type)=="poison" and randf()<0.12: items.antidote=1
 	var jewel: String = Rules.RESIST_LOOT.get(enemy.type,"")
-	if not jewel.is_empty() and randf()<(0.12 if boss else 0.04): items[jewel]=1
+	if not minion and not jewel.is_empty() and randf()<(0.12 if boss else 0.04): items[jewel]=1
 	if not challenge: _player.bestiary[enemy.type] = int(_player.bestiary.get(enemy.type,0))+1
 	_reputation("wardens", 8 if boss else 1)
 	_faction_hunt(enemy,challenge)
 	var loot: Dictionary = {"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "rolls":rolls, "affixes":affixes,"rareCorpse":rare, "corpseType":enemy.type,"gold": roundi(float(spec.gold)*(float(Biomes.RANKS[rank].xp) if challenge else 1.0)*(1.15 if _player.faction=="traders" and _player.reputation>=100 else 1.0))}
+	if minion:loot.gold=Biomes.minion_reward(enemy,int(spec.gold),true)
 	state.loot.append(loot)
 	_next_loot_id += 1
 	var overlevel: int = maxi(0,int(_player.level)-int(_terrain.get("max_level",_player.level))-3)
 	var xp_earned: int = maxi(1,roundi(float(spec.xp)*(float(Biomes.RANKS[rank].xp) if challenge else (1.7 if rare else (3.0 if enemy.get("elite",false) else (1.6 if rank=="pawn" and spec.hp<400 else (1.3 if rank=="story" else 1.15)))))*maxf(0.2,1.0-overlevel*0.055)*(1.1 if _player.pet=="owl" else 1.0)))
+	if minion:
+		xp_earned=maxi(1,roundi(Biomes.minion_reward(enemy,int(spec.xp))*maxf(0.2,1.0-overlevel*0.055)*(1.1 if _player.pet=="owl" else 1.0)))
 	if _player.huntReport.active:
 		_player.huntReport.kills+=1
 		_player.huntReport.xp+=xp_earned
@@ -2056,11 +2084,11 @@ func _enemy_step(enemy:Dictionary,goal:Vector2i,home:Vector2i,leash:int,retreat:
 
 func _alert_pack(enemy:Dictionary,player_pos:Vector2i)->void:
 	var family:String=AI.PACKS.get(enemy.type,"")
-	if family.is_empty() or Biomes.opt_in(enemy) or enemy.get("eventEnemy",false) or enemy.get("aiSummoned",false) or state.possessions.has(enemy.id) or enemy.get("aiAlert",false): return
+	if family.is_empty() or enemy.get("rank","")=="minion" or Biomes.opt_in(enemy) or enemy.get("eventEnemy",false) or enemy.get("aiSummoned",false) or state.possessions.has(enemy.id) or enemy.get("aiAlert",false): return
 	enemy.aiAlert=true
 	var origin:Vector2i=_point(enemy)
 	for ally in state.enemies:
-		if ally.id==enemy.id or not ally.alive or Biomes.opt_in(ally) or ally.get("eventEnemy",false) or ally.get("aiSummoned",false) or state.possessions.has(ally.id) or AI.PACKS.get(ally.type,"")!=family or float(ally.get("aiMemory",0))>0: continue
+		if ally.id==enemy.id or not ally.alive or ally.get("rank","")=="minion" or Biomes.opt_in(ally) or ally.get("eventEnemy",false) or ally.get("aiSummoned",false) or state.possessions.has(ally.id) or AI.PACKS.get(ally.type,"")!=family or float(ally.get("aiMemory",0))>0: continue
 		if _distance(origin,_point(ally))>3 or not _line_of_sight(origin,_point(ally)): continue
 		var home:=Vector2i(int(ally.homeX),int(ally.homeY))
 		if _distance(home,player_pos)>int(Content.ENEMY_TYPES[ally.type].radius)+3: continue
@@ -2323,12 +2351,13 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			AI.clear_warning(enemy)
 			enemy.attackWait=maxf(enemy.attackWait,0.9)
 		return
-	var reach:int=Rules.reach(enemy.type)
-	var style:String=AI.style(enemy.type)
-	var role:String=AI.role(enemy.type)
+	var minion:bool=enemy.get("rank","")=="minion"
+	var reach:int=1 if minion else Rules.reach(enemy.type)
+	var style:String="melee" if minion else AI.style(enemy.type)
+	var role:String="" if minion else AI.role(enemy.type)
 	var scripted:bool=enemy.get("eventEnemy",false) or enemy.has("legendaryEvent") or enemy.has("trialEvent")
-	var leash:int=int(spec.radius)+3
-	var visible:bool=distance<=maxi(int(spec.radius),reach) and _line_of_sight(origin,player_pos)
+	var leash:int=4 if minion else int(spec.radius)+3
+	var visible:bool=distance<=(2 if minion else maxi(int(spec.radius),reach)) and _line_of_sight(origin,player_pos)
 	var special:bool=enemy.get("elite",false) or enemy.get("rare",false) or Biomes.legacy_boss(enemy.type,spec) or Biomes.challenge(enemy)
 	if special:
 		var phase_stage:int=3 if not scripted and enemy.hp<=enemy.maxHp*0.25 and (enemy.get("rank","") in ["boss","story"] or enemy.id=="era-conclave-general") else (2 if enemy.hp<=enemy.maxHp*0.5 else 1)
@@ -2376,7 +2405,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	elif float(enemy.aiMemory)<=0:
 		enemy.aiAlert=false
 	if not returning:
-		if not scripted and _trial.is_empty() and not enemy.get("aiSummoned",false) and visible and enemy.aiTacticWait<=0:
+		if not minion and not scripted and _trial.is_empty() and not enemy.get("aiSummoned",false) and visible and enemy.aiTacticWait<=0:
 			if role=="healer" and int(enemy.get("aiTacticUses",0))<2:
 				var wounded:Dictionary=_orc_heal_target(enemy)
 				if not wounded.is_empty():
@@ -2391,7 +2420,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			elif role=="dragon" and not special and distance<=4 and _begin_enemy_warning(enemy,"breath",player_pos,2,1.5):
 				enemy.aiTacticWait=10.0
 				return
-		if not special and not scripted and _trial.is_empty() and not enemy.get("aiSummoned",false) and visible and enemy.aiTacticWait<=0:
+		if not minion and not special and not scripted and _trial.is_empty() and not enemy.get("aiSummoned",false) and visible and enemy.aiTacticWait<=0:
 			var tactic:=AI.tactic(str(enemy.type))
 			if not tactic.is_empty() and distance<=int(tactic.reach) and _begin_enemy_warning(enemy,tactic.kind,player_pos,int(tactic.radius),float(tactic.windup)):
 				enemy.aiTacticWait=float(tactic.recovery)
@@ -2412,7 +2441,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			return
 		if distance==1 and enemy.attackWait<=0:
 			if not special and style=="brute" and _begin_enemy_warning(enemy,"heavy",player_pos,0,0.82): return
-			enemy.attackWait=1.50 if int(_terrain.min_level)<=4 and enemy.get("rank","pawn")=="pawn" else 1.12
+			enemy.attackWait=2.1 if minion else (1.50 if int(_terrain.min_level)<=4 and enemy.get("rank","pawn")=="pawn" else 1.12)
 			_face(enemy,player_pos)
 			_motion_effect("enemy:"+str(enemy.id),"strike",enemy,_player,.27)
 			_enemy_hit(enemy,spec.damage+randi_range(0,2),false)
@@ -2429,7 +2458,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	var remembered:bool=float(enemy.aiMemory)>0 and not returning
 	var goal:Vector2i=Vector2i(int(enemy.get("aiX",home.x)),int(enemy.get("aiY",home.y))) if remembered else home
 	if not remembered and home_distance<2:
-		if not special and not scripted and not returning and enemy.type in AI.PATROL and enemy.aiPatrolWait<=0 and distance<=int(spec.radius)+4:
+		if not minion and not special and not scripted and not returning and enemy.type in AI.PATROL and enemy.aiPatrolWait<=0 and distance<=int(spec.radius)+4:
 			enemy.aiPatrolWait=4.0+float(posmod(str(enemy.id).hash(),3))
 			var offset:=posmod(hash(str(enemy.id))+int(state.time/4.0),4)
 			for i in 4:
@@ -3272,7 +3301,7 @@ func _ally_victory(enemy:Dictionary)->void:
 	if r.level>=Allies.CAP: return
 	var rank:String=str(enemy.get("rank","pawn"))
 	# Repeated hunting of much weaker regions grants only one point.
-	var reward:int=1 if _player.level>int(_terrain.max_level)+3 else (4 if rank in ["general","commander","boss","elite","story","watch"] else 2)
+	var reward:int=1 if rank=="minion" or _player.level>int(_terrain.max_level)+3 else (4 if rank in ["general","commander","boss","elite","story","watch"] else 2)
 	r.xp+=reward
 	if r.xp>=Allies.threshold(r.level):
 		r.xp-=Allies.threshold(r.level)
@@ -3742,9 +3771,9 @@ func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false, override_elemen
 	var resist: float = Rules.resistance(_player,element,Content.ITEMS)
 	var spec: Dictionary = Content.ENEMY_TYPES[enemy.type]
 	if float(enemy.get("injuryTime",0))>0:raw=maxi(1,roundi(raw*.85))
-	var scaled: int = Biomes.regional_damage(_terrain,spec,raw)
+	var scaled:int=Biomes.attack_damage(_terrain,spec,enemy,raw)
 	if enemy.get("aiSummoned",false):scaled=maxi(1,roundi(scaled*0.55))
-	var damage: int = maxi(1,roundi(_mitigated_damage(roundi(scaled*Biomes.rank_damage(enemy)),boss,Biomes.damage_floor(enemy))*(1.0-resist)))
+	var damage: int = maxi(1,roundi(_mitigated_damage(scaled,boss,Biomes.damage_floor(enemy))*(1.0-resist)))
 	var avoided: bool = state.cooldowns.evade>0
 	var map_before: String = state.mapId
 	if not avoided:
@@ -3752,7 +3781,7 @@ func _enemy_hit(enemy: Dictionary, raw: int, boss: bool = false, override_elemen
 		_ally_exposure(enemy,damage)
 	_hurt(damage,false,element)
 	if not avoided and state.mapId==map_before and state.notice==null and _skill_compatible("shield"): _practice_discipline("shield","strike")
-	if avoided or state.mapId!=map_before or state.notice!=null or element=="physical": return
+	if avoided or state.mapId!=map_before or state.notice!=null or element=="physical" or enemy.get("rank","")=="minion": return
 	enemy.elementHits = int(enemy.get("elementHits",0))+1
 	# Repeated contact or a special attack creates a predictable threat.
 	if not boss and not force_status and int(enemy.elementHits)%3!=0: return
@@ -4894,7 +4923,7 @@ func _racial_target(enemy:Dictionary)->bool:
 	return not enemy.is_empty() and enemy.alive and not Biomes.neutral(enemy) and not state.possessions.has(enemy.id)
 
 func _can_possess(enemy:Dictionary,owner:String)->bool:
-	if not _racial_target(enemy) or enemy.get("aiSummoned",false) or enemy.get("rank","pawn")!="pawn" or enemy.get("elite",false) or enemy.get("rare",false) or enemy.get("eventEnemy",false) or enemy.has("legendaryEvent") or enemy.has("trialEvent") or Biomes.legacy_boss(enemy.type,Content.ENEMY_TYPES[enemy.type]):return false
+	if not _racial_target(enemy) or enemy.get("aiSummoned",false) or enemy.get("rank","pawn") not in ["pawn","minion"] or enemy.get("elite",false) or enemy.get("rare",false) or enemy.get("eventEnemy",false) or enemy.has("legendaryEvent") or enemy.has("trialEvent") or Biomes.legacy_boss(enemy.type,Content.ENEMY_TYPES[enemy.type]):return false
 	for control in state.possessions.values():
 		if control.owner==owner:return false
 	return not _town()

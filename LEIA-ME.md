@@ -1,6 +1,13 @@
-# BRUMAVALE — 1.63.0: Salas cooperativas online
+# BRUMAVALE — 1.64.0: Minions e início acessível
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.64.0 — Minions e início acessível
+
+- Nova categoria **Minion**, abaixo do peão: criaturas selecionadas próximas às entradas da Vila do Vale e das cidades raciais têm 100 ou 150 PV; minions de rotas mais profundas têm 180–240 PV. Aparência menor e identificação própria. Cidades permanecem seguras.
+- 40% do dano de base regional com teto de 4–7 de dano bruto, alcance curto, menor detecção, ataques simples e mais lentos, sem táticas especiais nem alertas de bando. Recompensas comuns de 35% do XP original da espécie com teto proporcional à vida (6–24 XP antes de bônus) e ouro reduzido; contam para missões, bestiário e loot automático. Peões, generais e chefes permanecem com a dificuldade de antes.
+- Removido Bloq. da barra inferior; defesa de armaduras e escudos, magias defensivas e tecla G no teclado preservadas.
+- Saves v14 anteriores migram os mesmos IDs e preservam a proporção de vida, inimigos derrotados, inventário e progresso. Multiplayer 163 permanece compatível.
 
 ## 1.63.0 — Multiplayer cooperativo pela internet
 

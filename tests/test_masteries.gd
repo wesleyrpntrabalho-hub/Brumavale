@@ -58,7 +58,7 @@ func _run()->void:
 	check(p.gold==235 and p.mastery.sword==8 and p.discipline.is_empty() and D.count(p,"sword","strike")==0,"legacy ranks preserved")
 	check(not model.select_discipline("sword","strike"),"locked stance rejected")
 	model._destination("cave",C.MAPS.cave.start)
-	var enemy:Dictionary=model.state.enemies[0]
+	var enemy:Dictionary=model.state.enemies.filter(func(e):return e.rank=="pawn" and e.type=="mushling")[0]
 	near(model,enemy)
 	strike(model,enemy)
 	check(D.count(p,"sword","strike")==0,"level gate")

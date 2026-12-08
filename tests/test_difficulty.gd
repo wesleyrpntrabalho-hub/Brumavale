@@ -36,12 +36,12 @@ func _run() -> void:
 			var e: Dictionary=current[i]
 			var spec: Dictionary=C.ENEMY_TYPES[e.type]
 			var old: int=B.v11_spawn_hp(map,map.enemies[i],spec)
-			check(e.maxHp>old,"every enemy stronger "+e.id)
+			check(e.maxHp==B.minion_hp(map,map.enemies[i]) if e.rank=="minion" else e.maxHp>old,"minion exception, other enemies stronger "+e.id)
 			if e.rank=="story": check(e.maxHp>=map.pawn_hp*3,"story boss never weaker than pawn "+e.id)
 			if e.rank=="watch":
 				check(e.maxHp>=map.pawn_hp*16 and B.neutral(e),"legacy watch strong and optional "+e.id)
 			if id=="cave" and not counts.has(e.rank): counts[e.rank]=e.maxHp
-	check(counts.pawn==400 and counts.story==1200 and counts.watch==6400 and counts.general==1600,"cave balance exact")
+	check(counts.minion==100 and counts.pawn==400 and counts.story==1200 and counts.watch==6400 and counts.general==1600,"cave balance exact")
 	check(C.MAPS.forest.pawn_hp>C.MAPS.cave.pawn_hp and C.MAPS.volcano.pawn_hp>4000,"fixed rising regional health")
 	check(B.regional_damage(C.MAPS.cave,C.ENEMY_TYPES.rat,9)==9,"starter damage remains")
 	check(B.regional_damage(C.MAPS.underrealm,C.ENEMY_TYPES.mine_bat,7)>=36,"deep cave bats no longer have starter damage")
@@ -50,7 +50,7 @@ func _run() -> void:
 	for klass in C.CLASSES:
 		model.start({"name":"Balance","classId":klass})
 		model._destination("cave",cave.start)
-		var foe: Dictionary=model.state.enemies[0]
+		var foe: Dictionary=model.state.enemies.filter(func(e):return e.rank=="pawn" and e.type=="mushling")[0]
 		check(place(model,foe),"accessible starter target "+klass)
 		var hits:=0
 		while foe.alive and hits<100:
@@ -63,7 +63,7 @@ func _run() -> void:
 	# and ordinary starting healing, to catch an impossible starter region.
 	model.start({"name":"Balance","classId":"guardian"})
 	model._destination("cave",cave.start)
-	var starter: Dictionary=model.state.enemies[0]
+	var starter: Dictionary=model.state.enemies.filter(func(e):return e.rank=="pawn" and e.type=="mushling")[0]
 	check(place(model,starter),"start battle position")
 	model.state.enemies=[starter]
 	model._target_enemy(starter)
@@ -113,6 +113,7 @@ func _run() -> void:
 			var old: Dictionary=previous.worlds[id].enemies[i]
 			old.maxHp=B.v11_spawn_hp(map,map.enemies[i],C.ENEMY_TYPES[old.type])
 			old.hp=old.maxHp
+			if old.rank=="minion":old.rank="pawn"
 	var wounded: Dictionary=previous.worlds.cave.enemies[0]
 	wounded.hp=100
 	var guardian: Dictionary=previous.worlds.cave.enemies[cave.base_enemy_count-1]
@@ -125,7 +126,7 @@ func _run() -> void:
 	check(model.restore(JSON.stringify(previous)),"real v11 migration")
 	var after: Dictionary=model.save()
 	check(after.version==14 and after.player.gold==942 and after.player.mastery.sword==8 and after.player.exploration.flags.has("balance-old"),"preserve gold mastery flags")
-	check(after.worlds.cave.enemies[0].hp==200 and after.worlds.cave.enemies[0].maxHp==400,"preserve health fraction")
+	check(after.worlds.cave.enemies[0].hp==50 and after.worlds.cave.enemies[0].maxHp==100,"preserve health fraction")
 	check(not after.worlds.cave.enemies[cave.base_enemy_count-1].alive and after.quest.bossDefeated,"no resurrection of defeated quest boss")
 	var oldwatch: Dictionary=after.worlds.cave.enemies.filter(func(e):return e.rank=="watch")[0]
 	check(oldwatch.hp==6400 and B.neutral(oldwatch),"old watch upgraded in existing character")

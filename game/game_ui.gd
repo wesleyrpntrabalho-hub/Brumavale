@@ -403,6 +403,7 @@ func update_state(state: Dictionary) -> void:
 				elif enemy.get("aiGuarding",false):advice="Vanguarda · protege o xamã"
 				elif enemy.get("aiHunt",false):advice="Predador · persegue feridos"
 				elif int(enemy.get("aiPhaseStage",1))>=2:advice="Fase %d · "%int(enemy.aiPhaseStage)+advice
+				if enemy.get("rank","")=="minion":advice="Minion · ameaça baixa · "+advice
 				if enemy.get("aiSummoned",false):advice="Invocação temporária · sem espólio"
 				_target_label.text = "%s · %d/%d PV\n%s" % [(Lore.enemy_name(enemy,enemy_spec.get("name","Alvo")) if enemy.has("legendaryEvent") or enemy.has("trialEvent") else ("Ameaça: "+enemy_spec.get("name","Alvo") if enemy.get("eventEnemy",false) else Lore.enemy_name(enemy,enemy_spec.get("name", "Alvo")))), enemy.get("hp", 0), enemy.get("maxHp", 0), advice]
 				_target_label.tooltip_text = Rules.family_name(enemy.type)+" · "+Biomes.rank_name(enemy)+" · "+str(enemy.get("encounter_lore",""))+"\nFraquezas: "+Rules.affinity_text(enemy.type,true)+"\nResistências: "+Rules.affinity_text(enemy.type,false)+"\nAtaque: "+Rules.element_name(Rules.attack_element(enemy.type))+"\n"+AI.description(enemy.type)
@@ -1068,7 +1069,7 @@ func _build_controls() -> void:
 	_extra_combat.add_child(racial)
 	_combat = _box_row(4)
 	_play.add_child(_combat)
-	for spec in [["heal","Cura","heal"],["health","Vida","potion"],["mana","Mana","mana"],["rune","Runa","rune"],["torch","Tocha","tool"],["guard","Bloq.","shield"]]:
+	for spec in [["heal","Cura","heal"],["health","Vida","potion"],["mana","Mana","mana"],["rune","Runa","rune"],["torch","Tocha","tool"]]:
 		var button := _icon_button(spec[1],spec[2],_hotbar_action.bind(spec[0]),54)
 		_hotbar[spec[0]] = button
 		_combat.add_child(button)
@@ -1176,10 +1177,6 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 	_hotbar.heal.text="Cura %.0fs"%ceilf(heal_cd) if heal_cd>0 else "Cura"
 	_hotbar.heal.disabled=heal_cd>0 or float(cds.get("skill",0))>0 or player.mana<heal.cost or player.hp>=player.maxHp or player.get("afflictions",{}).has("shock")
 	_hotbar.heal.tooltip_text="Cura universal (8) · %d PV · %d mana · %.0fs de recarga"%( [roundi(player.maxHp*float(heal.heal)),heal.cost,heal.delay])
-	var guard_cd:float=maxf(float(cds.get("guard",0)),float(cds.get("manualGuard",0)))
-	_hotbar.guard.text="%.1fs"%guard_cd if guard_cd>0 else "Bloq."
-	_hotbar.guard.disabled=guest or guard_cd>0 or float(player.get("stamina",0))<30
-	_hotbar.guard.tooltip_text="Bloqueio · 30 vigor · reduz dano direto por 1,25s (G)"
 
 
 func _build_panel() -> void:
@@ -2667,7 +2664,12 @@ func _render_chronicles(p: Dictionary) -> void:
 	var current: Dictionary=Content.MAPS[_state.mapId]
 	for rank in Biomes.RANKS:
 		var data: Dictionary=Biomes.RANKS[rank]
-		_entry_body(_panel_body,Color(data.color)).add_child(_wrap("%s · %dx PV · %d PV nesta região"%[data.name,data.hp,int(current.pawn_hp)*int(data.hp)],15,Color(data.color)))
+		var text:String
+		if rank=="minion":
+			var pool:Array=Biomes.MINION_SPAWNS.get(current.id,{}).values()
+			text="Minion · %d–%d PV nesta região · ameaça baixa"%[pool.min(),pool.max()] if not pool.is_empty() else "Minion · criaturas fracas próximas às cidades e em trilhas iniciais"
+		else:text="%s · %dx PV · %d PV nesta região"%[data.name,int(data.hp),int(current.pawn_hp)*int(data.hp)]
+		_entry_body(_panel_body,Color(data.color)).add_child(_wrap(text,15,Color(data.color)))
 	_panel_body.add_child(_label("Seu local • "+current.name,18,GOLD,true))
 	_panel_body.add_child(_wrap(current.history,14,PAPER))
 	var flags: Dictionary=p.get("exploration",{}).get("flags",{})
@@ -2855,7 +2857,7 @@ func _render_inventory(player: Dictionary) -> void:
 
 
 func _render_combat(player: Dictionary) -> void:
-	_panel_body.add_child(_wrap("Saia das quadrículas destacadas para esquivar: toque no chão vizinho para andar, mantendo o alvo. Bloqueio (G) custa vigor. Impactos pesados podem provocar fratura (movimento reduzido) ou trauma (ataque reduzido), recuperáveis com tempo, poções ou descanso. Reações: fogo + gelo, gelo → raio, veneno → fogo e sombra → luz. Duas magias em até 4s causam +15% no segundo impacto, com 6s de intervalo por inimigo.",13,GOLD))
+	_panel_body.add_child(_wrap("Saia das quadrículas destacadas para esquivar: toque no chão vizinho para andar, mantendo o alvo. Escudos e armaduras continuam protegendo; no teclado, G ativa a guarda manual. Impactos pesados podem provocar fratura (movimento reduzido) ou trauma (ataque reduzido), recuperáveis com tempo, poções ou descanso. Reações: fogo + gelo, gelo → raio, veneno → fogo e sombra → luz. Duas magias em até 4s causam +15% no segundo impacto, com 6s de intervalo por inimigo.",13,GOLD))
 	_panel_body.add_child(_wrap("Escolha o elemento adequado ao inimigo: ↑ indica fraqueza; ↓ indica resistência. Nenhuma criatura é imune. O ataque básico usa o elemento da arma. Runas podem ser usadas com qualquer arma.",14,QUIET))
 	_panel_body.add_child(_label("Sua proteção",18,GOLD,true))
 	for element in Rules.ELEMENTS:

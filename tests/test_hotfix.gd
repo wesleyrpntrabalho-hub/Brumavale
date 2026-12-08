@@ -23,7 +23,7 @@ func _run()->void:
 	check(p.autoLoot,"new character auto loot enabled")
 	m._destination("cave",C.MAPS.cave.start)
 	check(m.begin_hunt(),"hunt report starts")
-	var enemy:Dictionary=m.state.enemies[0]
+	var enemy:Dictionary=m.state.enemies.filter(func(e):return e.rank=="pawn" and e.type=="mushling")[0]
 	var spec:Dictionary=C.ENEMY_TYPES[enemy.type]
 	var ground_before:int=m.state.loot.size()
 	var before_gold:int=p.gold

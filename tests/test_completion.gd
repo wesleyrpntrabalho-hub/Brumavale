@@ -30,7 +30,7 @@ func _run()->void:
 	p.exploration.flags[Myst.site_id("roots",2)]=true
 	p.mana=100
 	check(m.activate_form() and not m.activate_form(),"form activation and lock")
-	var foe:Dictionary=m.state.enemies[0]
+	var foe:Dictionary=m.state.enemies.filter(func(e):return e.rank=="pawn" and e.type=="mushling")[0]
 	foe.alive=true
 	var hp:int=foe.hp
 	m._element_hit(foe,100,"skill","fire",false)
@@ -38,7 +38,7 @@ func _run()->void:
 	m.state.cooldowns.form=0.0
 	check(m.restore(JSON.stringify(m.save())) and m.state.cooldowns.formReady>0,"form cooldown persists")
 	p=m.state.player
-	foe=m.state.enemies[0];foe.alive=true;foe.hp=foe.maxHp
+	foe=m.state.enemies.filter(func(e):return e.rank=="pawn" and e.type=="mushling")[0];foe.alive=true;foe.hp=foe.maxHp
 	for d in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
 		var q:Vector2i=m._point(foe)+d
 		if m._walkable(q):p.x=q.x;p.y=q.y;break

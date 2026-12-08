@@ -134,6 +134,7 @@ static func gear_stats(player: Dictionary,items: Dictionary,sets: Dictionary,bra
 	return result
 
 static func enemy_name(enemy: Dictionary,base: String) -> String:
+	if enemy.get("rank","")=="minion":return base+" · Minion"
 	if enemy.has("encounter_name"): return str(enemy.encounter_name)
 	if bool(enemy.get("rare",false)) and Data.RARE.has(str(enemy.get("id",""))): return Data.RARE[enemy.id].name
 	return str(enemy.get("elite_name",base))

@@ -83,14 +83,20 @@ func _run()->void:
 	check(m.restore(JSON.stringify(m.save())),"politics save restores")
 	p=m.state.player
 	check(p.politics.forest.victories==1,"victory persists")
-	var changed:bool=false
-	for i in 20:
-		Cal.advance(p,4320)
-		P.advance(p)
-		if p.politics.forest.owner==1:changed=true
-	check(changed,"offscreen territory conquest")
-	Cal.advance(p,360);P.advance(p)
-	check(P.market_factor("arvendal",p)!=P.market_factor("kragtor",p),"territorial economy")
+	# A randomly generated adventure seed could favor the defender in every
+	# sampled cycle. Use a reproducible attacker-win fixture and advance past
+	# the siege window; still verify the real offscreen resolution and market.
+	var cycle:int=int(p.politics.forest.cycle)+1
+	var fixture:int=1
+	p.adventure.seed=fixture
+	while posmod(P.seed_for(p,"forest",cycle),100)<45 and fixture<1000:
+		fixture+=1
+		p.adventure.seed=fixture
+	check(fixture<1000,"deterministic siege seed fixture")
+	Cal.advance(p,float(P.starts("forest",cycle)+1-Cal.slot(p))*360.0)
+	P.advance(p)
+	check(p.politics.forest.owner==1 and p.politics.forest.resolved and p.politics.forest.victories==1,"offscreen territory conquest")
+	check(P.market_factor("arvendal",p)>P.market_factor("kragtor",p),"territorial economy")
 	for front in P.Fronts:
 		for owner in 2:
 			var slot:int=P.starts(front,0)

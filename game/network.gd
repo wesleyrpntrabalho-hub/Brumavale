@@ -272,11 +272,12 @@ func _online_packet(packet:PackedByteArray)->void:
 		if kind==1 and value is Dictionary:_add_guest(id,value)
 		elif kind==2 and value is Array and value.size()==2 and value[0] is String:
 			var payload:Variant=value[1]
-			if value[0] in ["move","touch"]:
+			if value[0] in ["move","touch"] or (value[0]=="dodge" and payload!=null):
 				if not payload is Array or payload.size()!=2:return
 				if not payload[0] is float or not payload[1] is float or absf(payload[0])>10000 or absf(payload[1])>10000:return
 				if payload[0]!=floorf(payload[0]) or payload[1]!=floorf(payload[1]):return
 				payload=Vector2i(int(payload[0]),int(payload[1]))
+				if value[0]=="dodge" and not payload in M.DIRECTIONS:return
 			_apply_command(id,value[0],payload)
 	elif mode=="client" and id==_online_id and kind in [3,4]:
 		var raw:=body.decompress_dynamic(MAX_STATE,FileAccess.COMPRESSION_GZIP)
@@ -547,6 +548,7 @@ func _apply_command(id:int,name:String,payload:Variant)->void:
 		"torch":
 			_guest_torch(guest)
 		"dodge":
+			if payload!=null and (not payload is Vector2i or not payload in M.DIRECTIONS):return
 			var cost:float=25.0-M.LootRules.artifact_value(hero,C.ITEMS,"dodge_cost")
 			if guest.dodge>0 or float(hero.stamina)<cost:return
 			var delta:Vector2i=_model.dodge_direction(hero,guest.target,payload)

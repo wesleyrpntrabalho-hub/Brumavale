@@ -69,6 +69,10 @@ func _run()->void:
 	check(await _wait(func():return Vector2i(first.snapshot.player.x,first.snapshot.player.y)!=before),"movement travels guest → relay → host → snapshot")
 	check(Vector2i(m.state.player.x,m.state.player.y)==Vector2i(14,14),"guest cannot move host")
 	check(await _wait(func():return not second.snapshot.party.filter(func(g):return g.avatar.name=="Estrela" and Vector2i(g.x,g.y)!=before).is_empty()),"other guest sees movement")
+	var dodge_origin:=Vector2i(first.snapshot.player.x,first.snapshot.player.y)
+	first.send("dodge",Vector2i.LEFT)
+	check(await _wait(func():return Vector2i(first.snapshot.player.x,first.snapshot.player.y).x<dodge_origin.x and first.snapshot.cooldowns.get("dodge",0)>0 and first.snapshot.player.stamina<90),"directional dodge crosses relay, host validates vigor and cooldown")
+	check(Vector2i(m.state.player.x,m.state.player.y)==Vector2i(14,14),"dodge does not move host")
 	var guest:Dictionary=host._guests[first._online_id]
 	guest.hero.hp=2
 	guest.hero.mana=guest.hero.maxMana
@@ -113,5 +117,5 @@ func _run()->void:
 	check(stranger.mode=="host" and stranger.info().ready,"closing one room does not affect other room")
 	check(models[1].save()==solo and models[1].save().version==14,"solo save preserved")
 	for n in clients:n.stop()
-	print("ONLINE GAMEPLAY: 4 player rooms, movement, heal, supplies, combat, region change, rejoin, isolation and preserved saves · ", "OK" if failures==0 else "%d failures"%failures)
+	print("ONLINE GAMEPLAY: 4 player rooms, movement, dodge, heal, supplies, combat, region change, rejoin, isolation and preserved saves · ", "OK" if failures==0 else "%d failures"%failures)
 	quit(failures)

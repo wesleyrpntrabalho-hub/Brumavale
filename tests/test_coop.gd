@@ -50,7 +50,7 @@ func _step() -> void:
 				initial = pos
 				network.send("move",Vector2i.RIGHT)
 				sent = true
-			elif pos != initial and network.snapshot.party.size() == 1 and network.snapshot.get("ally",{}).get("id","")=="brann":
+			elif (pos != initial or dodge_sent) and network.snapshot.party.size() == 1 and network.snapshot.get("ally",{}).get("id","")=="brann":
 				if not dodge_sent:
 					dodge_origin=pos
 					network.send("dodge",Vector2i.LEFT)

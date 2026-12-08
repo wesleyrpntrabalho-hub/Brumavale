@@ -8,7 +8,10 @@ const SCENERY = preload("res://assets/world/visual/scenery.png")
 const HEROES = preload("res://assets/world/visual/heroes.png")
 const MONSTERS = preload("res://assets/world/visual/monsters.png")
 const ITEMS = preload("res://assets/world/visual/items.png")
-const EQUIPMENT = preload("res://assets/world/visual/equipment.png")
+const EQUIPMENT_CLASSIC = preload("res://assets/world/visual/equipment.png")
+const EQUIPMENT = preload("res://assets/world/art_v166/inventory.png")
+const EQUIPPED_MODERN=preload("res://assets/world/art_v166/equipped.png")
+const INVENTORY_MODERN=EQUIPMENT
 const GearAtlas=preload("res://game/equipment_atlas.gd")
 const RELICS = preload("res://assets/world/visual/relics.png")
 const RELIC_REGIONS=["caverns","forest","marsh","ruins","desert","ice","coast","volcano","void"]
@@ -425,7 +428,7 @@ static func item_texture(id: String,item: Dictionary) -> AtlasTexture:
 		t.atlas=RELICS
 		t.region=Rect2(index*48,0,48,48)
 	elif GearAtlas.INDEX.has(id):
-		t.atlas=EQUIPMENT
+		t.atlas=INVENTORY_MODERN
 		t.region=gear_region(id)
 	else:
 		t.atlas=ITEMS

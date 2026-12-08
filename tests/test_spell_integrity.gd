@@ -8,6 +8,8 @@ const T=preload("res://game/quest_tracker.gd")
 const D=preload("res://game/mastery_rules.gd")
 var failures:=0
 var audited:Dictionary={}
+var visual_signatures:Dictionary={}
+const Magic=preload("res://game/magic_art.gd")
 func check(ok:bool,label:String)->void:
 	if not ok:
 		failures+=1
@@ -38,6 +40,9 @@ func audit(m,template:Dictionary,spec:Dictionary)->void:
 	var p:Dictionary=m.state.player
 	check(not audited.has(id) and R.ELEMENTS.has(spec.element) and spec.cost>=0 and spec.delay>0,"valid unique definition "+id)
 	audited[id]=true
+	var signature:=Magic.signature(id)
+	check(not visual_signatures.has(signature),"unique visual signature "+id)
+	visual_signatures[signature]=true
 	reset(m)
 	m.state.summons={};m.state.possessions={};m.state.effects=[]
 	m.terrain_override=func(_map,_x,_y):return true

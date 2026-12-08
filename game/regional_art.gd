@@ -149,11 +149,12 @@ static func npc_index(map:Dictionary,npc:Dictionary,appearance:Dictionary)->int:
 
 # Local garment pigments follow the individual's existing customization. The
 # detailed face, tools, outlines and skin of the painted template remain intact.
-static func npc_image(index:int,appearance:Dictionary)->Image:
+static func npc_image(index:int,appearance:Dictionary,source:Image=null)->Image:
 	if _npc_source==null:
 		_npc_source=NPCs.get_image()
 		_npc_source.convert(Image.FORMAT_RGBA8)
-	var image:=_npc_source.get_region(Rect2i(cell(index,112)))
+	var image:=source if source!=null else _npc_source.get_region(Rect2i(cell(index,112)))
+	image.convert(Image.FORMAT_RGBA8)
 	var pigment:=Color.from_string(str(appearance.get("tunic","#6c6957")),Color("#6c6957"))
 	var accent:=Color.from_string(str(appearance.get("accent","#b99a70")),Color("#b99a70"))
 	for y in range(27,104):

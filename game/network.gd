@@ -635,17 +635,25 @@ func _guest_class_skill(guest:Dictionary,id:String)->void:
 	guest.classCooldowns[id]=spec.delay
 	if spec.has("summon"):
 		_model._summon(hero,str(hero.peer),spec.summon)
+		_model.state.effects[-1].visualSpellId=id
 		return
 	if spec.has("possess"):
 		_model._possess(foe,str(hero.peer),spec.possess,hero.attack)
+		_model.state.effects[-1].visualSpellId=id
 		guest.target=null
 		guest.path=[]
 		return
 	if spec.has("manaGain"):
 		hero.mana=mini(hero.maxMana,hero.mana+roundi(hero.maxMana*float(spec.manaGain)))
+		_model._effect("skill",hero,"")
+		_model.state.effects[-1].visualSpell=str(spec.get("element","lightning"))
+		_model.state.effects[-1].visualSpellId=id
 		return
 	if spec.has("evade"):
 		guest.evade=maxf(guest.evade,spec.evade)
+		_model._effect("skill",hero,"")
+		_model.state.effects[-1].visualSpell=str(spec.get("element","shadow"))
+		_model.state.effects[-1].visualSpellId=id
 		return
 	if spec.has("heal"):
 		if spec.get("cleanse",false):
@@ -655,13 +663,17 @@ func _guest_class_skill(guest:Dictionary,id:String)->void:
 		hero.hp+=restored
 		_model._effect("heal",hero,"+%d"%restored)
 		_model.state.effects[-1].visualSpell="heal"
+		_model.state.effects[-1].visualSpellId=id
 		return
 	if spec.has("guard"):
 		guest.guard=maxf(guest.guard,spec.guard)
+		_model._effect("skill",hero,"")
+		_model.state.effects[-1].visualSpell=str(spec.get("element","earth"))
+		_model.state.effects[-1].visualSpellId=id
 		return
 	_model._face(hero,_model._point(foe))
 	var center:Vector2i=_model._point(hero) if spec.get("self_area",false) else _model._point(foe)
-	_model.state.effects.append({"kind":"rune_burst","element":spec.element,"x":center.x,"y":center.y,"originX":hero.x,"originY":hero.y,"area":spec.get("area",0),"ttl":0.5,"text":""})
+	_model.state.effects.append({"kind":"rune_burst","visualSpellId":id,"element":spec.element,"x":center.x,"y":center.y,"originX":hero.x,"originY":hero.y,"area":spec.get("area",0),"ttl":0.5,"text":""})
 	var raw:int=roundi(hero.attack*float(spec.factor)+4)
 	if spec.has("stun"):_model._stun_enemy(foe,float(spec.stun))
 	if spec.has("slow"):foe.slow=maxf(foe.slow,float(spec.slow))

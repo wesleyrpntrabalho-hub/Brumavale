@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.65.0: Renascimento Visual
+# BRUMAVALE — 1.66.0: Animação e Forja
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.66.0 — Animação e Forja
+
+- As 90 espécies de criaturas recebem seis poses desenhadas por espécie (repouso, dois passos, ataque, reação e queda), totalizando 540 quadros.
+- Os 36 modelos de NPC recebem seis poses desenhadas cada (frente parada/andando, perfil parado/andando, costas e atividade), totalizando 216 quadros. Cores e aparências individuais preservadas.
+- Nove famílias de magia recebem quatro estágios desenhados, mais variações de círculos, runas, motivos geométricos, tamanho e partículas pelo ID da habilidade (artes compartilhadas, não 108 folhas exclusivas).
+- As 194 peças não-relíquias recebem versões detalhadas para inventário e equipamento, derivadas de 36 modelos originais e diferenciadas por materiais, proporções e marcas; as armaduras direcionais personalizáveis e as relíquias especiais continuam preservados.
+- Apenas apresentação: nenhuma mudança em HP, dano, XP, minions, mapa, loot, saves v14 ou protocolo.
 
 ## 1.65.0 — Renascimento Visual
 

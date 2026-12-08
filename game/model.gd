@@ -338,9 +338,11 @@ func cast_class_skill(id:String)->bool:
 	state.cooldowns.skill=1.0
 	if data.has("summon"):
 		_summon(_player,"host",data.summon)
+		state.effects[-1].visualSpellId=id
 		return true
 	if data.has("possess"):
 		_possess(enemy,"host",data.possess,_player.attack)
+		state.effects[-1].visualSpellId=id
 		_clear_combat_target()
 		return true
 	if data.has("manaGain"):
@@ -348,11 +350,13 @@ func cast_class_skill(id:String)->bool:
 		_player.mana+=restored
 		_effect("heal",_player,"+%d mana"%restored)
 		state.effects[-1].visualSpell=str(data.get("element","lightning"))
+		state.effects[-1].visualSpellId=id
 		return true
 	if data.has("evade"):
 		state.cooldowns.evade=maxf(state.cooldowns.evade,data.evade)
 		_effect("heal",_player,data.short)
 		state.effects[-1].visualSpell=str(data.get("element","shadow"))
+		state.effects[-1].visualSpellId=id
 		return true
 	if data.has("heal"):
 		if data.get("cleanse",false):
@@ -362,6 +366,7 @@ func cast_class_skill(id:String)->bool:
 		_player.hp+=healed
 		_effect("heal",_player,"+%d"%healed)
 		state.effects[-1].visualSpell="heal"
+		state.effects[-1].visualSpellId=id
 		_tag_motion(state.effects[-1],"hero","heal",_player,_player)
 		if healed>0 and (id!=Evolution.HEAL_ID or _lineage_threat(_player)):
 			_practice_passive("arcane")
@@ -372,14 +377,17 @@ func cast_class_skill(id:String)->bool:
 		state.cooldowns.guard=maxf(state.cooldowns.guard,data.guard)
 		_effect("heal",_player,"Guarda")
 		state.effects[-1].visualSpell=str(data.get("element","earth"))
+		state.effects[-1].visualSpellId=id
 		return true
 	_face(_player,_point(enemy))
 	var center:Vector2i=_point(_player) if data.get("self_area",false) else _point(enemy)
 	if data.get("racial",false) or _player.avatar.classId=="mystic" or data.element=="earth":
 		state.effects.append({"kind":"rune_burst","element":data.element,"x":center.x,"y":center.y,"originX":_player.x,"originY":_player.y,"ttl":0.5,"area":int(data.get("area",0)),"text":""})
+		state.effects[-1].visualSpellId=id
 		_tag_motion(state.effects[-1],"hero","cast",_player,{"x":center.x,"y":center.y})
 	else:
 		_strike_effect(enemy,"ability")
+		state.effects[-1].visualSpellId=id
 		if data.id=="whirl":_effect("blast",_player)
 	var raw:int=roundi((_player.attack*float(data.factor)+4)*float(Discipline.modifiers(_player).skill))
 	if data.has("slow"):enemy.slow=maxf(enemy.slow,float(data.slow))
@@ -3903,12 +3911,14 @@ func cast_rune(id: String = "") -> bool:
 		_player.wardTime = 12.0
 		_effect("heal",_player,"Proteção elemental")
 		state.effects[-1].visualSpell="light"
+		state.effects[-1].visualSpellId=id
 		_record("Proteção elemental ativa por 12 segundos.","combat")
 		return true
 	_face(_player,_point(enemy))
 	var raw: int = roundi((12.0+_player.level*0.6+int(_player.mastery.staff)*1.0+int(_player.passives.get("arcane",0))*0.8)*float(item.power))+6
 	var position := _point(enemy)
 	state.effects.append({"kind":"rune_burst","element":element,"x":enemy.x,"y":enemy.y,"originX":_player.x,"originY":_player.y,"ttl":0.5,"area":int(item.area),"text":""})
+	state.effects[-1].visualSpellId=id
 	_tag_motion(state.effects[-1],"hero","cast",_player,enemy)
 	var hit: int = _element_hit(enemy,raw,"rune",element,true)
 	if int(item.area)>0:

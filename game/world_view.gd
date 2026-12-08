@@ -2,6 +2,7 @@ extends Node2D
 
 const ArtDirection=preload("res://game/art_direction.gd")
 const RegionalArt=preload("res://game/regional_art.gd")
+const AnimationArt=preload("res://game/animation_art.gd")
 const MagicArt=preload("res://game/magic_art.gd")
 const CreatureIdentity=preload("res://game/creature_identity.gd")
 const GearIdentity=preload("res://game/equipment_identity.gd")
@@ -1291,18 +1292,32 @@ func _draw_mine_creature(foot:Vector2,row:int,frame:int,tint:Color,pose:Dictiona
 	_overlay.draw_texture_rect_region(ArtDirection.CREATURES,rect,region,tint)
 	if bool(pose.get("mirror",false)):_overlay.draw_set_transform(Vector2.ZERO)
 
-func _draw_regional_enemy(foot:Vector2,kind:String,boss:bool,tint:Color,pose:Dictionary)->bool:
+func _draw_regional_enemy(foot:Vector2,kind:String,boss:bool,tint:Color,pose:Dictionary,fallen:bool=false)->bool:
 	var art:=RegionalArt.enemy_art(kind)
-	if art.is_empty():return false
+	var drawn_texture:=AnimationArt.creature_texture(kind)
+	if art.is_empty() and drawn_texture==null:return false
 	var stretch:Vector2=pose.get("scale",Vector2.ONE)
-	var size:=RegionalArt.enemy_size(kind,boss)*stretch
+	var base_size:=RegionalArt.enemy_size(kind,boss)
+	var mine_index:=ArtDirection.CREATURE_IDS.find(kind)
+	if mine_index>=0:
+		var limit:Vector2=ArtDirection.CREATURE_SIZES[mine_index]
+		base_size=Vector2.ONE*maxf(limit.x,limit.y)
+	var size:=base_size*stretch
 	var body:=foot+Vector2(pose.get("offset",Vector2.ZERO))
 	var rect:=Rect2(body-Vector2(size.x*.5,size.y*.96),size)
 	var mirrored:bool=pose.get("mirror",false)
 	if mirrored:
 		_overlay.draw_set_transform(body,0,Vector2(-1,1))
 		rect.position-=body
-	_overlay.draw_texture_rect_region(art.texture,rect,art.rect,tint)
+	var drawn:=AnimationArt.creature_region(kind,AnimationArt.creature_frame(pose,fallen,kind))
+	if drawn.has_area() and drawn_texture!=null:
+		# Fallen drawing is already anatomically collapsed; don't squash it again.
+		if fallen:
+			size=base_size
+			rect=Rect2((Vector2.ZERO if mirrored else body)-Vector2(size.x*.5,size.y*.96),size)
+		_overlay.draw_texture_rect_region(drawn_texture,rect,drawn,tint)
+	else:
+		AnimationArt.articulated(_overlay,art.texture,art.rect,rect,tint,kind,pose,_time)
 	if mirrored:_overlay.draw_set_transform(Vector2.ZERO)
 	return true
 
@@ -1318,21 +1333,35 @@ func _draw_fallen(foot:Vector2,effect:Dictionary)->void:
 	elif species=="flight":pose={"scale":Vector2(1.0+.14*fall,1.0-.7*fall),"offset":Vector2(0,age*4)}
 	elif species=="coil" or species=="crawl":pose.scale=Vector2(1.0-fall*.24,1.0-fall*.58)
 	var new_row:=ArtDirection.CREATURE_IDS.find(kind)
+	if uses_new_art() and _draw_regional_enemy(foot,kind,_is_boss(kind),Color(.77,.65,.63,(1.0-age)*.76),pose,true):return
 	if uses_new_art() and new_row>=0:_draw_mine_creature(foot,new_row,3,Color(.77,.65,.63,(1.0-age)*.76),pose)
-	elif not uses_new_art() or not _draw_regional_enemy(foot,kind,_is_boss(kind),Color(.77,.65,.63,(1.0-age)*.76),pose):_draw_atlas(ENEMIES,foot,posmod(row,2)*4+3,floori(float(row)/2),Color(.77,.65,.63,(1.0-age)*.76),_dragon_scale(kind),pose)
+	else:_draw_atlas(ENEMIES,foot,posmod(row,2)*4+3,floori(float(row)/2),Color(.77,.65,.63,(1.0-age)*.76),_dragon_scale(kind),pose)
 
 
-func _npc_texture(index:int,appearance:Dictionary)->Texture2D:
-	var key:=str(index)+":"+str(appearance.get("tunic",""))+":"+str(appearance.get("accent",""))
+var _npc_pose_sources:Dictionary={}
+var _npc_pose_order:Array[int]=[]
+
+func _npc_texture(index:int,appearance:Dictionary,frame:int=0)->Texture2D:
+	var key:=str(index)+":"+str(frame)+":"+str(appearance.get("tunic",""))+":"+str(appearance.get("accent",""))
 	if _npc_textures.has(key):
 		_npc_order.erase(key);_npc_order.append(key)
 		return _npc_textures[key]
 	while _npc_textures.size()>=(64 if _safe_rendering else 128) and not _npc_order.is_empty():
 		_npc_textures.erase(_npc_order.pop_front())
-	var frame:=ImageTexture.create_from_image(RegionalArt.npc_image(index,appearance))
-	_npc_textures[key]=frame
+	var source:Image
+	var page:=floori(float(index)/6)
+	if not _npc_pose_sources.has(page):
+		var atlas:=AnimationArt.npc_texture(index)
+		if atlas!=null:
+			while _npc_pose_sources.size()>=4:_npc_pose_sources.erase(_npc_pose_order.pop_front())
+			_npc_pose_sources[page]=atlas.get_image()
+	if _npc_pose_sources.has(page):
+		_npc_pose_order.erase(page);_npc_pose_order.append(page)
+		source=_npc_pose_sources[page].get_region(AnimationArt.npc_region(index,frame))
+	var texture:=ImageTexture.create_from_image(RegionalArt.npc_image(index,appearance,source))
+	_npc_textures[key]=texture
 	_npc_order.append(key)
-	return frame
+	return texture
 
 func _draw_detailed_npc(foot:Vector2,npc:Dictionary,appearance:Dictionary,pose:Dictionary={})->void:
 	var index:=RegionalArt.npc_index(CONTENT.MAPS[_map_id],npc,appearance)
@@ -1350,7 +1379,14 @@ func _draw_detailed_npc(foot:Vector2,npc:Dictionary,appearance:Dictionary,pose:D
 	if mirrored:
 		_overlay.draw_set_transform(body,0,Vector2(-1,1))
 		rect.position-=body
-	_overlay.draw_texture_rect(_npc_texture(index,appearance),rect,false)
+	var frame:=AnimationArt.npc_frame(npc,pose,_time)
+	var texture:=_npc_texture(index,appearance,frame)
+	if _npc_pose_sources.has(floori(float(index)/6)):_overlay.draw_texture_rect(texture,rect,false)
+	else:
+		var npc_pose:=pose.duplicate()
+		if AnimationArt.working(npc) and float(pose.get("progress",1))>=1:
+			npc_pose.gesture=maxf(0,sin(_time*4.0+float(posmod(hash(str(npc.id)),11))))*.55
+		AnimationArt.articulated(_overlay,texture,Rect2(Vector2.ZERO,Vector2(texture.get_size())),rect,Color.WHITE,"",npc_pose,_time)
 	if mirrored:_overlay.draw_set_transform(Vector2.ZERO)
 
 func _draw_npc(foot: Vector2, npc: Dictionary,frame:int=0,pose:Dictionary={}) -> void:
@@ -1525,10 +1561,10 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 		var tint:=Color("#c19269") if enemy.has("legendaryEvent") else (Color("#dcb3ff") if rare else (Color("#d2a3ef") if elite else (Color.WHITE.lerp(Biomes.color(enemy),0.28) if challenge else Color.WHITE)))
 		tint=tint.lerp(Color("#ff9b84"),float(pose.flash))
 		var new_row:=ArtDirection.CREATURE_IDS.find(str(enemy.get("art_type",enemy_kind)))
-		if uses_new_art() and new_row>=0:
-			pose.mirror=enemy.get("facing","down")=="left"
-			_draw_mine_creature(foot,new_row,frame,tint,pose)
-		elif not uses_new_art() or not _draw_regional_enemy(foot,str(enemy.get("art_type",enemy_kind)),boss,tint,pose):_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),tint,_dragon_scale(enemy_kind),pose)
+		if new_row>=0:pose.mirror=enemy.get("facing","down")=="left"
+		if uses_new_art() and _draw_regional_enemy(foot,str(enemy.get("art_type",enemy_kind)),boss,tint,pose):pass
+		elif uses_new_art() and new_row>=0:_draw_mine_creature(foot,new_row,frame,tint,pose)
+		else:_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),tint,_dragon_scale(enemy_kind),pose)
 	else:
 		var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
 		_draw_new_monster(foot+pose.offset,spec,boss,frame)
@@ -1793,7 +1829,7 @@ func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 		var magic:String=str(effect.get("visualSpell",""))
 		if magic.is_empty() and kind=="heal" and effect.get("motionAction","")=="heal":magic="heal"
 		if not magic.is_empty() and MagicArt.supported(magic):
-			MagicArt.burst(_overlay,_lamp_halo,foot-Vector2(0,3),magic,age,1,_safe_rendering)
+			MagicArt.burst(_overlay,_lamp_halo,foot-Vector2(0,3),magic,age,1,_safe_rendering,str(effect.get("visualSpellId","")))
 	if Rules.ELEMENTS.has(element) and not (kind == "hurt" and element == "physical"):
 		tint = Color(Rules.ELEMENTS[element].color)
 	if kind=="heal" and effect.get("motionAction","")=="heal":
@@ -1825,6 +1861,10 @@ func _draw_strike(foot: Vector2, effect: Dictionary, ability: bool) -> void:
 	if direction == Vector2.ZERO:
 		direction = Vector2.RIGHT
 	var shade:=GearIdentity.hue(CONTENT.ITEMS.get(effect.get("weaponId",""),{}))
+	var spell_id:String=str(effect.get("visualSpellId",""))
+	if not spell_id.is_empty():
+		var design:=MagicArt.signature(spell_id)
+		MagicArt.ring(_overlay,target,6.0+float(design%5),shade,(1.0-age)*.65,age+float(design%17)*.13)
 	if class_id == "guardian":
 		match branch:
 			"spear":
@@ -1903,7 +1943,7 @@ func _draw_spell(foot: Vector2, effect: Dictionary, rune: bool) -> void:
 	var source := _foot(Vector2(effect.originX, effect.originY)) - Vector2(0, 12)
 	var target := foot - Vector2(0, 9)
 	if uses_new_art() and MagicArt.supported(element):
-		MagicArt.cast(_overlay,_lamp_halo,source,target,element,age,int(effect.get("area",0)),_safe_rendering)
+		MagicArt.cast(_overlay,_lamp_halo,source,target,element,age,int(effect.get("area",0)),_safe_rendering,str(effect.get("visualSpellId","")))
 		return
 	var direction := source.direction_to(target)
 	var orb := source.lerp(target, minf(1.0, age / 0.43))
@@ -2043,7 +2083,7 @@ func _draw_resource(foot: Vector2, data: Dictionary) -> void:
 
 func _draw_gear_sprite(id:String,destination:Rect2,tint:Color=Color.WHITE)->void:
 	var region:=Visuals.gear_region(id)
-	if region.has_area():_overlay.draw_texture_rect_region(Visuals.EQUIPMENT,destination,region,tint)
+	if region.has_area():_overlay.draw_texture_rect_region(Visuals.EQUIPPED_MODERN if art_mode!="classic" else Visuals.EQUIPMENT_CLASSIC,destination,region,tint)
 	elif CONTENT.ITEMS.has(id):
 		var texture:=Visuals.item_texture(id,CONTENT.ITEMS[id])
 		_overlay.draw_texture_rect_region(texture.atlas,destination,texture.region,tint)

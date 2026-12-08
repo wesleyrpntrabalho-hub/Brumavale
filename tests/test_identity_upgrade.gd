@@ -107,10 +107,14 @@ func _run()->void:
 	m.state.cooldowns.weaponTrait=0.0
 	aim(m,target)
 	check(target.stun>0.0,"actual lightning interruption")
+	equip(m,"spoils_ice_legend")
+	m.state.cooldowns.weaponTrait=0.0
+	aim(m,target)
+	check(target.slow>=5.6 and target.afflictions.chill.left>=5.6,"frost lasts longer than the ordinary ice element")
 	equip(m,"spoils_volcano_legend")
 	m.state.cooldowns.weaponTrait=0.0
 	aim(m,target)
-	check(target.afflictions.has("burn"),"actual burn")
+	check(target.afflictions.has("burn") and target.afflictions.burn.left>=4.0,"burn lasts longer than the ordinary fire element")
 	equip(m,"spoils_void_legend")
 	m.state.cooldowns.weaponTrait=0.0
 	aim(m,target)

@@ -1868,9 +1868,10 @@ func _weapon_signature(profile:Dictionary,enemy:Dictionary,dealt:int,raw:int,bon
 			if enemy.alive:
 				match code:
 					"frost","crystal":
-						enemy.slow=maxf(2.6,float(enemy.slow));_set_status(enemy,"chill",2.6)
+						var chill:=5.6 if code=="frost" else 2.6
+						enemy.slow=maxf(chill,float(enemy.slow));_set_status(enemy,"chill",chill)
 						if code=="crystal":_player.mana=mini(_player.maxMana,_player.mana+maxi(1,roundi(_player.maxMana*.04)))
-					"burn":_apply_enemy_affliction(enemy,"burn",3.0,maxi(1,roundi(raw*.08)))
+					"burn":_apply_enemy_affliction(enemy,"burn",4.0,maxi(1,roundi(raw*.22)))
 					"shock":_stun_enemy(enemy,.65)
 					"weaken":enemy.injuryTime=maxf(3.0,float(enemy.get("injuryTime",0)))
 				triggered=true

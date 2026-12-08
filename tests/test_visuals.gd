@@ -18,6 +18,42 @@ func _run() -> void:
 	check(Art.HEROES.get_size()==Vector2(576,168),"36 48x56 hero frames")
 	check(Art.MONSTERS.get_size()==Vector2(768,96*ceili(float(C.ENEMY_TYPES.size())/2)),"4 frames per enemy")
 	check(Art.SCENERY.get_size()==Vector2(960,1440),"high resolution scenery")
+	# The evolved art may change silhouettes, but never the atlas contract.
+	var creatures:=Art.MONSTERS.get_image()
+	var scenery:=Art.SCENERY.get_image()
+	var heroes:=Art.HEROES.get_image()
+	for i in range(C.ENEMY_TYPES.size()*4):
+		var frame:=creatures.get_region(Rect2i(i%8*96,i/8*96,96,96))
+		var bounds:=frame.get_used_rect()
+		check(bounds.size.x>=12 and bounds.size.y>=12 and bounds.end.y>=65 and bounds.end.y<=72,"creature ground anchor "+str(i))
+	for i in 150:
+		var frame:=scenery.get_region(Rect2i(i%10*96,i/10*96,96,96))
+		var bounds:=frame.get_used_rect()
+		check(bounds.size.x>=5 and bounds.size.y>=5 and bounds.end.y>=65 and bounds.end.y<=81,"scenery ground anchor "+str(i))
+	var poses:Dictionary={}
+	for i in 36:
+		var frame:=heroes.get_region(Rect2i(i%12*48,i/12*56,48,56))
+		var bounds:=frame.get_used_rect()
+		check(bounds.size.y>=40 and bounds.end.y<=56,"avatar ground anchor "+str(i))
+		poses[frame.get_data().hex_encode().sha256_text()]=true
+	check(poses.size()==36,"36 unique original avatar poses")
+	Art.terrain_image(C.MAPS.village,Rect2i(0,0,4,4))
+	for tile in ["H","W","D"]:
+		var materials:Dictionary={}
+		for style in Art.Territories.MATERIALS:
+			var regional:=Art._regional_building(style,tile,0,{"H":14,"W":15,"D":16}[tile])
+			check(regional.get_size()==Vector2i(32,32) and regional.get_used_rect()==Rect2i(0,0,32,32),"opaque original grid "+style+" "+tile)
+			materials[regional.get_data().hex_encode().sha256_text()]=true
+		check(materials.size()==Art.Territories.MATERIALS.size(),"distinct regional materials "+tile)
+	Art.trim_caches()
+	for city in ["arvendal","drakhar","noxaria","capital"]:
+		var map:Dictionary=C.MAPS[city]
+		var region:=Rect2i(0,0,mini(32,map.width),mini(32,map.height))
+		var full:=Art.terrain_image(map,region)
+		full.resize(region.size.x*16,region.size.y*16,Image.INTERPOLATE_NEAREST)
+		var compact:=Art.terrain_image(map,region,16)
+		check(full.get_data()==compact.get_data(),"identical low-memory regional terrain "+city)
+		Art.trim_caches()
 	for id in C.ENEMY_TYPES:
 		check(Art.monster_row(id)>=0,"art mapped "+id)
 	for i in C.ITEMS:

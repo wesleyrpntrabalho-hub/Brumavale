@@ -781,13 +781,20 @@ func _civilian_clothes(image:Image,outfit:String,cloth:Color,trim:Color,skin:Col
 		var x:int=24+side*10-3
 		image.fill_rect(Rect2i(x,24,6,13),dark)
 		image.fill_rect(Rect2i(x+1,25,4,10),mid)
+		image.fill_rect(Rect2i(x+1,25,2,7),light.darkened(.1))
+		image.fill_rect(Rect2i(x+1,33,4,2),trim.darkened(.3))
 		image.fill_rect(Rect2i(x+1,35,4,4),skin.darkened(.22))
 		image.fill_rect(Rect2i(x+2,35,2,2),skin.lightened(.15))
 	for y in range(22,43 if outfit not in ["robe","merchant"] else 48):
 		var width:int=16+maxi(0,y-36)/2
 		if outfit=="robe":width+=maxi(0,y-29)/2
 		image.fill_rect(Rect2i(24-width/2,y,width,1),dark)
-		image.fill_rect(Rect2i(25-width/2,y,width-2,1),cloth if y%4!=0 else mid)
+		image.fill_rect(Rect2i(25-width/2,y,width-2,1),cloth)
+		# Woven cloth folds follow the silhouette rather than horizontal stripes.
+		var fold:=23+(y-22)/7
+		image.set_pixel(fold,y,mid)
+		if y>25 and y<41: image.set_pixel(27+(y-25)/8,y,light.darkened(.12))
+		if y%5==0: image.set_pixel(26-width/2,y,light)
 	image.fill_rect(Rect2i(20,22,9,2),trim.darkened(.3))
 	image.fill_rect(Rect2i(17,33,14,3),trim.darkened(.38))
 	image.fill_rect(Rect2i(23,33,3,3),trim.lightened(.2))
@@ -798,6 +805,9 @@ func _civilian_clothes(image:Image,outfit:String,cloth:Color,trim:Color,skin:Col
 			image.fill_rect(Rect2i(20,26,2,4),trim)
 			image.fill_rect(Rect2i(27,26,2,4),trim)
 			image.fill_rect(Rect2i(21,38,7,4),Color("#9c7959"))
+			image.fill_rect(Rect2i(21,29,1,9),Color("#a48360"))
+			image.fill_rect(Rect2i(27,29,1,9),Color("#49382d"))
+			image.fill_rect(Rect2i(22,39,5,1),Color("#4f3c30"))
 		"merchant":
 			for y in range(24,46):image.fill_rect(Rect2i(23,y,2,1),trim)
 			for side in [-1,1]:image.fill_rect(Rect2i(24+side*6-1,29,3,6),light)

@@ -2,6 +2,7 @@ extends SceneTree
 ## Render the actual OpenGL framebuffer with the torch off/on, including
 ## a mobile-sized viewport and the Android light/shadow budget.
 const Main = preload("res://game/main.gd")
+const C = preload("res://game/content.gd")
 const World = preload("res://game/world_view.gd")
 var main: Node
 var failures := 0
@@ -164,6 +165,32 @@ func _render_profile(mobile:bool) -> void:
 			check(main.model.state.loot[-1].items.has("spoils_caverns_rare"),"guaranteed regional loot in real preview")
 			var spoils:Image=await _capture()
 			check(spoils.save_png("res://dist/Brumavale-Espolios.png")==OK,"save rarity loot preview")
+	if mobile:
+		# Choose a real occupied city street with nearby buildings; no mocked
+		# assets or altered map geometry in the release screenshots.
+		main.model.dismiss_notice()
+		for id in ["arvendal","drakhar"]:
+			var city:Dictionary=C.MAPS[id]
+			main.model._destination(id,city.start)
+			p.worldMinutes=660
+			p.torchLit=false
+			var best:=Vector2i(city.start.x,city.start.y)
+			var score:=-1
+			for npc in main.model._active_npcs():
+				for delta in [Vector2i.RIGHT,Vector2i.LEFT,Vector2i.DOWN,Vector2i.UP]:
+					var pos:Vector2i=Vector2i(npc.x,npc.y)+delta
+					if not main.model._walkable(pos) or main.model._occupied(pos):continue
+					var buildings:=0
+					for y in range(maxi(0,pos.y-4),mini(city.height,pos.y+5)):
+						for x in range(maxi(0,pos.x-4),mini(city.width,pos.x+5)):
+							if city.tiles[y][x] in ["H","W"]:buildings+=1
+					if buildings>score:
+						score=buildings
+						best=pos
+			p.x=best.x;p.y=best.y
+			check(score>0,"visible inhabited regional street "+id)
+			var street:Image=await _capture()
+			check(street.save_png("res://dist/Brumavale-"+id.capitalize()+".png")==OK,"save regional art preview "+id)
 	DirAccess.remove_absolute(main.save_path)
 	main.queue_free()
 	await process_frame

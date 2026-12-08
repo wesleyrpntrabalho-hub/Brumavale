@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.52.0: Estabilidade Android
+# BRUMAVALE — 1.53.0: Evolução gráfica
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.53.0 — Evolução gráfica
+
+- 36 poses de personagens redesenhadas em pixel art: silhuetas, armaduras, tecidos, botas e cabelo, preservando as máscaras de personalização das 12 raças.
+- 57 espécies de criaturas redesenhadas (228 poses), com anatomias distintas, escamas, ossos, placas minerais, madeira e armaduras. As outras 33 mantêm seus sprites anteriores.
+- 150 peças de cenário renovadas com folhagem, raízes, pedra, cristais, madeira, recipientes, iluminação e objetos de interiores. Mapas de relevo regenerados.
+- Telhados, fachadas e portas com materiais regionais: telhas, madeira, alvenaria, janelas, ferragens e detalhes climáticos. Roupas dos moradores com dobras, costuras, punhos e aventais.
+- Mesmas dimensões dos atlas, âncoras, colisões, controles, sistema de combate e salvamentos v14. O perfil móvel de 16 pixels por quadrícula e as proteções de memória da 1.52.0 permanecem ativos.
 
 ## 1.52.0 — Estabilidade Android
 

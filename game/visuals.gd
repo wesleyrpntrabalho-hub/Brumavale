@@ -94,39 +94,109 @@ static func _regional_building(style:String,t:String,seed:int,tile_row:int)->Ima
 			var light:=base.get_luminance()
 			var tint:=material.lightened(maxf(0.0,(light-.42)*.65)).darkened(maxf(0.0,(.42-light)*.9))
 			image.set_pixel(x,y,Color(base.lerp(tint,.74),base.a))
-	# Regional architectural insignia and materials, on the original pixel tiles.
+	# Hand-pixeled regional materials: broad planes remain legible even in
+	# the 16-pixel Android terrain profile. Collision still uses H/W/D.
 	var accent:=Color(palette[1])
 	var shadow:=Color(palette[2])
+	var stone:=style in ["keep","crypt","star","ice","ash","forge","mine","ruins","dune"]
 	if t=="H":
-		match style:
-			"ice","ash","keep","crypt","forge","mine":
-				for i in [5,17,29]:
-					image.fill_rect(Rect2i(i,2,2,28),shadow)
-					image.fill_rect(Rect2i(i+2,3,1,25),accent.darkened(.23))
-			"grove","wetland","camp","coast":
-				for y in [5,15,25]:
-					image.fill_rect(Rect2i(3,y,26,2),shadow)
-				for x in [8,23]: image.fill_rect(Rect2i(x,2,2,28),accent.darkened(.28))
-			"star","veil":
-				image.fill_rect(Rect2i(15,4,2,24),accent)
-				image.fill_rect(Rect2i(5,15,22,2),accent.darkened(.25))
-				image.fill_rect(Rect2i(12,12,8,8),shadow)
-				image.fill_rect(Rect2i(15,15,2,2),accent.lightened(.2))
+		var course:=8 if stone else 6
+		for y in range(0,32,course):
+			var height:=mini(course,32-y)
+			var span:=12 if stone else 8
+			var offset:=posmod(seed+int(y/course)*5,span)
+			for x in range(-offset,32,span):
+				var left:=maxi(0,x)
+				var right:=mini(32,x+span)
+				var width:=right-left
+				if width<=0: continue
+				var variation:=float(posmod(x*7+y*3+seed,5)-2)*.035
+				var face:=material.lightened(maxf(0.0,variation)).darkened(maxf(0.0,-variation))
+				image.fill_rect(Rect2i(left,y,width,height),face)
+				image.fill_rect(Rect2i(left,y,width,1),face.lightened(.17))
+				image.fill_rect(Rect2i(left,y+height-1,width,1),shadow.darkened(.12))
+				if x>=0 and height>2:
+					image.fill_rect(Rect2i(x,y+1,1,height-2),shadow)
+					if width>3: image.fill_rect(Rect2i(x+1,y+2,1,height-3),face.lightened(.12))
+				if width>=6 and height>=5:
+					image.fill_rect(Rect2i(left+3,y+2,width-5,1),face.darkened(.11))
+					image.set_pixel(left+2,y+height-2,face.lightened(.22))
+		if style in ["ice","grove","wetland","dune"]:
+			var deposit:=Color("#a9c4cf") if style=="ice" else (Color("#72805a") if style!="dune" else Color("#b4a27e"))
+			for i in 5:
+				var x:=posmod(seed*11+i*7,28)
+				var y:=posmod(i*11+seed*3,30)
+				image.fill_rect(Rect2i(x,y,4,2),deposit.lerp(material,.48))
+		if style in ["forge","ash","star","veil"]:
+			for x in [7,23]:
+				image.fill_rect(Rect2i(x,0,2,32),shadow)
+				image.fill_rect(Rect2i(x+2,0,1,32),accent.darkened(.14))
 	elif t=="W":
-		if style=="wetland":
-			# Raised stilt structure: separate legs and a damp open base.
-			image.fill_rect(Rect2i(0,23,32,9),Color("#304947"))
-			for x in [5,24]: image.fill_rect(Rect2i(x,19,4,13),shadow)
-			image.fill_rect(Rect2i(2,20,28,3),accent.darkened(.27))
-		elif style in ["ice","ash","crypt","keep","forge","star"]:
-			image.fill_rect(Rect2i(12,6,8,14),shadow)
-			image.fill_rect(Rect2i(14,5,4,2),accent)
-			image.fill_rect(Rect2i(15,9,2,8),accent.darkened(.15))
-		elif style in ["grove","camp","wetland","coast","veil"]:
-			image.fill_rect(Rect2i(3,2,3,29),shadow)
-			image.fill_rect(Rect2i(26,2,3,29),shadow)
-			image.fill_rect(Rect2i(10,8,12,9),shadow)
-			image.fill_rect(Rect2i(11,9,10,7),accent.darkened(.25))
+		if stone:
+			for y in range(0,32,8):
+				var offset:=posmod(seed+int(y/8)*7,13)
+				for x in range(-offset,32,13):
+					var left:=maxi(0,x)
+					var width:=mini(32,x+13)-left
+					if width<=0: continue
+					var face:=material.darkened(float(posmod(x+y+seed,4))*.055)
+					image.fill_rect(Rect2i(left,y,width,8),shadow)
+					image.fill_rect(Rect2i(left,y,width,6),face)
+					image.fill_rect(Rect2i(left,y,width,1),face.lightened(.2))
+					if x>=0: image.fill_rect(Rect2i(x,y,1,6),shadow)
+					if width>5: image.fill_rect(Rect2i(left+3,y+3,width-5,1),face.darkened(.11))
+			# Recessed windows on selected stone facade tiles, never a door.
+			if seed%3!=1:
+				for y in range(5,21):
+					var width:=4+mini(6,maxi(0,y-5)*2)
+					image.fill_rect(Rect2i(16-width/2-1,y,width+2,1),accent.lightened(.14) if y<8 else shadow)
+					image.fill_rect(Rect2i(16-width/2,y,width,1),shadow.darkened(.36))
+				var glass:=Color("#c0a160") if style in ["dune","forge","ash"] else (Color("#7aa8bc") if style in ["ice","star"] else accent.darkened(.14))
+				image.fill_rect(Rect2i(12,10,3,8),glass.darkened(.28))
+				image.fill_rect(Rect2i(17,10,3,8),glass.darkened(.28))
+				image.fill_rect(Rect2i(13,10,1,7),glass)
+				image.fill_rect(Rect2i(11,21,10,2),accent.lightened(.2))
+		else:
+			for x in range(0,32,8):
+				var face:=material.darkened(float(posmod(x+seed,3))*.06)
+				image.fill_rect(Rect2i(x,0,8,32),face)
+				image.fill_rect(Rect2i(x,0,1,32),shadow)
+				image.fill_rect(Rect2i(x+1,0,1,32),face.lightened(.2))
+				for i in 3:
+					var y:=posmod(seed*3+x+i*11,28)
+					image.fill_rect(Rect2i(x+3,y,1,4),face.darkened(.18))
+			for x in [2,27]:
+				image.fill_rect(Rect2i(x,0,3,32),shadow)
+				image.fill_rect(Rect2i(x,0,1,32),accent.darkened(.15))
+			if seed%3!=1:
+				image.fill_rect(Rect2i(9,7,14,13),shadow)
+				image.fill_rect(Rect2i(10,8,12,10),shadow.darkened(.24))
+				image.fill_rect(Rect2i(11,9,4,7),Color("#98774f").lerp(accent,.3))
+				image.fill_rect(Rect2i(17,9,4,7),Color("#98774f").lerp(accent,.3))
+				image.fill_rect(Rect2i(8,19,16,2),accent.lightened(.16))
+			if style=="wetland":
+				image.fill_rect(Rect2i(0,24,32,8),Color("#304947"))
+				for x in [5,24]:
+					image.fill_rect(Rect2i(x,22,4,10),shadow)
+					image.fill_rect(Rect2i(x,23,1,9),accent.darkened(.1))
+			image.fill_rect(Rect2i(0,22,32,2),shadow)
+	elif t=="D":
+		# Aged plank or iron gate with a real arched opening silhouette.
+		for y in range(2,31):
+			var width:=10+mini(10,maxi(0,y-2)*2)
+			var x:=16-width/2
+			image.fill_rect(Rect2i(x-2,y,width+4,1),shadow)
+			image.fill_rect(Rect2i(x,y,width,1),material.darkened(.25))
+			for plank in [10,15,20]:
+				if plank>=x and plank<x+width:
+					image.set_pixel(plank,y,shadow.darkened(.15))
+					if plank+1<x+width: image.set_pixel(plank+1,y,material.lightened(.12))
+		for y in [12,24]:
+			image.fill_rect(Rect2i(6,y,20,2),shadow)
+			image.fill_rect(Rect2i(7,y,18,1),shadow.lightened(.28))
+			for x in [8,23]: image.set_pixel(x,y,accent.lightened(.2))
+		image.fill_rect(Rect2i(18,17,3,3),shadow)
+		image.set_pixel(18,17,accent.lightened(.36))
 	_architecture_cache[key]=image
 	return image
 

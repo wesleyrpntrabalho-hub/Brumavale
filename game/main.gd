@@ -589,6 +589,9 @@ func _sync_ui() -> void:
 		_directions.clear()
 		ui.show_notice(notice)
 		_save_game()
+	elif (notice==null or (notice is Dictionary and notice.is_empty())) and not _notice.is_empty():
+		_notice.clear()
+		ui.show_notice({})
 	if not state.log.is_empty() and state.log.front() != _seen_log:
 		_seen_log = state.log.front().duplicate(true)
 		if _notice.is_empty():

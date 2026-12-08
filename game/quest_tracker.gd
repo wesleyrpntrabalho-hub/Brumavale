@@ -1,4 +1,5 @@
 extends RefCounted
+const Residents=preload("res://game/resident_life.gd")
 const Age=preload("res://game/age_rules.gd")
 ## A read-only journey planner. It never grants quests, reveals secret passages,
 ## triggers interactions, awards items or changes the underlying world.
@@ -12,7 +13,7 @@ const DIRECTIONS=["leste próximo","leste distante","sul","sudeste próximo","su
 const STATUS={"active":"Em curso","available":"Disponível","locked":"Bloqueada","complete":"Concluída"}
 
 static func valid_id(id: String)->bool:
-	if id in ["campaign","adventure"]: return true
+	if id in ["campaign","adventure","resident"]: return true
 	var parts:=id.split(":",false,1)
 	if parts.size()!=2: return false
 	match parts[0]:
@@ -233,6 +234,16 @@ static func _travel(state:Dictionary,map_id:String)->Dictionary:
 static func entry(state:Dictionary,id:String)->Dictionary:
 	if state.is_empty() or not valid_id(id): return {}
 	if id=="campaign": return _campaign(state)
+	if id=="resident":
+		var request:=Residents.active(state.player,C.MAPS)
+		if request.is_empty():return {}
+		var result:=_entry("resident",request.title,"Pedido de morador",request.map,"active",Residents.hint(request,state.player,C.ITEMS))
+		result.detail="Prazo: fim do dia %d · %d moedas · %d XP"%[int(request.day)+2,request.gold,request.xp]
+		var map:Dictionary=C.MAPS[request.map]
+		var npcs:Array=state.get("npcs",map.npcs) if state.mapId==request.map else map.npcs
+		if Residents.ready(request,state.player) or request.kind=="deliver":return _at(result,_find(npcs,request.npc),"npc")
+		if request.kind=="talk":return _at(result,_find(npcs,request.target),"npc")
+		return _at(result,_find(map.features,request.target),"feature")
 	if id=="adventure":
 		var a:Dictionary=state.player.get("adventure",{}).get("active",{})
 		if a.is_empty(): return {}
@@ -271,7 +282,7 @@ static func _local_quest(state:Dictionary,id:String)->Dictionary:
 static func catalog(state:Dictionary)->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
 	if state.is_empty(): return result
-	for id in ["campaign","adventure"]:
+	for id in ["campaign","adventure","resident"]:
 		var e:=entry(state,id)
 		if not e.is_empty(): result.append(e)
 	for id in C.QUESTS: result.append(_expedition(state,id))
@@ -298,6 +309,8 @@ static func guidance(state:Dictionary)->Dictionary:
 		if state.quest.expeditions[id].get("stage","")=="hunt":candidates.append(entry(state,"expedition:"+str(id)))
 	if state.quest.stage in ["hunt","warden"] or (state.mapId=="village" and state.quest.stage=="available"):
 		candidates.append(entry(state,"campaign"))
+	var personal:=entry(state,"resident")
+	if not personal.is_empty():candidates.append(personal)
 	var adventure:=entry(state,"adventure")
 	if not adventure.is_empty() and adventure.status=="active":candidates.append(adventure)
 	for candidate in candidates:

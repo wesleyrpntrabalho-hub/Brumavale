@@ -1,6 +1,7 @@
 extends RefCounted
 ## Simulação do RPG em quadrículas. A interface cuida dos controles e dos arquivos de save.
 
+const Residents=preload("res://game/resident_life.gd")
 const Population=preload("res://game/population_identity.gd")
 const Age=preload("res://game/age_rules.gd")
 const Politics=preload("res://game/frontier_sim.gd")
@@ -113,6 +114,12 @@ func tick(seconds: float) -> void:
 	var previous_slot:int=Calendar.slot(_player)
 	Calendar.advance(_player,dt*2.4)
 	if Chronicle.expire(_player):_record("O prazo do alerta regional terminou.","quest")
+	if not _player.residentRequests.active.is_empty() and int(_player.residentRequests.active.day)<int(_player.worldDay)-2:
+		_player.residentRequests.active={}
+		if _player.trackedQuest=="resident":_player.trackedQuest=""
+		_record("O prazo do pedido de morador terminou.","quest")
+	if Calendar.slot(_player)!=previous_slot and posmod(Calendar.slot(_player),4)==0:
+		_player.residentRequests.done.clear()
 	if Calendar.slot(_player)!=_politics_slot:
 		_update_politics()
 		_sync_caravan()
@@ -231,6 +238,10 @@ func follow_tracked_quest() -> bool:
 		return true
 	_clear_action()
 	_action={"kind":"track_walk","point":point}
+	if _player.trackedQuest=="resident" and next.kind=="npc":
+		var request:=Residents.active(_player,Content.MAPS)
+		if not request.is_empty() and request.map==state.mapId:
+			_action.npc_id=request.target if request.kind=="talk" and not Residents.ready(request,_player) else request.npc
 	_follow_action()
 	return not _action.is_empty()
 
@@ -1241,6 +1252,9 @@ func _open_notice(kind: String, title: String, message: String) -> void:
 
 
 func _open_npc(npc:Dictionary)->void:
+	# Only a reached resident can progress a personal request.
+	if _distance(_point(npc),_point(_player))<=1:
+		_progress_resident_request("talk",str(npc.id))
 	var previous:int=Chronicle.visit(_player,state.mapId,str(npc.id))
 	_open_npc_content(npc,previous)
 	if state.notice!=null:
@@ -1283,6 +1297,103 @@ func _open_npc(npc:Dictionary)->void:
 				state.notice.kind="era_social"
 				state.notice.choices=[{"id":"listen","text":"Perguntar sobre "+str(life.get("site","o passado"))},{"id":"aid","text":"Oferecer uma poção de vida (+confiança)","disabled":not _player.inventory.has("health")},{"id":"dismiss","text":"Encerrar a conversa com frieza"}]
 
+		if Residents.resident(npc) and state.notice.kind in ["dialog","era_social"]:
+			state.notice.text+="\n\n"+Residents.news(_terrain,_player)
+			var active:=Residents.active(_player,Content.MAPS)
+			var is_giver:bool=not active.is_empty() and active.map==state.mapId and active.npc==npc.id
+			var can_offer:bool=_resident_can_offer(npc)
+			if is_giver or can_offer:
+				if state.notice.kind=="era_social":
+					state.notice.choices.append({"id":"request_view","text":"Falar sobre o pedido de ajuda"})
+				else:
+					_open_resident_request(npc)
+
+
+func _resident_can_offer(npc:Dictionary)->bool:
+	return Residents.eligible(_terrain,npc) and _player.residentRequests.active.is_empty() and int(_player.residentRequests.done.get(state.mapId,0))!=int(_player.worldDay) and str(npc.id) in Residents.offer_ids(_terrain,int(_player.worldDay))
+
+
+func _open_resident_request(npc:Dictionary)->void:
+	var task:=Residents.active(_player,Content.MAPS)
+	if not task.is_empty() and task.npc==npc.id and task.map==state.mapId:
+		_open_notice("resident_request",task.title,Residents.hint(task,_player,Content.ITEMS)+"\nRecompensa: %d moedas, %d XP e confiança."%[task.gold,task.xp])
+		state.notice.choices=[{"id":"request_finish","text":"Entregar e concluir","disabled":not Residents.ready(task,_player)},{"id":"request_leave","text":"Continuar mais tarde"},{"id":"request_abandon","text":"Abandonar pedido (sem recompensa)"}]
+	elif _resident_can_offer(npc):
+		task=Residents.task(_terrain,Residents.find_npc(_terrain,str(npc.id)),int(_player.worldDay))
+		_open_notice("resident_request",task.title,task.text+"\n"+Residents.hint(task,_player,Content.ITEMS)+"\nRecompensa: %d moedas · %d XP. Prazo: até o fim de dois dias seguintes."%[task.gold,task.xp])
+		state.notice.choices=[{"id":"request_accept","text":"Aceitar pedido"},{"id":"request_leave","text":"Talvez depois"}]
+	else:return
+	state.notice.npc_id=npc.id
+
+
+func _progress_resident_request(kind:String,id:String)->void:
+	var task:=Residents.active(_player,Content.MAPS)
+	if task.is_empty() or task.map!=state.mapId or task.kind!=kind or task.get("target","")!=id or task.progress:return
+	_player.residentRequests.active.progress=true
+	_record("Pedido de "+str(task.giver)+" · objetivo cumprido. Retorne ao morador.","quest")
+
+
+func _refresh_resident_markers()->void:
+	var ids:=Residents.offer_ids(_terrain,int(_player.worldDay))
+	var active:Dictionary=_player.residentRequests.active
+	var free:bool=active.is_empty() and int(_player.residentRequests.done.get(state.mapId,0))!=int(_player.worldDay)
+	for npc in state.npcs:
+		npc.requestMark=""
+		if free and npc.id in ids:npc.requestMark="!"
+		elif active.get("map","")==state.mapId and active.get("npc","")==npc.id:npc.requestMark="?"
+
+
+func _resident_choice(option:String)->bool:
+	var npc:=_find_id(_active_npcs(),str(state.notice.get("npc_id","")))
+	if npc.is_empty() or not Residents.resident(npc) or _distance(_point(npc),_point(_player))>1:return false
+	if option=="request_leave":
+		dismiss_notice()
+		return true
+	if option=="request_view":
+		if not _resident_can_offer(npc):
+			var active:=Residents.active(_player,Content.MAPS)
+			if active.get("map","")!=state.mapId or active.get("npc","")!=npc.id:return false
+		_open_resident_request(npc)
+		return true
+	if option=="request_accept":
+		if not _resident_can_offer(npc):return false
+		_player.residentRequests.active={"map":state.mapId,"npc":npc.id,"day":int(_player.worldDay),"progress":false}
+		if str(_player.trackedQuest).is_empty():_player.trackedQuest="resident"
+		_record("Pedido aceito · "+npc.name,"quest")
+		_refresh_resident_markers()
+		_open_resident_request(npc)
+		return true
+	if option=="request_abandon":
+		var active:=Residents.active(_player,Content.MAPS)
+		if active.get("map","")!=state.mapId or active.get("npc","")!=npc.id:return false
+		_player.residentRequests.active={}
+		if _player.trackedQuest=="resident":_player.trackedQuest=""
+		_refresh_resident_markers()
+		_record("Pedido abandonado · "+npc.name,"quest")
+		dismiss_notice()
+		return true
+	if option!="request_finish":return false
+	var task:=Residents.active(_player,Content.MAPS)
+	if task.is_empty() or task.map!=state.mapId or task.npc!=npc.id or not Residents.ready(task,_player) or int(_player.residentRequests.done.get(state.mapId,0))==int(_player.worldDay):return false
+	if task.kind=="deliver":
+		if _quest_item_reserved(task.item):return false
+		for i in int(task.count):_remove_item(task.item)
+	_player.residentRequests.done[state.mapId]=int(_player.worldDay)
+	_player.residentRequests.active={}
+	if _player.trackedQuest=="resident":_player.trackedQuest=""
+	var key:String=state.mapId+":"+str(npc.id)
+	if _player.era.bonds.has(key) or _player.era.bonds.size()<256:
+		var bond:=Age.bond(_player,state.mapId,str(npc.id)).duplicate()
+		bond.trust=mini(10,int(bond.trust)+2)
+		_player.era.bonds[key]=bond
+	_player.gold+=int(task.gold)
+	_award_xp(int(task.xp))
+	_record("Pedido concluído · "+npc.name,"reward")
+	_refresh_resident_markers()
+	_open_notice("dialog",npc.name,"Obrigado. Sua ajuda fez diferença hoje. Receba %d moedas e %d XP."%[task.gold,task.xp])
+	state.notice.npc_id=npc.id
+	return true
+
 func _open_npc_content(npc: Dictionary,previous:int=0) -> void:
 	if npc.get("caravan",false):
 		_open_notice("dialog",npc.name,"A caravana traz suprimentos e notícias das fronteiras. O abastecimento reduz preços no mercado local.")
@@ -1300,6 +1411,9 @@ func _open_npc_content(npc: Dictionary,previous:int=0) -> void:
 		_open_story(npc.id)
 		return
 	if npc.id == "merchant" or npc.get("kind") == "merchant":
+		if not Residents.shop_open(npc,_player):
+			_open_notice("dialog",npc.name,"O comércio está fechado agora. Volte durante o horário de atendimento: "+Residents.shop_hours(npc)+".")
+			return
 		var shop: Dictionary=Lore.shop_profile(npc.id)
 		_open_notice("shop",npc.name,str(shop.get("title","Comércio"))+" · "+str(shop.get("description","Estoque regional e preços informados. A confiança na região pode conceder desconto.")))
 		state.notice["merchant"]=npc.id
@@ -1787,6 +1901,10 @@ func _follow_action() -> void:
 			goal = func(next: Vector2i): return _distance(next, point) <= 1
 		"track_walk":
 			var point:Vector2i=_action.point
+			if _action.has("npc_id"):
+				var resident:=_find_id(_active_npcs(),str(_action.npc_id))
+				if resident.is_empty():_clear_action();return
+				point=_point(resident)
 			if _distance(origin,point)<=1:
 				_clear_action()
 				return
@@ -2362,6 +2480,7 @@ func _prepare_player(player: Dictionary) -> void:
 	Chronicle.normalize(player)
 	Politics.normalize(player)
 	Age.normalize(player)
+	Residents.normalize(player,Content.MAPS)
 	_normalize_injury(player)
 	player.formLock=_finite_bounded(player.get("formLock",0),0,65)
 	Evolution.normalize(player)
@@ -2370,6 +2489,7 @@ func _prepare_player(player: Dictionary) -> void:
 	player.birthplace=origin if origin=="village" or origin in Content.HOMELANDS.BIRTHPLACES.values() else "village"
 	var tracked:Variant=player.get("trackedQuest","")
 	player.trackedQuest=tracked if tracked is String and Tracker.valid_id(tracked) else ""
+	if player.trackedQuest=="resident" and player.residentRequests.active.is_empty():player.trackedQuest=""
 	_prepare_living_player(player)
 	_prepare_city_quests(player)
 	var raw_trade:Variant=player.get("regionalTrade",{})
@@ -3346,6 +3466,8 @@ func _activate_feature(feature: Dictionary) -> bool:
 		for ending in Age.ENDINGS:
 			state.notice.choices.append({"id":ending,"text":Age.ENDINGS[ending].name+" · "+Age.ENDINGS[ending].text})
 		return true
+	if feature.kind in ["local_site","survey"] and _distance(_point(feature),_point(_player))<=1:
+		_progress_resident_request("site",str(feature.id))
 	if feature.kind in ["local_site","survey"] and _progress_city_task("site",feature.id):return true
 	if feature.kind=="local_site":
 		_player.exploration.flags[feature.id]=true
@@ -3926,6 +4048,8 @@ func _progress_story_hunt(species: String) -> void:
 func dialogue_choice(option: String) -> bool:
 	if state.is_empty() or not state.notice is Dictionary: return false
 	var notice: Dictionary=state.notice
+	if notice.kind=="resident_request" or (notice.kind=="era_social" and option=="request_view"):
+		return _resident_choice(option)
 	if notice.kind=="era_social":
 		var npc:Dictionary=_find_id(_active_npcs(),notice.get("npc_id",""))
 		if npc.is_empty() or not npc.get("ambient_resident",false) or _distance(_point(npc),_point(_player))>1:return false
@@ -4873,7 +4997,10 @@ func _reset_civilians()->void:
 			for d in DIRECTIONS:_civilian_reserved[cell+d]=true
 	for npc in state.npcs:
 		Population.enrich(_terrain,npc)
-		if npc.get("ambient_resident",false):npc.routine=Population.activity(npc,Calendar.slot(_player))
+		if not npc.get("caravan",false):
+			if Residents.resident(npc):npc.residentPlan=Residents.plan(_terrain,npc)
+			npc.routine=Residents.schedule(npc,_player,state.time).label
+	_refresh_resident_markers()
 	_civilian_wait=0.0
 	_civilian_cursor=0
 	_sync_caravan()
@@ -4917,61 +5044,115 @@ func _sync_caravan()->void:
 	var first:Vector2i=candidates[0]
 	state.npcs.append({"id":"caravan:"+_terrain.id,"name":"Caravana de "+_terrain.name,"kind":"traveler","caravan":true,"ambient_resident":true,"x":first.x,"y":first.y,"anchorX":first.x,"anchorY":first.y,"facing":"right","routine":"Transporte de mercadorias","appearance":{"race":_terrain.get("dominant_race","human"),"classId":"guardian","skin":"#b69173","hair":"#44382d","tunic":"#8c7651","accent":"#d1b57c"}})
 
+func _end_resident_chat(npc:Dictionary)->void:
+	var other:=_find_id(state.npcs,str(npc.get("socialWith","")))
+	npc.erase("socialWith");npc.erase("socialLine");npc.erase("socialName")
+	npc.socialUntil=0.0
+	npc.socialNext=state.time+10.0
+	if not other.is_empty() and other.get("socialWith","")==npc.id:
+		other.erase("socialWith");other.erase("socialLine");other.erase("socialName")
+		other.socialUntil=0.0
+		other.socialNext=state.time+10.0
+
+
+func _start_resident_chat(a:Dictionary,b:Dictionary)->void:
+	var lines:=Residents.social_lines(_terrain,_player,a,b)
+	for i in 2:
+		var npc:Dictionary=a if i==0 else b
+		var other:Dictionary=b if i==0 else a
+		npc.socialWith=other.id
+		npc.socialName=other.name
+		npc.socialLine=lines[i]
+		npc.socialUntil=state.time+5.0
+		npc.routine="Conversa com "+str(other.name)
+		_face(npc,_point(other))
+
+
+func _resident_protected(npc:Dictionary)->bool:
+	# The current talk target remains approachable, even in a panic.
+	return _distance(_point(npc),_point(_player))<=2 or ((_action.get("kind")=="talk" and _action.get("id")==npc.id) or (_action.get("kind")=="track_walk" and _action.get("npc_id")==npc.id))
+
+
 func _tick_civilians(dt:float)->void:
 	_civilian_wait+=dt
 	if _civilian_wait<.5:return
 	var elapsed:float=_civilian_wait
 	_civilian_wait=0.0
 	if not is_same(_civilian_terrain,_terrain) or state.npcs.is_empty():return
+	_refresh_resident_markers()
+	var siege:bool=not Politics.siege_for(_player,state.mapId).is_empty()
+	var threats:Array=state.get("enemies",[]).filter(func(e):return e.get("alive",false) and not Biomes.neutral(e) and not state.get("possessions",{}).has(e.id))
 	var blocked:Dictionary=_civilian_blocked()
-	# Spread pathfinding work across frames instead of updating every civilian
-	# simultaneously. Each receives approximately one decision per 2.5s.
-	var budget:int=mini(state.npcs.size(),maxi(1,ceili(state.npcs.size()*elapsed/2.5)))
+	# All cheap status updates happen here; pathfinding remains round-robin.
+	for npc in state.npcs:
+		if npc.get("caravan",false):continue
+		if npc.has("socialWith") and (state.time>=float(npc.get("socialUntil",0)) or _resident_protected(npc) or siege):
+			_end_resident_chat(npc)
+		if not Residents.resident(npc):
+			npc.routine=Residents.schedule(npc,_player,state.time).label
+			if siege and Residents.outfit(npc)=="guard":npc.routine="Vigia de emergência · defendendo o posto"
+	var budget:int=mini(8,mini(state.npcs.size(),maxi(1,ceili(state.npcs.size()*elapsed/2.5))))
 	for step in budget:
 		var npc:Dictionary=state.npcs[posmod(_civilian_cursor,state.npcs.size())]
 		_civilian_cursor=posmod(_civilian_cursor+1,state.npcs.size())
 		if not npc.get("ambient_resident",false):continue
-		var routine:String="Transporte de mercadorias" if npc.get("caravan",false) else Population.activity(npc,Calendar.slot(_player))
-		npc.routine=routine
-		# Never move away from an approaching player or during a conversation.
-		if _distance(_point(npc),_point(_player))<=2 or (_action.get("kind")=="talk" and _action.get("id")==npc.id):continue
-		var origin:Vector2i=_point(npc)
-		if not npc.has("anchorX"):
-			npc.anchorX=origin.x;npc.anchorY=origin.y
-		var anchor:=Vector2i(npc.anchorX,npc.anchorY)
-		var life:Dictionary=npc.get("life",{})
-		var phase:int=posmod(Calendar.slot(_player),4)
-		var personal:int=int(life.get("phase",0))
-		var direction:Vector2i=DIRECTIONS[personal%4]
-		var job:Vector2i=Vector2i(int(life.get("workX",anchor.x)),int(life.get("workY",anchor.y)))-anchor
-		var work_offset:Vector2i=job.clamp(Vector2i(-5,-5),Vector2i(5,5))
-		if work_offset==Vector2i.ZERO:work_offset=direction*3
-		var offset:Vector2i=[(direction*2 if life.get("outfit")=="guard" else Vector2i.ZERO),work_offset,direction*4,-direction*3][phase]
-		if npc.get("caravan",false):offset=Vector2i(6 if int(state.time/10.0)%2 else -5,0)
-		if not npc.get("caravan",false) and phase in [2,3]:
+		var origin:=_point(npc)
+		var anchor:=Vector2i(npc.get("anchorX",npc.get("residentPlan",{}).get("home",origin).x),npc.get("anchorY",npc.get("residentPlan",{}).get("home",origin).y))
+		if not npc.has("anchorX"):npc.anchorX=anchor.x;npc.anchorY=anchor.y
+		var schedule:=Residents.schedule(npc,_player,state.time)
+		var guard:bool=Residents.outfit(npc)=="guard"
+		var closest_enemy:=NO_TILE
+		var distance:=999
+		for enemy in threats:
+			var d:=_distance(origin,_point(enemy))
+			if d<distance:distance=d;closest_enemy=_point(enemy)
+		var danger:bool=distance<=6 or siege
+		npc.alert=danger
+		if danger:
+			if npc.has("socialWith"):_end_resident_chat(npc)
+			if guard:
+				npc.routine="Em alerta · vigia a ameaça"
+				if closest_enemy!=NO_TILE:_face(npc,closest_enemy)
+				continue
+			npc.routine="Busca abrigo · "+str(npc.get("residentPlan",{}).get("shelterName","pátio protegido"))
+		elif npc.has("socialWith"):
+			npc.routine="Conversa com "+str(npc.socialName)
+			continue
+		else:npc.routine="Transporte de mercadorias" if npc.get("caravan",false) else schedule.label
+		if _resident_protected(npc):continue
+		# A genuine paired dialogue only begins once two people are near.
+		if not danger and schedule.mode=="social" and not npc.get("caravan",false) and state.time>=float(npc.get("socialNext",0)):
 			for other in state.npcs:
-				if other.id==npc.id or not other.get("ambient_resident",false) or other.get("caravan",false) or _distance(anchor,_point(other))>7:continue
-				var relation:String=Age.relation(str(npc.id),str(other.id))
-				if relation=="aliado":
-					offset=(_point(other)-anchor).clamp(Vector2i(-4,-4),Vector2i(4,4))
-					npc.routine="Conversa com "+str(other.name);break
-				elif relation=="rival":
-					offset=(anchor-_point(other)).clamp(Vector2i(-4,-4),Vector2i(4,4))
-					npc.routine="Evita "+str(other.name);break
-		var goal:Vector2i=anchor+offset
+				if other.id==npc.id or not Residents.resident(other) or other.has("socialWith") or other.get("alert",false) or _resident_protected(other) or state.time<float(other.get("socialNext",0)):continue
+				if Residents.outfit(other)=="guard" or _distance(origin,_point(other))>2 or Age.relation(str(npc.id),str(other.id))=="rival":continue
+				if not _line_of_sight(origin,_point(other)):continue
+				_start_resident_chat(npc,other);break
+			if npc.has("socialWith"):continue
+		var goal:Vector2i=schedule.goal
+		if npc.get("caravan",false):goal=anchor+Vector2i(6 if int(state.time/10.0)%2 else -5,0)
+		if danger:goal=npc.get("residentPlan",{}).get("shelter",anchor)
 		var navigation:Dictionary=blocked
 		if npc.get("caravan",false):
-			navigation=_civilian_blocked()
+			navigation=blocked.duplicate()
 			for road in _terrain.get("road_tiles",{}):navigation[road]=true
-		var paths:Dictionary=_reachable_near(origin,8,navigation,{} if npc.get("caravan",false) else _civilian_reserved)
-		var closest:Vector2i=origin
+		# Search only a nearby courtyard; reserve all essential streets and
+		# interactions. Residents never teleport through buildings or occupy exits.
+		var paths:=_reachable_near(origin,8,navigation,{} if npc.get("caravan",false) else _civilian_reserved)
+		var closest:=origin
+		var best:=_distance(origin,goal)*3
+		if danger and closest_enemy!=NO_TILE:best-=mini(12,_distance(origin,closest_enemy))*8
 		for q in paths:
-			if _distance(q,anchor)<=8 and _distance(q,goal)<_distance(closest,goal):closest=q
+			if _distance(q,anchor)>12:continue
+			var score:=_distance(q,goal)*3
+			if danger and closest_enemy!=NO_TILE:
+				if _distance(q,closest_enemy)<_distance(origin,closest_enemy) or _distance(paths[q],closest_enemy)<_distance(origin,closest_enemy):continue
+				score-=mini(12,_distance(q,closest_enemy))*8
+			if score<best:best=score;closest=q
 		if closest==origin:continue
 		var next:Vector2i=paths[closest]
-		blocked.erase(origin)
-		blocked[next]=true
+		blocked.erase(origin);blocked[next]=true
 		_face(npc,next);npc.x=next.x;npc.y=next.y
+
 
 func _update_politics()->void:
 	_politics_slot=Calendar.slot(_player)

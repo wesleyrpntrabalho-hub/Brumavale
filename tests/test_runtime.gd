@@ -1,4 +1,5 @@
 extends SceneTree
+const R=preload("res://game/resident_life.gd")
 const Main=preload("res://game/main.gd")
 const Health=preload("res://game/runtime_health.gd")
 const C=preload("res://game/content.gd")
@@ -83,6 +84,37 @@ func _run()->void:
 	check(world._safe_rendering and world._fog.material==null and world._fog_material==null,"no screen-copy post-processing")
 	check(world._gate_lights.is_empty() and world._scene_lights.is_empty() and world._spell_lights.is_empty() and world._motes==null,"one dynamic torch light only")
 	var stream:AudioStream=main.audio._music.stream
+	# Personal requests are presented by the existing dialogue and journal UI.
+	m._destination("village",C.MAPS.village.start)
+	var offer:=R.offer_ids(C.MAPS.village,int(m.state.player.worldDay))
+	check(not offer.is_empty(),"personal requests in the opening village")
+	var resident:Dictionary=m._find_id(m.state.npcs,offer[0])
+	var reached:=false
+	for d in [Vector2i.RIGHT,Vector2i.LEFT,Vector2i.DOWN,Vector2i.UP]:
+		var q:Vector2i=R.point(resident)+d
+		if m._walkable(q) and not m._occupied(q):
+			m.state.player.x=q.x;m.state.player.y=q.y;reached=true;break
+	check(reached and m.talk(resident.id) and m.state.notice!=null,"native request dialogue")
+	main._process(.12)
+	await process_frame
+	check(main.ui.is_modal_open(),"resident dialogue visible")
+	if m.state.notice.kind=="era_social":main.ui._command("dialogue_choice","request_view")
+	check(m.state.notice.kind=="resident_request","resident request panel")
+	main.ui._command("dialogue_choice","request_accept")
+	check(not R.active(m.state.player,C.MAPS).is_empty() and m.state.player.trackedQuest=="resident","native request action")
+	main.ui._command("dialogue_choice","request_leave")
+	main._process(.12)
+	await process_frame
+	main.ui.toggle_panel("map")
+	await process_frame
+	check(main.ui.is_planner_open(),"native request atlas")
+	main.ui._close_panel()
+	m.talk(resident.id)
+	if m.state.notice.kind=="era_social":main.ui._command("dialogue_choice","request_view")
+	main.ui._command("dialogue_choice","request_abandon")
+	check(R.active(m.state.player,C.MAPS).is_empty(),"abandon from existing dialog")
+	main._process(.12)
+	await process_frame
 	# Exercise an actual strike and warning release on the native renderer.
 	m._destination("cave",C.MAPS.cave.start)
 	var p:Dictionary=m.state.player

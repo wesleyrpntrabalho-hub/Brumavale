@@ -29,6 +29,7 @@ const GOLD := Color("f0c689")
 const COPPER := Color("a38359")
 const BORDER := Color("637167")
 const PANEL := Color("1a232a")
+const Residents=preload("res://game/resident_life.gd")
 const Age=preload("res://game/age_rules.gd")
 const Politics=preload("res://game/frontier_sim.gd")
 const Chronicle=preload("res://game/world_chronicle.gd")
@@ -1414,7 +1415,7 @@ func _refresh_panel() -> void:
 		"inventory":
 			signature += str([player.get("inventory"), player.get("equipment"), player.get("gold"),player.get("refinements"),player.get("quality"),player.get("affixes"),player.get("setCounts"),_state.mapId,_inventory_filter,player.get("selectedRune"),player.get("afflictions"),player.get("torchLit"),ceili(float(player.get("torchTime",0))),ceili(float(_state.get("cooldowns",{}).get("healthPotion",0))),ceili(float(_state.get("cooldowns",{}).get("manaPotion",0)))])
 		"journal":
-			signature += str([quest, log, _state.get("mapId"), player.get("inventory"),player.get("exploration"),player.get("sideQuests"),player.get("localReputation"),_adventure_signature(player),player.get("adventure",{}).get("history"),player.get("trackedQuest"),player.get("level"),player.get("discovered"),_journal_filter])
+			signature += str([quest, log, _state.get("mapId"), player.get("inventory"),player.get("exploration"),player.get("sideQuests"),player.get("localReputation"),_adventure_signature(player),player.get("adventure",{}).get("history"),player.get("trackedQuest"),player.get("level"),player.get("discovered"),player.get("residentRequests"),_journal_filter])
 		"adventures":
 			signature += str([_adventure_signature(player),player.get("adventure",{}).get("history"),player.get("adventure",{}).get("regions"),_state.mapId,player.get("trackedQuest")])
 		"identity":
@@ -1422,7 +1423,7 @@ func _refresh_panel() -> void:
 		"skills":
 			signature += str([player.get("level"),player.get("mastery"),player.get("masteryPractice"),player.get("techniquePractice"),player.get("advancedPractice"),player.get("passivePractice"),player.get("skills"),player.get("equipment"),player.get("selectedSkill"),player.get("passives"),player.get("advancedRanks"),player.get("advancedBranch"),player.get("disciplines"),player.get("discipline"),player.get("lineageMastery"),player.get("exploration",{}).get("flags"),ceili(float(_state.get("cooldowns",{}).get("formReady",0))),_state.mapId,_state.get("classCooldowns",{}).values().any(func(cd):return float(cd)>0),float(_state.get("cooldowns",{}).get("combat",0))>0])
 		"map":
-			signature += str([_state.mapId,player.x,player.y,player.get("exploration"),_state.get("adventureSites"),player.get("trackedQuest"),quest,player.get("inventory"),player.get("sideQuests"),player.get("cityQuests"),player.get("level")])
+			signature += str([_state.mapId,player.x,player.y,player.get("exploration"),_state.get("adventureSites"),player.get("trackedQuest"),quest,player.get("inventory"),player.get("sideQuests"),player.get("cityQuests"),player.get("residentRequests"),player.get("level")])
 		"professions":
 			signature += str([_state.mapId,player.get("professions"),player.get("inventory"),player.get("gold"),_recipe_filter])
 		"factions":
@@ -1447,7 +1448,7 @@ func _refresh_panel() -> void:
 		"mysteries":
 			signature+=str([player.get("exploration",{}).get("flags"),player.get("mysteryLocks"),_state.mapId,Mysteries.now(player)])
 		"world":
-			signature += str([Calendar.slot(player),_state.mapId,player.get("discovered"),player.get("chronicle"),player.get("politics"),player.get("era"),Age.chapter(player)])
+			signature += str([Calendar.slot(player),_state.mapId,player.get("discovered"),player.get("chronicle"),player.get("politics"),player.get("era"),player.get("residentRequests"),int(float(player.get("worldMinutes",480))/60),Age.chapter(player)])
 		"relics":
 			signature += str([player.get("lootDiscoveries"),player.get("inventory"),player.get("equipment"),player.get("exploration"),player.get("level")])
 		"bestiary":
@@ -2921,6 +2922,24 @@ func _render_world_calendar(player:Dictionary)->void:
 		var body:=_entry_body(_panel_body,GOLD if offset==0 else Color("899678"))
 		body.add_child(_wrap(("AGORA · " if offset==0 else "")+Calendar.period_name(player,offset),14,GOLD))
 		body.add_child(_wrap(Calendar.summary(map,player,offset),14))
+	if Residents.settlement(map):
+		_panel_body.add_child(_wrap("VIDA DA CIDADE",16,GOLD))
+		_panel_body.add_child(_wrap(Residents.news(map,player),14))
+		var clock:=int(player.get("worldMinutes",480))
+		_panel_body.add_child(_wrap("Hora local: %02d:%02d"%[clock/60,clock%60],14,GOLD))
+		for npc in _state.get("npcs",map.npcs):
+			if npc.get("kind")!="merchant":continue
+			_panel_body.add_child(_wrap(npc.name+" · "+("Aberto" if Residents.shop_open(npc,player) else "Fechado")+" · "+Residents.shop_hours(npc),13,QUIET))
+		var request:=Residents.active(player,Content.MAPS)
+		if not request.is_empty():
+			var card:=_entry_body(_panel_body,GOLD)
+			card.add_child(_wrap(request.title+" · "+Content.MAPS[request.map].name,16,GOLD))
+			card.add_child(_wrap(Residents.hint(request,player,Content.ITEMS),14))
+			card.add_child(_button("Rastrear pedido",_command.bind("track_quest","resident"),34))
+		elif int(player.get("residentRequests",{}).get("done",{}).get(map.id,0))==int(player.worldDay):
+			_panel_body.add_child(_wrap("Pedido comunitário de hoje concluído.",13,QUIET))
+		else:
+			_panel_body.add_child(_wrap("Procure moradores com ! dourado para ajudar a comunidade. Os pedidos são renovados ao amanhecer.",13,QUIET))
 	_panel_body.add_child(_wrap("LEGADO · TERRAS ALÉM-MAR",16,GOLD))
 	var chapter:int=Age.chapter(player)
 	var progress:Array=["Nível 45 necessário para embarcar no Porto.","Vença os guardiões de Aurélia e Saffra.","Derrote o Oráculo no Conclave das Âncoras.","Escolha o destino das âncoras na Mesa do Tratado.","Legado concluído."]

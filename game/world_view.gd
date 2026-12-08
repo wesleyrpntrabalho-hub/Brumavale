@@ -1,5 +1,6 @@
 extends Node2D
 
+const Residents=preload("res://game/resident_life.gd")
 const Motion=preload("res://game/actor_motion.gd")
 const Evolution=preload("res://game/lineage_advancement.gd")
 const TILE := 16
@@ -73,6 +74,7 @@ var _hero_textures: Dictionary = {}
 var _hero_texture_order: Array[String] = []
 var _movement: Dictionary = {}
 var _motion_cues:Dictionary={}
+var _speech_count:=0
 var _actors: Array[Dictionary] = []
 var _state: Dictionary = {}
 var _ambient: CanvasModulate
@@ -898,6 +900,7 @@ func _draw_labels()->void:
 
 func _draw_foreground() -> void:
 	_world_labels.clear()
+	_speech_count=0
 	_text_layer.queue_redraw()
 	if not _map_id.is_empty():
 		for gate in CONTENT.MAPS[_map_id].exits:
@@ -1132,12 +1135,27 @@ func _draw_npc(foot: Vector2, npc: Dictionary,frame:int=0,pose:Dictionary={}) ->
 		var font:=ThemeDB.fallback_font
 		var name:String=str(npc.name)
 		_world_string(font,foot-Vector2(65,38),name,HORIZONTAL_ALIGNMENT_CENTER,130,10,Color("#e9d5ac"))
-	if npc.get("ambient_resident",false): return
+	if npc.get("ambient_resident",false):
+		var distance:int=Residents.dist(Residents.point(nearby_player),Residents.point(npc))
+		var marker:String="!" if npc.get("alert",false) else str(npc.get("requestMark",""))
+		if not marker.is_empty():
+			var badge:=foot-Vector2(0,30)
+			var hue:=Color("#f18f79") if npc.get("alert",false) else Color("#f2d18f")
+			_overlay.draw_rect(Rect2(badge-Vector2(5,7),Vector2(10,12)),Color("#151e24ed"))
+			_world_string(ThemeDB.fallback_font,badge+Vector2(-5,2),marker,HORIZONTAL_ALIGNMENT_CENTER,10,9,hue)
+		# One speaker at a time per pair; at most two readable lines nearby.
+		if npc.has("socialWith") and distance>2 and distance<7 and _speech_count<2:
+			var first:bool=str(npc.id)<str(npc.socialWith)
+			if first==(int(float(_state.get("time",0))/2.5)%2==0):
+				_speech_count+=1
+				var line:String=str(npc.get("socialLine",""))
+				_world_string(ThemeDB.fallback_font,foot+Vector2(-67,-40),line,HORIZONTAL_ALIGNMENT_CENTER,134,8,Color("#e1d6ba"))
+		return
 	if npc.has("city_role"):
 		var badge:=foot-Vector2(0,31)
 		_overlay.draw_rect(Rect2(badge-Vector2(7,7),Vector2(14,12)),Color("#151e24ed"))
 		_overlay.draw_rect(Rect2(badge-Vector2(7,7),Vector2(14,12)),Color(npc.color),false,1)
-		_world_string(ThemeDB.fallback_font,badge+Vector2(-3,2),"$" if merchant else ("!" if npc.has("localquest") and _state.get("player",{}).get("cityQuests",{}).get(npc.localquest,{}).get("stage")!="complete" else "i"),HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color(npc.color))
+		_world_string(ThemeDB.fallback_font,badge+Vector2(-3,2),("$" if Residents.shop_open(npc,nearby_player) else "×") if merchant else ("!" if npc.has("localquest") and _state.get("player",{}).get("cityQuests",{}).get(npc.localquest,{}).get("stage")!="complete" else "i"),HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color(npc.color))
 		return
 	var stage: String = _state.get("quest", {}).get("stage", "available")
 	if npc.id == "elder" and stage == "complete":
@@ -1176,7 +1194,9 @@ func _draw_npc(foot: Vector2, npc: Dictionary,frame:int=0,pose:Dictionary={}) ->
 	elif npc.id=="elder" and ((quest.get("stage")=="hunt" and quest.get("kills",0)>=3) or (quest.get("stage")=="warden" and player.get("inventory",{}).has("relic"))):
 		gold=Color("#9ce5a2")
 		marker="?"
-	if merchant:
+	if merchant and not Residents.shop_open(npc,player):
+		_world_string(ThemeDB.fallback_font,position+Vector2(-3,3),"×",HORIZONTAL_ALIGNMENT_LEFT,-1,10,gold)
+	elif merchant:
 		_overlay.draw_rect(Rect2(position - Vector2(3, 3), Vector2(6, 5)), gold)
 		_overlay.draw_line(position + Vector2(0, -4), position + Vector2(0, 3), Color("#97714d"), 1.0)
 	else:

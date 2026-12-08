@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.54.0: Animação e combate visual
+# BRUMAVALE — 1.55.0: Vida nas cidades
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.55.0 — Vida nas cidades
+
+- Moradores com destinos de trabalho, descanso, ronda e encontros associados a marcos reais; deslocamento em quadrículas com busca local limitada, reservando vias, saídas e NPCs essenciais.
+- Conversas em pares, frente a frente, sobre clima, suprimentos, reputação e notícias da cidade. Moradores procuram abrigo diante de perigo e guardas entram em alerta. Simulação ativa apenas na região visitada.
+- Horários de comércio por ofício; o balcão permanece identificável quando fechado, e estalagens e atendimento médico funcionam 24h. Sessões de compra iniciadas podem terminar.
+- Até três ofertas pessoais por cidade a cada dia simulado: entregar materiais, conferir um marco ou conversar com outro morador. Um pedido ativo por personagem, uma recompensa por cidade/dia, prazo de dois dias seguintes, confiança e modesta recompensa. Diário e Atlas rastreiam o objetivo real; escolhas ficam no save v14.
+- Nenhum novo botão no HUD, nenhuma mudança no combate, nos mapas ou em missões existentes. IA de moradores distribuída em pequenos lotes e avisos visuais limitados no Android.
 
 ## 1.54.0 — Animação e combate visual
 

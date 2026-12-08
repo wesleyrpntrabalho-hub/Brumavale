@@ -139,7 +139,7 @@ jobs:
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
           for attempt in 1 2 3; do
-            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.54.0 • Animação e combate visual • conteúdo $REVISION" --notes "Atualização 1.54.0: caminhada e respiração, ataques e conjuração animados, armas articuladas, antecipação e reação das criaturas, queda ao morrer, cura e impactos elementais. Dimensões originais, perfil Android, regras de combate, controles e saves v14 preservados." --latest && exit 0
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.55.0 • Vida nas cidades • conteúdo $REVISION" --notes "Atualização 1.55.0: rotinas por profissão, conversas reais, rondas, abrigos em perigo, horários comerciais e pedidos pessoais rastreados pelo Diário e Atlas. Controles, combate, mapas, missões originais e saves v14 preservados." --latest && exit 0
             echo "Release publishing attempt $attempt failed; retrying."
             sleep $((attempt * 5))
           done

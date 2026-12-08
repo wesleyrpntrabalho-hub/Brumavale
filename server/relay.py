@@ -184,7 +184,9 @@ class Relay:
         if self.connections >= MAX_CONNECTIONS:
             return web.Response(status=503, text="Servidor cheio.")
         self.connections += 1
-        ws = web.WebSocketResponse(heartbeat=20, timeout=1.0, max_msg_size=MAX_FRAME, compress=False)
+        # A host whose TCP transport vanished behind a proxy must not
+        # strand visitors. Detect a missing pong in ~15 seconds.
+        ws = web.WebSocketResponse(heartbeat=10, timeout=1.0, max_msg_size=MAX_FRAME, compress=False)
         player = None
         try:
             await ws.prepare(request)

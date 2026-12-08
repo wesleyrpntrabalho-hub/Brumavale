@@ -2,6 +2,7 @@ extends RefCounted
 ## Original high-resolution presentation. Logical tile sizes and collision
 ## remain owned by Content and the original TileMapLayer, never by artwork.
 const C = preload("res://game/content.gd")
+const ArtDirection=preload("res://game/art_direction.gd")
 const TERRAIN = preload("res://assets/world/visual/terrain.png")
 const SCENERY = preload("res://assets/world/visual/scenery.png")
 const HEROES = preload("res://assets/world/visual/heroes.png")
@@ -226,12 +227,22 @@ static func _lodge(image:Image,p:Vector2i,style:String)->void:
 	image.fill_rect(Rect2i(p+Vector2i(9,17),Vector2i(3,3)),Color(palette[1]))
 	image.fill_rect(Rect2i(p+Vector2i(22,17),Vector2i(3,3)),Color(palette[1]))
 
-static func terrain_image(map: Dictionary, area := Rect2i(), pixels_per_tile:int=32) -> Image:
+static func terrain_image(map: Dictionary, area := Rect2i(), pixels_per_tile:int=32,reworked:bool=true) -> Image:
 	if area.size == Vector2i.ZERO:
 		area = Rect2i(0, 0, map.width, map.height)
 	if _tile_source == null:
 		_tile_source = TERRAIN.get_image()
 		_prepare_ground_shadows()
+	if reworked and ArtDirection.active(map.id,"modern"):
+		if pixels_per_tile==16:
+			var compact:=Image.create(area.size.x*16,area.size.y*16,false,Image.FORMAT_RGBA8)
+			for offset in range(0,area.size.y,4):
+				var height:=mini(4,area.size.y-offset)
+				var strip:=ArtDirection.paint(map,Rect2i(area.position+Vector2i(0,offset),Vector2i(area.size.x,height)))
+				strip.resize(area.size.x*16,height*16,Image.INTERPOLATE_NEAREST)
+				compact.blit_rect(strip,Rect2i(Vector2i.ZERO,strip.get_size()),Vector2i(0,offset*16))
+			return compact
+		return ArtDirection.paint(map,area)
 	if pixels_per_tile==16:
 		# Paint at original resolution in bounded strips, then sample exactly
 		# as NEAREST on a full chunk would. Peak CPU image storage is much
@@ -249,6 +260,7 @@ static func terrain_image(map: Dictionary, area := Rect2i(), pixels_per_tile:int
 static func trim_caches()->void:
 	# Regional artwork is reproducible; keep only the shared atlas/shadows.
 	_architecture_cache.clear()
+	ArtDirection.clear_terrain_cache()
 
 
 const MATERIAL_ACCENTS={

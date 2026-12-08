@@ -67,6 +67,21 @@ func _run()->void:
 		check(main.ui.is_planner_open(),"atlas reopens after releasing controls")
 		main.ui._close_panel()
 		await process_frame
+	# Real menu commands modify local visual settings without touching progress.
+	var progress:Dictionary=m.save()
+	main.ui.toggle_panel("settings")
+	await process_frame
+	main.handle_action("graphics_art","economy")
+	check(world.art_mode=="economy" and world.terrain_resolution()==16,"economical art profile")
+	main.handle_action("graphics_art","classic")
+	check(world.art_mode=="classic" and world.terrain_resolution()==16,"legacy presentation fallback")
+	main.handle_action("graphics_art","modern")
+	check(world.art_mode=="modern" and world.terrain_resolution()==32 and world.chunk_span()==12,"dense bounded new art")
+	main.handle_action("graphics_zoom",2)
+	check(world.zoom_index==2,"local camera option")
+	main.handle_action("graphics_zoom",1)
+	check(m.save()==progress,"presentation settings preserve progress")
+	main.ui._close_panel()
 	var count_before:int=main._save_count
 	var time_before:float=m.state.time
 	main._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
@@ -210,7 +225,9 @@ func _run()->void:
 				for blood in world._blood: check(not blood.has("node"),"no shader decal churn on Android")
 				for key in world._chunk_nodes:
 					var data:Dictionary=world._chunk_data[key]
-					check(data.texture.get_size()==Vector2(data.rect.size*16) and world._chunk_nodes[key].scale==Vector2(2,2),"lightweight terrain retains coordinates")
+					var density:int=world.terrain_resolution()
+					check(data.texture.get_size()==Vector2(data.rect.size*density) and world._chunk_nodes[key].scale==Vector2.ONE*(32.0/density),"lightweight terrain retains coordinates")
+					check(data.texture.get_width()<=384 and data.texture.get_height()<=384,"bounded Android texture allocation")
 		check(main.audio._music.stream==stream and main.audio._ambiences.is_empty() and main.audio._tracks.is_empty(),"fixed soundtrack across maps")
 		check(main._save_game(),"persistent progress save")
 		var saved:Variant=main._read_save(main.save_path)

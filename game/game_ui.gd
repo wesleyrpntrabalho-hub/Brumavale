@@ -4,6 +4,7 @@ signal playfield_changed(area: Rect2)
 signal action(name: String, payload: Variant)
 
 const Content = preload("res://game/content.gd")
+const ArtDirection=preload("res://game/art_direction.gd")
 const Model = preload("res://game/model.gd")
 const Mysteries = preload("res://game/mystery_rules.gd")
 const Factions = preload("res://game/faction_rules.gd")
@@ -1478,7 +1479,7 @@ func _refresh_panel() -> void:
 		"appearance":
 			signature += str([player.get("avatar"),_state.mapId])
 		"settings":
-			signature += str([_state.get("muted",false),player.get("autoLoot",true)])
+			signature += str([_state.get("muted",false),player.get("autoLoot",true),_state.get("artMode","modern"),_state.get("zoomIndex",1)])
 	if signature == _pane_signature:
 		return
 	_pane_signature = signature
@@ -1533,6 +1534,14 @@ func _refresh_panel() -> void:
 			_render_appearance(player)
 		"settings":
 			_panel_body.add_child(_label("Versão de conteúdo "+Content.CONTENT_VERSION,15,GOLD,true))
+			_panel_body.add_child(_label("Apresentação gráfica",14,GOLD,true))
+			var art_mode:String=str(_state.get("artMode","modern"))
+			var current:int=maxi(0,ArtDirection.MODES.find(art_mode))
+			var next_art:String=ArtDirection.MODES[(current+1)%ArtDirection.MODES.size()]
+			_panel_body.add_child(_button("Arte: "+str(ArtDirection.MODE_LABELS.get(art_mode,"Detalhada")),_command.bind("graphics_art",next_art)))
+			var zoom:int=clampi(int(_state.get("zoomIndex",1)),0,2)
+			_panel_body.add_child(_button("Câmera: "+str(ArtDirection.ZOOM_LABELS[zoom]),_command.bind("graphics_zoom",(zoom+1)%3)))
+			_panel_body.add_child(_wrap("Nova arte na Vila do Vale e na Mina do Breu. Econômica reduz a resolução do terreno; Clássica restaura a apresentação anterior. Não altera seu personagem nem seu progresso.",12,QUIET))
 			_panel_body.add_child(_button("Saque automático: ATIVADO" if player.get("autoLoot",true) else "Saque automático: DESATIVADO",_command.bind("toggle_auto_loot")))
 			_panel_body.add_child(_wrap("Ouro e itens de monstros derrotados vão direto para a mochila quando ativado.",13,QUIET))
 			_panel_body.add_child(_button("Talentos e maestrias",toggle_panel.bind("skills")))

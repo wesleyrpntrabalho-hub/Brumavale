@@ -43,7 +43,7 @@ jobs:
         run: |
           mkdir -p dist
           if command -v xvfb-run >/dev/null && command -v xauth >/dev/null; then
-            LIBGL_ALWAYS_SOFTWARE=1 timeout 90 xvfb-run -a -s "-screen 0 1280x800x24" godot --audio-driver Dummy --rendering-method gl_compatibility --script tests/render_visuals.gd
+            LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s "-screen 0 1280x800x24" godot --audio-driver Dummy --rendering-method gl_compatibility --script tests/render_visuals.gd
             XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s "-screen 0 800x1280x24" godot --audio-driver Dummy --rendering-method gl_compatibility --script tests/test_runtime.gd
           else
             echo "Software display unavailable; headless visual tests passed."
@@ -129,6 +129,7 @@ jobs:
             dist/Brumavale-Windows.zip
             dist/brumavale.pck
             dist/brumavale-update.json
+            dist/*.png
           if-no-files-found: error
       - name: Publish versioned release
         env:
@@ -136,11 +137,11 @@ jobs:
         run: |
           cp assets/world/visual/equipment.png dist/Brumavale-Equipamentos.png
           files=(dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk dist/Brumavale-Windows.zip)
-          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png Brumavale-Vila-Mobile.png Brumavale-Arvendal.png Brumavale-Drakhar.png Brumavale-Animacao.png Brumavale-Equipamentos.png; do
+          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png Brumavale-Vila-Mobile.png Brumavale-Arvendal.png Brumavale-Drakhar.png Brumavale-Animacao.png Brumavale-Equipamentos.png Brumavale-Vila-Antes-Depois.png Brumavale-Mina-Antes-Depois.png Brumavale-Vila-Modernizada.png Brumavale-Mina-Modernizada.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
           for attempt in 1 2 3; do
-            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.60.0 • Identidade e combate • conteúdo $REVISION" --notes "Atualização cumulativa 1.56–1.60: 194 novos ícones individuais, 120 perfis de armas, assinaturas lendárias, combate tático, texturas e atmosfera regionais, 192 poses de criaturas e chefes, áudio elemental e melhorias de desempenho. Controles, loot automático, mapas, missões originais e saves v14 preservados." --latest && exit 0
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.62.0 • Nova direção de arte • conteúdo $REVISION" --notes "Atualização cumulativa 1.61–1.62: motor de apresentação com profundidade, câmera suave, zoom e armaduras direcionais; Vila do Vale e Mina do Breu reconstruídas visualmente com pixel art original, 16 materiais, 16 objetos, 16 construções completas e 24 poses de criaturas da Mina. Compare os PNGs Antes-Depois: esquerda clássica, direita nova. Escolha arte detalhada, econômica ou clássica no menu. Controles, combate, loot automático, mapas, missões e saves v14 preservados. Multiplayer sem alterações." --latest && exit 0
             echo "Release publishing attempt $attempt failed; retrying."
             sleep $((attempt * 5))
           done

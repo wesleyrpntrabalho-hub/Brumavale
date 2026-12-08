@@ -222,8 +222,62 @@ func _render_profile(mobile:bool) -> void:
 	main.queue_free()
 	await process_frame
 
+
+# Same save, camera, location, time and simulated Android profile. The
+# only changed variable is the art mode; no mock composition is used.
+func _compare_scene(label:String)->void:
+	main.world.set_art_mode("classic")
+	var old:Image=await _capture()
+	main.world.set_art_mode("modern")
+	var fresh:Image=await _capture()
+	old.convert(Image.FORMAT_RGBA8)
+	fresh.convert(Image.FORMAT_RGBA8)
+	var strip:=Image.create(old.get_width()*2,old.get_height(),false,Image.FORMAT_RGBA8)
+	strip.blit_rect(old,Rect2i(Vector2i.ZERO,old.get_size()),Vector2i.ZERO)
+	strip.blit_rect(fresh,Rect2i(Vector2i.ZERO,fresh.get_size()),Vector2i(old.get_width(),0))
+	check(strip.save_png("res://dist/Brumavale-"+label+"-Antes-Depois.png")==OK,"save actual before/after "+label)
+	check(fresh.save_png("res://dist/Brumavale-"+label+"-Modernizada.png")==OK,"save new art "+label)
+	var delta:=0.0
+	var count:=0
+	for y in range(int(old.get_height()*.29),int(old.get_height()*.75),4):
+		for x in range(12,old.get_width()-12,4):
+			var a:=old.get_pixel(x,y)
+			var b:=fresh.get_pixel(x,y)
+			delta+=(absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b))/3.0
+			count+=1
+	delta/=maxi(1,count)
+	print("ART COMPARISON ",label,": mean RGB difference ",delta)
+	check(delta>=.035,"substantial visual difference "+label)
+
+func _compare_art()->void:
+	root.size=Vector2i(420,800)
+	main=Main.new()
+	main.world._mobile_rendering=true
+	main.world._safe_rendering=true
+	main.save_path="user://brumavale-art-preview.json"
+	root.add_child(main)
+	main.set_process(false)
+	main.audio.muted=true
+	main._start_game({"name":"Ari","classId":"guardian"})
+	main.world.set_zoom_index(1)
+	var p:Dictionary=main.model.state.player
+	p.worldMinutes=660
+	# Existing village path by the chapel and shops.
+	p.x=14;p.y=14
+	main.world._movement.clear()
+	await _compare_scene("Vila")
+	main.model._destination("cave",{"x":18,"y":12})
+	p.worldMinutes=480
+	main.model._add_item("torch",1)
+	check(main.model.toggle_torch(),"light cave for art comparison")
+	await _compare_scene("Mina")
+	DirAccess.remove_absolute(main.save_path)
+	main.queue_free()
+	await process_frame
+
 func _run() -> void:
 	await _render_profile(false)
 	await _render_profile(true)
+	await _compare_art()
 	print("BRUMAVALE RENDER: ", "OK" if failures==0 else "%d failures" % failures)
 	quit(0 if failures==0 else 1)

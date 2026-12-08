@@ -20,6 +20,7 @@ const DIRECTIONS := {
 }
 
 var save_path := "user://brumavale-save.json"
+const GRAPHICS_PREFS="user://brumavale-graphics.cfg"
 var model = Model.new()
 var world = WorldView.new()
 var ui = GameUI.new()
@@ -74,9 +75,13 @@ func _ready() -> void:
 	network.name = "Coop"
 	add_child(network)
 	add_child(audio)
+	var graphics:=ConfigFile.new()
+	if graphics.load(GRAPHICS_PREFS)==OK:
+		world.set_art_mode(str(graphics.get_value("graphics","art","modern")))
+		world.set_zoom_index(int(graphics.get_value("graphics","zoom",1)))
 	add_child(world)
 	model.terrain_override = world.is_walkable
-	ui.avatar_texture_provider = world.avatar_texture
+	ui.avatar_texture_provider = world.display_avatar_texture
 	ui.action.connect(handle_action)
 	ui.playfield_changed.connect(world.set_playfield)
 	var interface_layer := CanvasLayer.new()
@@ -152,6 +157,8 @@ func _process(delta: float) -> void:
 
 
 func _update_hud(state:Dictionary,force:bool=false)->void:
+	state["artMode"]=world.art_mode
+	state["zoomIndex"]=world.zoom_index
 	# Simulation and touch commands remain realtime; only expensive HUD
 	# rebuilding (tooltips, quest panel, hotbar labels) is throttled.
 	if not _android_runtime or force or _hud_wait<=0:
@@ -361,6 +368,18 @@ func _start_move(key: Variant, direction: Vector2i) -> void:
 
 
 func handle_action(name: String, payload: Variant = null) -> void:
+	if name in ["graphics_art","graphics_zoom"]:
+		if name=="graphics_art":world.set_art_mode(str(payload))
+		else:world.set_zoom_index(int(payload))
+		var config:=ConfigFile.new()
+		config.set_value("graphics","art",world.art_mode)
+		config.set_value("graphics","zoom",world.zoom_index)
+		config.save(GRAPHICS_PREFS)
+		if _playing:
+			if network.mode=="client" and not network.snapshot.is_empty():world._update_view(network.snapshot,0.0)
+			else:world.update_world(model,0.0)
+			_update_hud(network.snapshot if network.mode=="client" and not network.snapshot.is_empty() else model.state,true)
+		return
 	if _android_runtime and name!="copy_diagnostics":_last_runtime_action=name
 	if name=="copy_diagnostics":
 		DisplayServer.clipboard_set(_health.report())

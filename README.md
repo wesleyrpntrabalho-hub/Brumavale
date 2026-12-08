@@ -1,6 +1,13 @@
-# BRUMAVALE — 1.60.0: Identidade e combate
+# BRUMAVALE — 1.62.0: Nova direção de arte
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.61.0–1.62.0 — Nova direção de arte
+
+- **1.61 — Motor de apresentação:** desenho de objetos separado das quadrículas de colisão, ordenação por profundidade, sombras de contato, vegetação com transparência quando cobre o viajante, câmera suave com três distâncias. Doze poses direcionais do personagem e quatro famílias de vestimentas com quatro vistas cada; armaduras vestidas no corpo em vez de ícones sobrepostos. Mantém a personalização e as características raciais.
+- **1.62 — Vila do Vale e Mina do Breu:** arte original em pixel art detalhada, 16 materiais de terreno, 16 objetos de cenário, 16 construções inteiras na Vila sobre seus blocos originais, seis espécies da Mina com quatro poses cada. Materiais contínuos entre blocos; telhados, poço, mercado, rochas, cristais e estruturas da mina.
+- **Menu → Configurações:** arte detalhada (padrão), econômica ou clássica, além de três distâncias de câmera. Android usa texturas de até 384 × 384 por bloco e mantém os limites de luzes, sombras e cache. A arte clássica é a alternativa para aparelhos menos potentes.
+- Os terrenos das demais regiões continuam com sua arte anterior; a apresentação dos humanoides é global. Não altera combate, rotas, NPCs, missões, loot automático, HUD, saves v14 ou multiplayer. As imagens comparativas da versão são capturadas pelo jogo real com os mesmos locais, horários e câmera.
 
 ## 1.56.0–1.60.0 — Identidade visual e jogabilidade
 

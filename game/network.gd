@@ -2,6 +2,9 @@ extends Node
 ## Cooperação direta ou sala privada por relay WSS. O anfitrião é a autoridade.
 const PORT := 24520
 const PROTOCOL := 163
+# The deployed relay accepts named class actions. Reserved control tokens
+# extend that existing envelope without changing the relay protocol.
+const DODGE_WIRE={"@dodge:auto":null,"@dodge:up":Vector2i.UP,"@dodge:down":Vector2i.DOWN,"@dodge:left":Vector2i.LEFT,"@dodge:right":Vector2i.RIGHT}
 const DEFAULT_RELAY := "" # The trusted public directory is updated only after a verified deployment.
 const DIRECTORY_URL := "https://raw.githubusercontent.com/wesleyrpntrabalho-hub/Brumavale/main/docs/online-server.json"
 const RELAY_PREFS := "user://brumavale-online.cfg"
@@ -272,12 +275,14 @@ func _online_packet(packet:PackedByteArray)->void:
 		if kind==1 and value is Dictionary:_add_guest(id,value)
 		elif kind==2 and value is Array and value.size()==2 and value[0] is String:
 			var payload:Variant=value[1]
-			if value[0] in ["move","touch"] or (value[0]=="dodge" and payload!=null):
+			if value[0]=="class_skill" and payload is String and DODGE_WIRE.has(payload):
+				_apply_command(id,"dodge",DODGE_WIRE[payload])
+				return
+			if value[0] in ["move","touch"]:
 				if not payload is Array or payload.size()!=2:return
 				if not payload[0] is float or not payload[1] is float or absf(payload[0])>10000 or absf(payload[1])>10000:return
 				if payload[0]!=floorf(payload[0]) or payload[1]!=floorf(payload[1]):return
 				payload=Vector2i(int(payload[0]),int(payload[1]))
-				if value[0]=="dodge" and not payload in M.DIRECTIONS:return
 			_apply_command(id,value[0],payload)
 	elif mode=="client" and id==_online_id and kind in [3,4]:
 		var raw:=body.decompress_dynamic(MAX_STATE,FileAccess.COMPRESSION_GZIP)
@@ -511,6 +516,11 @@ func send(name: String, payload: Variant = null) -> void:
 		_input_wait = 0.15
 	if transport=="online":
 		var value:Variant=[payload.x,payload.y] if payload is Vector2i else payload
+		if name=="dodge":
+			var token:Variant=DODGE_WIRE.find_key(payload)
+			if token==null:return
+			name="class_skill"
+			value=token
 		_send_online(2,1,JSON.stringify([name,value]).to_utf8_buffer())
 	else:command.rpc_id(1,name,payload)
 

@@ -347,6 +347,7 @@ func cast_class_skill(id:String)->bool:
 		var healed:int=mini(_player.maxHp-_player.hp,maxi(1,roundi(_player.maxHp*float(data.heal))))
 		_player.hp+=healed
 		_effect("heal",_player,"+%d"%healed)
+		_tag_motion(state.effects[-1],"hero","heal",_player,_player)
 		if healed>0 and (id!=Evolution.HEAL_ID or _lineage_threat(_player)):
 			_practice_passive("arcane")
 			if Evolution.staff_equipped(_player):_practice_mastery("staff")
@@ -360,6 +361,7 @@ func cast_class_skill(id:String)->bool:
 	var center:Vector2i=_point(_player) if data.get("self_area",false) else _point(enemy)
 	if data.get("racial",false) or _player.avatar.classId=="mystic" or data.element=="earth":
 		state.effects.append({"kind":"rune_burst","element":data.element,"x":center.x,"y":center.y,"originX":_player.x,"originY":_player.y,"ttl":0.5,"area":int(data.get("area",0)),"text":""})
+		_tag_motion(state.effects[-1],"hero","cast",_player,{"x":center.x,"y":center.y})
 	else:
 		_strike_effect(enemy,"ability")
 		if data.id=="whirl":_effect("blast",_player)
@@ -991,11 +993,28 @@ func _effect(kind: String, position: Dictionary, value: Variant = "") -> void:
 	state.effects.append({"kind": kind, "x": position.x, "y": position.y, "text": str(value), "ttl": 0.84})
 
 
+# Transient visual cues: represented only in state.effects, never in v14 saves.
+func _tag_motion(effect:Dictionary,key:String,action:String,source:Dictionary,target:Dictionary)->void:
+	var direction:=Vector2(float(target.get("x",source.x))-float(source.x),float(target.get("y",source.y))-float(source.y)).normalized()
+	effect.motionActor=key
+	effect.motionAction=action
+	effect.motionDuration=effect.ttl
+	effect.motionDX=direction.x
+	effect.motionDY=direction.y
+
+
+func _motion_effect(key:String,action:String,source:Dictionary,target:Dictionary,duration:float)->void:
+	var cue:Dictionary={"kind":"motion","x":source.x,"y":source.y,"ttl":duration,"text":""}
+	_tag_motion(cue,key,action,source,target)
+	state.effects.append(cue)
+
+
 func _strike_effect(enemy: Dictionary, kind: String) -> void:
 	state.effects.append({
 		"kind": kind, "x": enemy.x, "y": enemy.y, "text": "", "ttl": 0.25,
 		"originX": _player.x, "originY": _player.y, "classId": _player.combatClass,"weaponId":_player.equipment.weapon,
 	})
+	_tag_motion(state.effects[-1],"hero","shot" if _player.combatClass=="scout" else ("cast" if _player.combatClass=="mystic" else "strike"),_player,enemy)
 
 
 func _update_stats() -> void:
@@ -1659,6 +1678,11 @@ func _damage_enemy(enemy: Dictionary, amount: int, kind: String, element: String
 		if multiplier>1.05: label += " ↑"
 		elif multiplier<0.95: label += " ↓"
 		state.effects.append({"kind":kind,"element":element,"x":enemy.x,"y":enemy.y,"text":label,"ttl":0.84})
+	if amount>0:
+		state.effects[-1].hurtActor="enemy:"+str(enemy.id)
+		if enemy.hp==0:
+			state.effects[-1].fallenType=str(enemy.get("art_type",enemy.type))
+			state.effects[-1].fallenFacing=str(enemy.get("facing","down"))
 	# Visual-only blood metadata. Stone, constructs and spectral enemies shed no blood.
 	if amount > 0 and not enemy.type in ["sentinel","warden","runeguard","colossus","shade","eclipse_guard","crystal_crawler","magma_colossus","ice_golem","echo_sprite","echo_guard","echo_keeper","ember_golem","archive_wisp","star_sentry","bone_sentinel","glacial_colossus","wandering_skeleton","chained_wraith","undead_lich"]:
 		_mark_blood(1.0 if enemy.hp == 0 else 0.65)
@@ -1675,6 +1699,7 @@ func _basic_attack(enemy: Dictionary) -> void:
 	state.cooldowns.attack = _player.attackDelay
 	if _player.combatClass=="mystic":
 		state.effects.append({"kind":"enemy_bolt","element":Classes.attack_element(_player),"x":enemy.x,"y":enemy.y,"originX":_player.x,"originY":_player.y,"ttl":0.3,"area":0,"text":""})
+		_tag_motion(state.effects[-1],"hero","cast",_player,enemy)
 	else:_strike_effect(enemy,"strike")
 	var damage: int = _player.attack + randi_range(0, 3)
 	if randf() < minf(0.50,0.05 + int(_player.passives.get("precision",0)) * 0.03 + float(_player.get("critBonus",0.0))):
@@ -1970,8 +1995,10 @@ func _finish_enemy_cast(enemy:Dictionary)->void:
 				target.hp+=restored
 				enemy.aiTacticUses=int(enemy.get("aiTacticUses",0))+1
 				_effect("heal",target,"+%d"%restored)
+				_motion_effect("enemy:"+str(enemy.id),"cast",enemy,target,.40)
 	elif kind=="raise" and _within_range(_point(enemy),_point(_player),5) and _raise_enemy(enemy):
 		enemy.aiTacticUses=int(enemy.get("aiTacticUses",0))+1
+		_motion_effect("enemy:"+str(enemy.id),"cast",enemy,enemy,.40)
 
 
 # A vanguard moves between the adventurer and the shaman; paired scouts
@@ -2036,6 +2063,7 @@ func _resolve_enemy_warning(enemy:Dictionary,spec:Dictionary,player_pos:Vector2i
 	if kind=="breath" and not ranked:power*=0.70
 	var hit:bool=tiles.any(func(tile):return _point(tile)==player_pos)
 	state.effects.append({"kind":"enemy_impact","tiles":tiles,"x":enemy.warningX,"y":enemy.warningY,"ttl":0.34,"text":"","element":"poison" if kind=="acid" else (Rules.attack_element(enemy.type) if kind=="breath" else "")})
+	_tag_motion(state.effects[-1],"enemy:"+str(enemy.id),"cast" if kind in ["breath","acid","line"] else "strike",enemy,{"x":enemy.warningX,"y":enemy.warningY})
 	AI.clear_warning(enemy)
 	if heavy: enemy.attackWait=1.5
 	if not heavy and ranked:
@@ -2155,6 +2183,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 		if enemy.shotTimer<=0:
 			var hit_tile:=Vector2i(int(enemy.shotX),int(enemy.shotY))
 			state.effects.append({"kind":"enemy_bolt","element":Rules.attack_element(enemy.type),"x":hit_tile.x,"y":hit_tile.y,"originX":enemy.x,"originY":enemy.y,"ttl":0.30,"text":""})
+			_tag_motion(state.effects[-1],"enemy:"+str(enemy.id),"shot",enemy,{"x":hit_tile.x,"y":hit_tile.y})
 			if player_pos==hit_tile and _distance(origin,player_pos)<=reach+1 and _line_of_sight(origin,player_pos):
 				_enemy_hit(enemy,int(spec.damage),false)
 			enemy.attackWait=2.2
@@ -2205,6 +2234,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			if not special and style=="brute" and _begin_enemy_warning(enemy,"heavy",player_pos,0,0.82): return
 			enemy.attackWait=1.50 if int(_terrain.min_level)<=4 and enemy.get("rank","pawn")=="pawn" else 1.12
 			_face(enemy,player_pos)
+			_motion_effect("enemy:"+str(enemy.id),"strike",enemy,_player,.27)
 			_enemy_hit(enemy,spec.damage+randi_range(0,2),false)
 			return
 		# Ranged foes reposition at most once per 3.8 seconds; melee heroes
@@ -2596,6 +2626,8 @@ func _hurt(damage: int, periodic: bool = false, element: String = "") -> void:
 	_player.hp = maxi(0,_player.hp-damage)
 	if element.is_empty(): _effect("hurt",_player,-damage)
 	else: state.effects.append({"kind":"hurt","element":element,"x":_player.x,"y":_player.y,"text":"-%d" % damage,"ttl":0.84})
+	if damage>0:
+		state.effects[-1].hurtActor="hero"
 	if damage > 0 and not periodic:
 		_mark_blood(0.5)
 	if damage>=maxi(8,ceili(_player.maxHp*0.20)) and not periodic and state.cooldowns.guard<=0 and _player.hp>0:
@@ -3006,6 +3038,7 @@ func _ally_support(enemy:Dictionary)->void:
 		_ally_action=3.0
 		_ally_participation[enemy.id]=id
 		state.effects.append({"kind":"strike","x":enemy.x,"y":enemy.y,"text":"","ttl":0.25,"originX":state.ally.x,"originY":state.ally.y,"classId":"scout"})
+		_tag_motion(state.effects[-1],"ally:"+str(state.ally.id),"shot",state.ally,enemy)
 		_damage_enemy(enemy,damage,"damage")
 	elif id=="mira" and r.vigor>=2 and _player.hp*10<_player.maxHp*7:
 		var heal:int=mini(_player.maxHp-_player.hp,mini(3+r.level/2+2*r.weapon,maxi(1,roundi(_player.maxHp*0.08))))
@@ -3650,6 +3683,7 @@ func cast_rune(id: String = "") -> bool:
 	var raw: int = roundi((12.0+_player.level*0.6+int(_player.mastery.staff)*1.0+int(_player.passives.get("arcane",0))*0.8)*float(item.power))+6
 	var position := _point(enemy)
 	state.effects.append({"kind":"rune_burst","element":element,"x":enemy.x,"y":enemy.y,"originX":_player.x,"originY":_player.y,"ttl":0.5,"area":int(item.area),"text":""})
+	_tag_motion(state.effects[-1],"hero","cast",_player,enemy)
 	var hit: int = _element_hit(enemy,raw,"rune",element,true)
 	if int(item.area)>0:
 		for other in state.enemies:
@@ -4740,6 +4774,7 @@ func _tick_racial_companions(dt:float)->void:
 				summon.wait=1.4
 				_face(summon,_point(enemy))
 				state.effects.append({"kind":"strike","x":enemy.x,"y":enemy.y,"originX":summon.x,"originY":summon.y,"classId":"guardian","ttl":0.25,"text":""})
+				_tag_motion(state.effects[-1],str(summon.id),"strike",summon,enemy)
 				_element_hit(enemy,summon.damage,"skill","shadow",false)
 			if state.mapId!=map_id or state.notice!=null:return
 			continue

@@ -160,6 +160,33 @@ func _render_profile(mobile:bool) -> void:
 			check(main.model._begin_enemy_warning(foe,"sweep",hero,2,1.4),"real tactical preview warning")
 			var danger:Image=await _capture()
 			check(danger.save_png("res://dist/Brumavale-Instinto.png")==OK,"save tactical combat preview")
+			# Capture three real frames of the hero's attack. The model has
+			# already resolved damage; advance only the visual TTLs here.
+			var approach:=Vector2i(foe.x,foe.y)
+			var adjacent:=hero
+			for delta in [Vector2i.RIGHT,Vector2i.LEFT,Vector2i.DOWN,Vector2i.UP]:
+				var point:Vector2i=approach+delta
+				if main.model._walkable(point) and not main.model._occupied(point):
+					adjacent=point
+					break
+			if approach.distance_to(adjacent)==1.0:
+				p.x=adjacent.x;p.y=adjacent.y
+				main.world._movement.erase("hero")
+				main.model.state.effects=[]
+				main.model.state.cooldowns.attack=0
+				foe.warning=0.0
+				main.model._basic_attack(foe)
+				check(main.model.state.effects.any(func(e):return e.get("motionActor")=="hero"),"real combat animation preview")
+				var strip:Image
+				for i in 3:
+					if i>0:
+						for e in main.model.state.effects:e.ttl-=.075
+						main.world.update_world(main.model,.075)
+					var moment:Image=await _capture()
+					moment.convert(Image.FORMAT_RGBA8)
+					if i==0:strip=Image.create(moment.get_width()*3,moment.get_height(),false,Image.FORMAT_RGBA8)
+					strip.blit_rect(moment,Rect2i(Vector2i.ZERO,moment.get_size()),Vector2i(i*moment.get_width(),0))
+				check(strip.save_png("res://dist/Brumavale-Animacao.png")==OK,"save gameplay animation strip")
 			main.model.set_auto_loot(false)
 			main.model._damage_enemy(foe,foe.hp,"skill")
 			check(main.model.state.loot[-1].items.has("spoils_caverns_rare"),"guaranteed regional loot in real preview")

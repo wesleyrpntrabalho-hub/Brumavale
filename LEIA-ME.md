@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.53.0: Evolução gráfica
+# BRUMAVALE — 1.54.0: Animação e combate visual
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.54.0 — Animação e combate visual
+
+- Passadas articuladas, transições suaves entre quadrículas, respiração, balanço de roupas, postura de ataque e recuo dos personagens e moradores.
+- Armas acompanham os gestos de ataque, disparo e conjuração; cura universal com animação própria e partículas leves.
+- Criaturas antecipam ataques com o corpo, investem, recuam ao disparar, reagem ao dano e desvanecem ao serem derrotadas. Criaturas de perfil acompanham a direção horizontal; avisos e quadrículas de dano permanecem fixos.
+- Trilhas de projéteis, faíscas, poeira, impactos elementais e cura animados, com partículas e quedas limitadas no Android. Nenhuma textura nova em memória, nenhum nó ou luz adicional.
+- Combate, colisões, economia, missões, controles, loot automático e salvamentos v14 preservados. Animações são apenas apresentação e não mudam ataques, recargas ou dano.
 
 ## 1.53.0 — Evolução gráfica
 

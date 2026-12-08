@@ -135,11 +135,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           files=(dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk dist/Brumavale-Windows.zip)
-          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png Brumavale-Vila-Mobile.png Brumavale-Arvendal.png Brumavale-Drakhar.png; do
+          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png Brumavale-Vila-Mobile.png Brumavale-Arvendal.png Brumavale-Drakhar.png Brumavale-Animacao.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
           for attempt in 1 2 3; do
-            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.53.0 • Evolução gráfica • conteúdo $REVISION" --notes "Atualização 1.53.0: 36 poses de personagens, 228 poses de 57 criaturas, 150 peças de cenário, materiais de arquitetura regional e roupas dos NPCs renovados em pixel art. Dimensões originais, perfil Android, controles, cura universal, loot automático e saves v14 preservados." --latest && exit 0
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.54.0 • Animação e combate visual • conteúdo $REVISION" --notes "Atualização 1.54.0: caminhada e respiração, ataques e conjuração animados, armas articuladas, antecipação e reação das criaturas, queda ao morrer, cura e impactos elementais. Dimensões originais, perfil Android, regras de combate, controles e saves v14 preservados." --latest && exit 0
             echo "Release publishing attempt $attempt failed; retrying."
             sleep $((attempt * 5))
           done

@@ -49,6 +49,11 @@ func _run()->void:
 	main.ui.update_state(m.state)
 	main.ui._hotbar.heal.pressed.emit()
 	check(m.state.player.hp>1,"heal works through native HUD")
+	# Actual native healing frame, not just a headless pose calculation.
+	main._process(.18)
+	await process_frame
+	var healing:Dictionary=world._pose(m.state.player,"hero",0)
+	check(healing.action=="heal" and healing.gesture>.2,"native healing animation")
 	main.ui.toggle_panel("map")
 	for i in 4:await process_frame
 	check(main.ui.is_planner_open(),"world atlas opens on mobile")
@@ -78,6 +83,53 @@ func _run()->void:
 	check(world._safe_rendering and world._fog.material==null and world._fog_material==null,"no screen-copy post-processing")
 	check(world._gate_lights.is_empty() and world._scene_lights.is_empty() and world._spell_lights.is_empty() and world._motes==null,"one dynamic torch light only")
 	var stream:AudioStream=main.audio._music.stream
+	# Exercise an actual strike and warning release on the native renderer.
+	m._destination("cave",C.MAPS.cave.start)
+	var p:Dictionary=m.state.player
+	var foe:Dictionary={}
+	for candidate in m.state.enemies:
+		if candidate.alive and candidate.get("rank","pawn")=="pawn" and candidate.hp>p.attack*2+6:
+			foe=candidate
+			break
+	check(not foe.is_empty(),"native animation foe")
+	if not foe.is_empty():
+		var cell:=Vector2i(p.x,p.y)
+		var adjacent:=cell
+		for d in [Vector2i.RIGHT,Vector2i.LEFT,Vector2i.DOWN,Vector2i.UP]:
+			var point:Vector2i=cell+d
+			if m._walkable(point) and not m._occupied(point):
+				adjacent=point
+				break
+		check(adjacent!=cell,"native adjacent combat tile")
+		if adjacent!=cell:
+			foe.x=adjacent.x;foe.y=adjacent.y
+			m.state.enemies=[foe]
+			m.state.effects=[]
+			p.hp=p.maxHp
+			m.state.cooldowns.attack=0
+			m._basic_attack(foe)
+			for effect in m.state.effects:effect.ttl-=.08
+			world.update_world(m,.08)
+			await process_frame
+			check(world._pose(p,"hero",0).gesture>.2,"native melee follow-through")
+			check(world._pose(foe,"enemy:"+str(foe.id),0,true).flash>0,"native enemy recoil")
+			check(m._begin_enemy_warning(foe,"heavy",cell,0,.82),"native warning begins")
+			foe.warning=.25
+			world.update_world(m,.05)
+			await process_frame
+			check(world._pose(foe,"enemy:"+str(foe.id),0,true).charge>.5,"native anticipation")
+			m._resolve_enemy_warning(foe,C.ENEMY_TYPES[foe.type],cell)
+			for effect in m.state.effects:effect.ttl-=.09
+			world.update_world(m,.09)
+			await process_frame
+			check(world._pose(foe,"enemy:"+str(foe.id),0,true).gesture>.1,"native enemy attack")
+			m._damage_enemy(foe,foe.hp,"skill")
+			world.update_world(m,.03)
+			await process_frame
+			check(world._actors.any(func(actor):return actor.kind=="fallen"),"native fall animation")
+			check(world._spell_lights.is_empty(),"animations need no new mobile lights")
+			p.hp=p.maxHp
+			m.state.effects=[]
 	# Exercise sustained gameplay updates, enemy deaths, map transfers and saves.
 	var maps:Array=["village","cave","forest","capital","root_lake","marsh","ruins","crypt","desert","frosthold","volcano","coast"]
 	# Two full circuits through all regions, including returns to previously

@@ -1,0 +1,120 @@
+extends RefCounted
+## Presentation-only animation. All travel, HP, warnings and attack timing
+## belong to the model; these samples never modify actors or the grid.
+const TRAVEL_TIME:=0.14
+const HIT_TIME:=0.20
+const MAX_OFFSET:=4.0
+
+static func travel(move:Dictionary,now:float)->Vector2:
+	var progress:=travel_progress(move,now)
+	# Mostly linear travel with eased starts/stops; a chain starts at its
+	# currently displayed position rather than snapping to the last tile.
+	var t:=lerpf(progress,progress*progress*(3.0-2.0*progress),0.35)
+	return Vector2(move.from).lerp(Vector2(move.tile),t)
+
+static func travel_progress(move:Dictionary,now:float)->float:
+	if move.is_empty() or move.from==move.tile:return 1.0
+	return clampf((now-float(move.since))/TRAVEL_TIME,0.0,1.0)
+
+static func facing_vector(facing:String)->Vector2:
+	match facing:
+		"up":return Vector2.UP
+		"left":return Vector2.LEFT
+		"right":return Vector2.RIGHT
+	return Vector2.DOWN
+
+static func effect_index(effects:Array)->Dictionary:
+	# One pass per rendered frame; latest action and hit win independently.
+	var indexed:Dictionary={}
+	for e in effects:
+		var actor:String=str(e.get("motionActor",""))
+		var duration:float=float(e.get("motionDuration",0))
+		if not actor.is_empty() and duration>0 and float(e.get("ttl",0))>0:
+			if not indexed.has(actor):indexed[actor]={}
+			indexed[actor].action=e
+		var victim:String=str(e.get("hurtActor",""))
+		if not victim.is_empty() and float(e.get("ttl",0))>0.84-HIT_TIME:
+			if not indexed.has(victim):indexed[victim]={}
+			indexed[victim].hit=e
+	return indexed
+
+static func sample(actor:Dictionary,key:String,now:float,progress:float,stride:int,cues:Dictionary,enemy:bool=false)->Dictionary:
+	var origin:=Vector2(float(actor.get("x",0)),float(actor.get("y",0)))
+	var facing:=facing_vector(str(actor.get("facing","down")))
+	var clock:=now+float(posmod(key.hash(),97))*.073
+	var moving:=progress<1.0
+	var offset:=Vector2.ZERO
+	var squash:=Vector2.ONE
+	var angle:=0.0
+	var flash:=0.0
+	var charge:=0.0
+	var gesture:=0.0
+	var frame:=1+stride if enemy and stride>0 else stride
+	var action:String=""
+	# Avoid fractional shimmer in feet; only the torso breathes while idle.
+	if moving:
+		var step:=sin(progress*PI)
+		offset.y=-step*(1.25 if enemy else .84)
+		squash=Vector2(1.0+.025*step,1.0-.025*step)
+		angle=facing.x*.09*step
+	else:
+		var breath:=sin(clock*(2.6 if enemy else 2.9))
+		squash.y=1.0+breath*(.032 if enemy else .025)
+		if enemy:frame=int(clock*3.0)%2
+	# Telegraphs are tied to the existing fixed warning tiles, never extended.
+	if enemy:
+		var remaining:=float(actor.get("warning",0))
+		var total:=float(actor.get("warningTotal",1.4))
+		var target:=Vector2(float(actor.get("warningX",origin.x)),float(actor.get("warningY",origin.y)))
+		var ranged:=false
+		if remaining<=0:
+			remaining=float(actor.get("shotTimer",0))
+			total=.85
+			target=Vector2(float(actor.get("shotX",origin.x)),float(actor.get("shotY",origin.y)))
+			ranged=remaining>0
+		if remaining<=0:
+			remaining=float(actor.get("aiCastTime",0))
+			total=float(actor.get("aiCastTotal",1.4))
+			target=origin
+			ranged=remaining>0
+		if remaining>0:
+			charge=clampf(1.0-remaining/maxf(total,.01),0,1)
+			var aim:=origin.direction_to(target)
+			if aim==Vector2.ZERO:aim=facing
+			offset-=aim*(.75+charge*1.7)
+			squash=Vector2(1.0+.07*charge,1.0+(-.09 if not ranged else .06)*charge)
+			frame=1
+	var cue:Dictionary=cues.get(key,{})
+	var active:Dictionary=cue.get("action",{})
+	if not active.is_empty():
+		action=str(active.get("motionAction","strike"))
+		var phase:=clampf(1.0-float(active.ttl)/maxf(.01,float(active.motionDuration)),0,1)
+		var aim:=Vector2(float(active.get("motionDX",facing.x)),float(active.get("motionDY",facing.y))).normalized()
+		if aim==Vector2.ZERO:aim=facing
+		# Sharp follow-through and easing back to the actual tile.
+		gesture=sin(PI*pow(phase,.72))
+		match action:
+			"cast","heal":
+				offset.y-=gesture*1.8
+				squash=Vector2(1.0+.05*gesture,1.0+.07*gesture)
+				angle=-.85*gesture*(1 if facing.x>=0 else -1)
+			"shot":
+				offset-=aim*(gesture*1.8)
+				squash=Vector2(1.0+.05*gesture,1.0-.045*gesture)
+				angle=-.45*gesture*(1 if facing.x>=0 else -1)
+			_:
+				offset+=aim*(gesture*(3.4 if enemy else 2.7))
+				squash=Vector2(1.0+.10*gesture,1.0-.07*gesture)
+				angle=1.05*gesture*(1 if facing.x>=0 else -1)
+		if enemy:frame=3 if phase<.55 else 2
+		else:frame=1 if phase<.55 else 2
+	var hit:Dictionary=cue.get("hit",{})
+	if not hit.is_empty():
+		var age:=clampf((.84-float(hit.ttl))/HIT_TIME,0,1)
+		flash=(1.0-age)*.72
+		offset-=facing*sin(age*PI)*1.8
+		squash.y-=sin(age*PI)*.09
+	# Quantize to half a logical pixel. No actor can visually cross a cell.
+	offset=offset.limit_length(MAX_OFFSET)
+	offset=(offset*2.0).round()/2.0
+	return {"offset":offset,"scale":squash,"weapon":angle,"flash":flash,"charge":charge,"gesture":gesture,"action":action,"frame":frame,"progress":progress,"facing":facing}

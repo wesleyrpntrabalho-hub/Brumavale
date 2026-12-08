@@ -38,7 +38,7 @@ def anchor(im,w,h,foot=70):
 def avatar(cls,direction,phase):
     im=new(48,56);d=ImageDraw.Draw(im)
     h=lambda v:(v,0,0);s=lambda v:(0,v,0);t=lambda v:(0,0,v)
-    back=direction==1;side=direction in (2,3);shift=(0,1,-1)[phase]
+    back=direction==1;side=direction in (2,3);shift=(0,3,-3)[phase]
     # tapered calves, segmented boots and bent walking poses
     for sign in (-1,1):
         x=24+sign*5;y=48+shift*sign
@@ -277,7 +277,7 @@ def creature_colors(spec,name):
     return base, mix(base,'#252735',.61),mix(base,'#353642',.27),mix(base,'#dfdec2',.42),mix(base,'#f7e2a2',.70)
 def humanoid(name,spec,idx,f,kind):
     base,deep,mid,hi,glow=creature_colors(spec,name);im=new();d=ImageDraw.Draw(im)
-    rng=random.Random(1539+idx);step=[0,1,3,-2][f];boss=spec.get('boss',False) or name in ('warden','eclipse_lord','conclave_oracle','orc_champion','undead_lich')
+    rng=random.Random(1539+idx);step=[0,1,5,-4][f];boss=spec.get('boss',False) or name in ('warden','eclipse_lord','conclave_oracle','orc_champion','undead_lich')
     orc=name.startswith('orc');gob=name.startswith('goblin');troll=name.startswith('troll');demon=name.startswith('demon')
     mage=kind=='mage';bone=kind=='skeleton';civil=orc or troll or gob or demon or name=='pirate' or name=='raider'
     flesh=base if orc or troll or gob or demon else rgb('#a68771')
@@ -321,7 +321,7 @@ def humanoid(name,spec,idx,f,kind):
     # Arms with elbow, glove and asymmetry. Weapon-side shoulder unarmored for casters.
     for side in (-1,1):
         x=48+side*(16 if not troll else 20)
-        y=34+(1 if side<0 else 0)
+        y=34+(1 if side<0 else 0)+side*step//2
         p(d,[(x-7,y),(x+6,y-1),(x+9,y+7),(x+6,y+16),(x+4,y+22),(x-4,y+23),(x-7,y+15),(x-9,y+6)],flesh if civil else mid)
         p(d,[(x-6,y+2),(x+2,y+1),(x+5,y+7),(x+1,y+11),(x-6,y+8)],mix(flesh,hi,.4) if civil else metal,None)
         l(d,[(x-6,y+3),(x+1,y+1)],hi,2)
@@ -423,7 +423,7 @@ def golem(name,spec,idx,f):
             for dx in [-4,1,5]:l(d,[(x+dx,y-h+4),(x+dx-1,y-2)],deep,2)
         if ice:l(d,[(x-w+4,y-3),(x+1,y-4),(x+w-1,y-8)],core)
     for side in (-1,1):
-        x=48+side*13;dy=side*[0,1,3,-1][f]
+        x=48+side*13;dy=side*[0,1,4,-3][f]
         rock(x,72+dy,11,16,idx+side);rock(x,57+dy,9,14,idx+side+11)
     rock(48,58,24,24,idx+130)
     rock(48,39,19,20,idx+91)
@@ -450,7 +450,7 @@ def golem(name,spec,idx,f):
 
 def dragon(name,spec,idx,f):
     base,deep,mid,hi,glow=creature_colors(spec,name);im=new();d=ImageDraw.Draw(im);rng=random.Random(53000+idx)
-    hydra=name=='marsh_hydra';sea=name=='leviathan';young=name=='dragon_young';wing_shift=[0,-4,3,-2][f]
+    hydra=name=='marsh_hydra';sea=name=='leviathan';young=name=='dragon_young';wing_shift=[0,-5,5,-3][f]
     def limb(pts,color,w):
         l(d,pts,INK,w+3);l(d,pts,color,w);l(d,[(x-1,y-1) for x,y in pts],hi,2)
     # Sweeping tail, folded haunches and large ribbed membranous wings.
@@ -494,7 +494,7 @@ def dragon(name,spec,idx,f):
 def quadruped(name,spec,idx,f):
     base,deep,mid,hi,glow=creature_colors(spec,name);im=new();d=ImageDraw.Draw(im);rng=random.Random(1552+idx)
     stag=name=='aurora_stag';boar=name=='wild_boar';rat=name=='rat';fox=name=='glacial_fox';lizard=name in ('ember_lizard','dune_lizard')
-    xh=68;yh=39 if stag else (48 if boar or rat else 40);ybody=48 if stag else 53;step=[0,2,-2,1][f]
+    xh=68;yh=39 if stag else (48 if boar or rat else 40);ybody=48 if stag else 53;step=[0,2,-4,4][f]
     # Tapered legs with hocks and paws; rear legs first.
     for i,x in enumerate([31,44,57,66]):
         y=69+(step if i%2 else -step)

@@ -1,5 +1,6 @@
 extends Node2D
 
+const Motion=preload("res://game/actor_motion.gd")
 const Evolution=preload("res://game/lineage_advancement.gd")
 const TILE := 16
 const TORCH_RADIUS := 7.0 * TILE
@@ -71,6 +72,7 @@ var _art_source: Image
 var _hero_textures: Dictionary = {}
 var _hero_texture_order: Array[String] = []
 var _movement: Dictionary = {}
+var _motion_cues:Dictionary={}
 var _actors: Array[Dictionary] = []
 var _state: Dictionary = {}
 var _ambient: CanvasModulate
@@ -393,6 +395,7 @@ func trim_runtime_caches()->void:
 	_hero_textures.clear()
 	_hero_texture_order.clear()
 	_movement.clear()
+	_motion_cues.clear()
 	Visuals.trim_caches()
 
 
@@ -400,6 +403,7 @@ func _update_view(new_state: Dictionary, delta: float) -> void:
 	if not is_instance_valid(_overlay):
 		return
 	_state = new_state
+	_motion_cues=Motion.effect_index(_state.get("effects",[]))
 	_time += maxf(0.0, delta)
 	var next_map := str(_state.get("mapId", "village"))
 	if _map_id != next_map:
@@ -419,7 +423,7 @@ func _update_view(new_state: Dictionary, delta: float) -> void:
 	_update_camera(hero_position)
 	_update_ground_chunks()
 	_rebuild_actors(player, hero_position)
-	if _safe_rendering and _time>=_movement_cleanup_at:
+	if _time>=_movement_cleanup_at:
 		_movement_cleanup_at=_time+5.0
 		for key in _movement.keys():
 			if _time-float(_movement[key].get("seen",0))>10.0:_movement.erase(key)
@@ -480,7 +484,7 @@ func _rebuild_actors(player: Dictionary, hero_position: Vector2) -> void:
 	for npc in _state.get("npcs",CONTENT.MAPS[_map_id].npcs):
 		if not view_rect.has_point(_foot(_at(npc))): continue
 		var key:String="npc:"+str(npc.id)
-		_actors.append({"kind":"npc","foot":_foot(_position(key,npc)),"data":npc,"frame":_walk_phase(key)})
+		_actors.append({"kind":"npc","foot":_foot(_position(key,npc)),"data":npc,"frame":_walk_phase(key),"motion_key":key})
 	for feature in CONTENT.MAPS[_map_id].get("features",[])+_state.get("adventureSites",[])+_state.get("legendarySites",[])+_state.get("trialSites",[]):
 		if view_rect.has_point(_foot(_at(feature))):
 			_actors.append({"kind":"feature","foot":_foot(_at(feature)),"data":feature})
@@ -489,26 +493,32 @@ func _rebuild_actors(player: Dictionary, hero_position: Vector2) -> void:
 			_actors.append({"kind":"resource","foot":_foot(_at(resource)),"data":resource})
 	for guest in _state.get("party",[]):
 		var key: String = "party:"+str(guest.get("peer",0))
-		_actors.append({"kind":"guest","foot":_foot(_position(key,guest)),"data":guest,"frame":_walk_phase(key)})
+		_actors.append({"kind":"guest","foot":_foot(_position(key,guest)),"data":guest,"frame":_walk_phase(key),"motion_key":key})
 	for summon in _state.get("summons",{}).values():
 		if view_rect.has_point(_foot(_at(summon))):
 			var key:String=summon.id
-			_actors.append({"kind":"summon","foot":_foot(_position(key,summon)),"data":summon,"frame":_walk_phase(key)})
+			_actors.append({"kind":"summon","foot":_foot(_position(key,summon)),"data":summon,"frame":_walk_phase(key),"motion_key":key})
 	var ally:Dictionary=_state.get("ally",{})
 	if not ally.is_empty() and view_rect.has_point(_foot(_at(ally))):
 		var key:String="ally:"+str(ally.id)
-		_actors.append({"kind":"ally","foot":_foot(_position(key,ally)),"data":ally,"frame":_walk_phase(key)})
+		_actors.append({"kind":"ally","foot":_foot(_position(key,ally)),"data":ally,"frame":_walk_phase(key),"motion_key":key})
+	var fallen_count:=0
+	for e in _state.get("effects",[]):
+		if not e.has("fallenType") or float(e.ttl)<.30 or not view_rect.has_point(_foot(_at(e))):continue
+		if fallen_count>=(8 if _safe_rendering else 16):break
+		_actors.append({"kind":"fallen","foot":_foot(_at(e))-Vector2(0,1.5),"data":e})
+		fallen_count+=1
 	for loot in _state.get("loot", []):
 		if not view_rect.has_point(_foot(_at(loot))): continue
 		_actors.append({"kind": "loot", "foot": _foot(_at(loot)) - Vector2(0, 1), "data": loot})
 	if not player.is_empty():
-		_actors.append({"kind": "hero", "foot": _foot(hero_position), "frame": _walk_phase("hero"), "data": player})
+		_actors.append({"kind": "hero", "foot": _foot(hero_position), "frame": _walk_phase("hero"), "motion_key":"hero", "data": player})
 	for enemy in _state.get("enemies", []):
 		if not enemy.get("alive", true) or enemy.get("hp", 0) <= 0 or not view_rect.has_point(_foot(_at(enemy))):
 			continue
 		var key := "enemy:" + str(enemy.get("id", ""))
 		var position := _position(key, enemy)
-		_actors.append({"kind": "enemy", "foot": _foot(position), "frame": _walk_phase(key), "data": enemy})
+		_actors.append({"kind": "enemy", "foot": _foot(position), "frame": _walk_phase(key), "motion_key":key, "data": enemy})
 	_actors.sort_custom(func(first: Dictionary, second: Dictionary) -> bool: return first.foot.y < second.foot.y)
 
 
@@ -527,24 +537,51 @@ func _seed(cell: Vector2i) -> int:
 func _position(key: String, actor: Dictionary) -> Vector2:
 	var destination := _at(actor)
 	if not _movement.has(key):
-		_movement[key] = {"tile": destination, "from": destination, "since": _time - 0.2}
+		_movement[key] = {"tile": destination, "from": destination, "since": _time - Motion.TRAVEL_TIME}
 	var move: Dictionary = _movement[key]
 	move.seen=_time
 	if move.tile != destination:
 		var stride: Vector2 = destination - move.tile
-		move.from = move.tile if absf(stride.x) + absf(stride.y) == 1.0 else destination
+		var current:=Motion.travel(move,_time)
+		# Teleports and map loads must snap, never glide across blocked tiles.
+		move.from = current if absf(stride.x)+absf(stride.y)==1.0 and current.distance_to(destination)<=1.5 else destination
 		move.tile = destination
 		move.since = _time
-	var start: Vector2 = move.from
-	return start.lerp(destination, clampf((_time - float(move.since)) / 0.14, 0.0, 1.0))
+		move.step=1+(int(destination.x)+int(destination.y))%2
+	return Motion.travel(move,_time)
 
 
 func _walk_phase(key: String) -> int:
 	var move: Dictionary = _movement.get(key, {})
-	if move.is_empty() or move.tile == move.from or _time - float(move.since) >= 0.14:
-		return 0
-	var destination: Vector2 = move.tile
-	return 1 + (int(destination.x) + int(destination.y)) % 2
+	var progress:=Motion.travel_progress(move,_time)
+	if progress>=1.0:return 0
+	# Foot changes on alternate squares; passing pose softens the stop.
+	return int(move.get("step",1)) if progress<.85 else 0
+
+
+func _pose(actor:Dictionary,key:String,frame:int,enemy:bool=false)->Dictionary:
+	return Motion.sample(actor,key,_time,Motion.travel_progress(_movement.get(key,{}),_time),frame,_motion_cues,enemy)
+
+
+func _motion_feedback(foot:Vector2,pose:Dictionary,tint:Color)->void:
+	# Draw a few pixel-scale accents, not extra particles, nodes or lights.
+	var gesture:float=pose.gesture
+	if pose.action in ["cast","heal"] and gesture>.10:
+		var hue:=Color("#a9eaba") if pose.action=="heal" else tint
+		var center:=foot+Vector2(0,-4)
+		_overlay.draw_arc(center,7.0+gesture*4,0,TAU,16,Color(hue,gesture*.65),1)
+		for i in (3 if _safe_rendering else 5):
+			var angle:=i*TAU/(3 if _safe_rendering else 5)+_time*2.0
+			var point:Vector2=(center+Vector2.from_angle(angle)*6-Vector2(0,gesture*13)).round()
+			_overlay.draw_rect(Rect2(point,Vector2(1.5,1.5)),Color(hue,gesture*.85))
+	elif pose.charge>.05:
+		var value:float=pose.charge
+		_overlay.draw_arc(foot-Vector2(0,14),4+value*3,-PI*.8,PI*.8,10,Color(tint,.35+value*.35),1)
+	elif pose.progress<.76 and pose.progress>.3 and pose.action.is_empty():
+		var drift:Vector2=-pose.facing*(3+pose.progress*3)
+		for i in 2:
+			var point:Vector2=(foot+drift+pose.facing.orthogonal()*(i*3-1)).round()
+			_overlay.draw_rect(Rect2(point,Vector2.ONE),Color(.66,.60,.48,(1.0-pose.progress)*.5))
 
 
 func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Texture2D:
@@ -773,18 +810,19 @@ func _civilian_clothes(image:Image,outfit:String,cloth:Color,trim:Color,skin:Col
 	# Boots and legs, alternating stride for future moving residents.
 	for side in [-1,1]:
 		var x:int=24+side*5-3
-		var y:int=48+(1 if phase==1 and side>0 else 0)
+		var y:int=48+side*(0 if phase==0 else (2 if phase==1 else -2))
 		image.fill_rect(Rect2i(x,39,6,y-39),dark)
 		image.fill_rect(Rect2i(x,y,7,3),shoe)
 		image.fill_rect(Rect2i(x+1,y,5,1),shoe.lightened(.28))
 	for side in [-1,1]:
 		var x:int=24+side*10-3
-		image.fill_rect(Rect2i(x,24,6,13),dark)
-		image.fill_rect(Rect2i(x+1,25,4,10),mid)
-		image.fill_rect(Rect2i(x+1,25,2,7),light.darkened(.1))
-		image.fill_rect(Rect2i(x+1,33,4,2),trim.darkened(.3))
-		image.fill_rect(Rect2i(x+1,35,4,4),skin.darkened(.22))
-		image.fill_rect(Rect2i(x+2,35,2,2),skin.lightened(.15))
+		var swing:int=side*(0 if phase==0 else (-2 if phase==1 else 2))
+		image.fill_rect(Rect2i(x,24,6,13+swing),dark)
+		image.fill_rect(Rect2i(x+1,25,4,10+swing),mid)
+		image.fill_rect(Rect2i(x+1,25,2,7+swing),light.darkened(.1))
+		image.fill_rect(Rect2i(x+1,33+swing,4,2),trim.darkened(.3))
+		image.fill_rect(Rect2i(x+1,35+swing,4,4),skin.darkened(.22))
+		image.fill_rect(Rect2i(x+2,35+swing,2,2),skin.lightened(.15))
 	for y in range(22,43 if outfit not in ["robe","merchant"] else 48):
 		var width:int=16+maxi(0,y-36)/2
 		if outfit=="robe":width+=maxi(0,y-29)/2
@@ -890,6 +928,7 @@ func _draw_foreground() -> void:
 					tint.a=0.5
 				_draw_atlas(SCENERY,foot,int(actor.seed)%10,int(actor.row),tint)
 			"hero", "guest":
+				var pose:=_pose(actor.data,actor.motion_key,int(actor.frame))
 				var appearance: Dictionary = actor.data.avatar.duplicate()
 				appearance.classId = actor.data.get("combatClass",appearance.classId)
 				if actor.kind=="hero":
@@ -903,34 +942,43 @@ func _draw_foreground() -> void:
 							_overlay.draw_rect(Rect2(spot.round(),Vector2.ONE*2),hue)
 				var form_active:bool=actor.kind=="hero" and float(_state.get("cooldowns",{}).get("form",0))>0
 				if form_active:_draw_form(foot,actor.data)
-				_draw_hero(foot, appearance, str(actor.data.get("facing", "down")), int(actor.frame),1.28 if form_active else 1.0)
-				if form_active:_draw_form_head(foot,actor.data)
+				_draw_hero(foot, appearance, str(actor.data.get("facing", "down")), int(pose.frame),1.28 if form_active else 1.0,pose)
+				var body_foot:Vector2=foot+pose.offset
+				if form_active:_draw_form_head(body_foot,actor.data)
 				if actor.kind=="hero" and float(_state.get("charge",0))>0:
 					_overlay.draw_arc(foot,11.0,-PI/2,-PI/2+TAU*minf(1.0,float(_state.charge)/1.5),24,Color("ffe4a3"),2.0)
-				_draw_equipment(foot,actor.data)
-				if actor.data.get("torchLit",false) and float(actor.data.get("torchTime",0)) > 0: _draw_torch(foot)
+				_draw_equipment(body_foot,actor.data,float(pose.weapon))
+				_motion_feedback(foot,pose,Color("#b3d8e3"))
+				if actor.data.get("torchLit",false) and float(actor.data.get("torchTime",0)) > 0: _draw_torch(body_foot)
 				_draw_afflictions(foot,actor.data)
 				if actor.kind == "guest":
 					_world_string(ThemeDB.fallback_font,foot+Vector2(-12,-28),str(appearance.get("name","Aliado")).left(12),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#87e2e2"))
 			"summon":
-				_draw_hero(foot,actor.data.avatar,str(actor.data.facing),int(actor.frame))
+				var pose:=_pose(actor.data,actor.motion_key,int(actor.frame))
+				_draw_hero(foot,actor.data.avatar,str(actor.data.facing),int(pose.frame),1.0,pose)
+				_motion_feedback(foot,pose,Color("#b3a2e0"))
 				_overlay.draw_arc(foot-Vector2(0,3),9,0,TAU,20,Color("#aa9fea"),1.2)
 				_world_string(ThemeDB.fallback_font,foot+Vector2(-40,-30),"%s · %ds"%[actor.data.avatar.name,ceili(actor.data.left)],HORIZONTAL_ALIGNMENT_CENTER,80,7,Color("#bcb1ef"))
 			"ally":
-				_draw_hero(foot,actor.data.avatar,str(actor.data.facing),int(actor.frame))
-				_draw_equipment(foot,actor.data)
+				var pose:=_pose(actor.data,actor.motion_key,int(actor.frame))
+				_draw_hero(foot,actor.data.avatar,str(actor.data.facing),int(pose.frame),1.0,pose)
+				_draw_equipment(foot+pose.offset,actor.data,float(pose.weapon))
+				_motion_feedback(foot,pose,Color("#b3d8e3"))
 				_world_string(ThemeDB.fallback_font,foot+Vector2(-11,-30),str(actor.data.avatar.name),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#9bdbc3"))
 				_overlay.draw_rect(Rect2(foot+Vector2(-10,-27),Vector2(20,2)),Color("#242f33"))
 				_overlay.draw_rect(Rect2(foot+Vector2(-10,-27),Vector2(20*float(actor.data.hp)/maxf(1,float(actor.data.maxHp)),2)),Color("#8bc9a6"))
-			"npc": _draw_npc(foot, actor.data,int(actor.get("frame",0)))
+			"npc": _draw_npc(foot, actor.data,int(actor.get("frame",0)),_pose(actor.data,actor.motion_key,int(actor.frame)))
+			"fallen": _draw_fallen(foot,actor.data)
 			"resource": _draw_resource(foot,actor.data)
 			"feature": _draw_feature(foot,actor.data)
 			"loot": _draw_loot(foot,actor.data)
 			"enemy": _draw_enemy(foot, actor.data, int(actor.frame))
 	_draw_lamp_particles()
 	_draw_weather()
+	var effect_view:=Rect2(_camera,_viewport_size/_zoom).grow(60.0)
 	for effect in _state.get("effects", []):
-		_draw_effect(_foot(_at(effect)), effect)
+		if effect_view.has_point(_foot(_at(effect))) or effect.has("tiles"):
+			_draw_effect(_foot(_at(effect)), effect)
 	if _transition>0:
 		_overlay.draw_rect(Rect2(_camera,_viewport_size/_zoom),Color(0.035,0.045,0.06,_transition/0.32*0.75))
 
@@ -1025,25 +1073,45 @@ func _draw_prop(foot: Vector2, token: String, seed: int) -> void:
 	_draw_atlas(SCENERY, foot, frame, int(PROP_IDS[token]), tint)
 
 
-func _draw_atlas(atlas: Texture2D, foot: Vector2, column: int, row: int, tint := Color.WHITE, magnify:=1.0) -> void:
+func _draw_atlas(atlas: Texture2D, foot: Vector2, column: int, row: int, tint := Color.WHITE, magnify:=1.0,pose:Dictionary={}) -> void:
 	var frame := Rect2(Vector2(column * 96, row * 96), Vector2(96, 96))
-	var destination := Rect2(foot - Vector2(24, 35)*magnify, Vector2(48,48)*magnify)
-	if atlas==ENEMIES:
-		for offset in [Vector2(-0.75,0),Vector2(0.75,0),Vector2(0,0.75)]:
-			_overlay.draw_texture_rect_region(atlas,Rect2(destination.position+offset,destination.size),frame,Color("#172128"))
+	var stretch:Vector2=pose.get("scale",Vector2.ONE)*magnify
+	var body_foot:Vector2=foot+Vector2(pose.get("offset",Vector2.ZERO))
+	var mirrored:bool=bool(pose.get("mirror",false))
+	var destination := Rect2(body_foot - Vector2(24,35)*stretch, Vector2(48,48)*stretch)
+	if mirrored:
+		_overlay.draw_set_transform(body_foot,0,Vector2(-1,1))
+		destination.position-=body_foot
+	if atlas==ENEMIES and tint.a>.74:
+		for outline in ([Vector2(0,.75)] if _safe_rendering else [Vector2(-0.75,0),Vector2(0.75,0),Vector2(0,0.75)]):
+			_overlay.draw_texture_rect_region(atlas,Rect2(destination.position+outline,destination.size),frame,Color("#172128"))
 	_overlay.draw_texture_rect_region(_relief.get(atlas, atlas) if tint.a > 0.7 else atlas, destination, frame, tint)
+	if mirrored:_overlay.draw_set_transform(Vector2.ZERO)
 
 
-func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: int, form_scale:float=1.0) -> void:
+func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: int, form_scale:float=1.0,pose:Dictionary={}) -> void:
 	_shadow(foot + Vector2(1, 0), 7.0)
-	var texture:=_avatar_frame(appearance,facing,frame)
-	var destination:=Rect2(foot-Vector2(12,26)*form_scale,Vector2(24,28)*form_scale)
-	for offset in [Vector2(-0.75,0),Vector2(0.75,0),Vector2(0,0.75)]:
-		_overlay.draw_texture_rect(texture,Rect2(destination.position+offset,destination.size),false,Color("#152129"))
-	_overlay.draw_texture_rect(texture,destination,false)
+	var texture:=_avatar_frame(appearance,facing,clampi(frame,0,2))
+	var stretch:Vector2=pose.get("scale",Vector2.ONE)*form_scale
+	var body_foot:Vector2=foot+Vector2(pose.get("offset",Vector2.ZERO))
+	var destination:=Rect2(body_foot-Vector2(12,26)*stretch,Vector2(24,28)*stretch)
+	for outline in ([Vector2(0,.75)] if _safe_rendering else [Vector2(-0.75,0),Vector2(0.75,0),Vector2(0,0.75)]):
+		_overlay.draw_texture_rect(texture,Rect2(destination.position+outline,destination.size),false,Color("#152129"))
+	var tint:=Color.WHITE.lerp(Color("#ff9b84"),float(pose.get("flash",0)))
+	_overlay.draw_texture_rect(texture,destination,false,tint)
 
 
-func _draw_npc(foot: Vector2, npc: Dictionary,frame:int=0) -> void:
+func _draw_fallen(foot:Vector2,effect:Dictionary)->void:
+	var kind:String=str(effect.fallenType)
+	var row:=Visuals.monster_row(kind)
+	if row<0:return
+	var age:=clampf((.84-float(effect.ttl))/.54,0,1)
+	var fall:=sin(age*PI*.5)
+	var pose:Dictionary={"scale":Vector2(1.0+fall*.12,1.0-fall*.76),"offset":Vector2(Motion.facing_vector(str(effect.get("fallenFacing","down"))).x*fall*3,0)}
+	_draw_atlas(ENEMIES,foot,posmod(row,2)*4+3,floori(float(row)/2),Color(.77,.65,.63,(1.0-age)*.76),_dragon_scale(kind),pose)
+
+
+func _draw_npc(foot: Vector2, npc: Dictionary,frame:int=0,pose:Dictionary={}) -> void:
 	var merchant: bool = npc.get("kind", "") == "merchant"
 	var story: bool=npc.get("kind")=="story" and Living.QUESTS.has(npc.id)
 	var appearance:Dictionary=npc.get("appearance",MERCHANT if merchant else ELDER)
@@ -1058,7 +1126,7 @@ func _draw_npc(foot: Vector2, npc: Dictionary,frame:int=0) -> void:
 		for offset in [-16,-4]:
 			_overlay.draw_circle(foot+Vector2(offset,-2),4,Color("28252b"))
 			_overlay.draw_arc(foot+Vector2(offset,-2),3,_time*3.0,_time*3.0+PI*1.7,12,Color("a48357"),1.0)
-	_draw_hero(foot, appearance, str(npc.get("facing","down")), frame)
+	_draw_hero(foot, appearance, str(npc.get("facing","down")), frame,1.0,pose)
 	var nearby_player:Dictionary=_state.get("player",{})
 	if not nearby_player.is_empty() and abs(int(nearby_player.x)-int(npc.x))+abs(int(nearby_player.y)-int(npc.y))<=2:
 		var font:=ThemeDB.fallback_font
@@ -1185,15 +1253,21 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 			var angle := float(index) / 24.0 * TAU
 			arc.append(foot + Vector2(cos(angle) * radius, sin(angle) * 3.0))
 		_overlay.draw_polyline(arc, Color("#f29d72"), 1.0)
-	var idle := (int(_time * 3.6) + int(foot.x)) % 2
-	var frame := idle if stride == 0 else 1 + stride
+	var pose:=_pose(enemy,"enemy:"+str(enemy.id),stride,true)
+	# Profile creatures in the atlas face right; mirror only those silhouettes.
+	var art:String=CONTENT.ENEMY_TYPES[enemy_kind].get("art","")
+	pose.mirror=enemy.get("facing","down")=="left" and (art in ["dragon","beast","serpent","boar","lizard","fox","eel"] or enemy_kind in ["rat","wolf"])
+	var frame:int=pose.frame
 	var row: int = Visuals.monster_row(str(enemy.get("art_type",enemy_kind)))
 	if row>=0:
 		_shadow(foot,10.0 if boss else 7.0)
-		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),Color("#c19269") if enemy.has("legendaryEvent") else (Color("#dcb3ff") if rare else (Color("#d2a3ef") if elite else (Color.WHITE.lerp(Biomes.color(enemy),0.28) if challenge else Color.WHITE))),_dragon_scale(enemy_kind))
+		var tint:=Color("#c19269") if enemy.has("legendaryEvent") else (Color("#dcb3ff") if rare else (Color("#d2a3ef") if elite else (Color.WHITE.lerp(Biomes.color(enemy),0.28) if challenge else Color.WHITE)))
+		tint=tint.lerp(Color("#ff9b84"),float(pose.flash))
+		_draw_atlas(ENEMIES,foot,posmod(row,2)*4+clampi(frame,0,3),floori(float(row)/2),tint,_dragon_scale(enemy_kind),pose)
 	else:
 		var spec: Dictionary = CONTENT.ENEMY_TYPES[enemy_kind]
-		_draw_new_monster(foot,spec,boss,frame)
+		_draw_new_monster(foot+pose.offset,spec,boss,frame)
+	_motion_feedback(foot,pose,Color(Rules.ELEMENTS.get(Rules.attack_element(enemy_kind),Rules.ELEMENTS.physical).color))
 	if enemy.id=="era-conclave-general":
 		var phase:int=3 if enemy.hp<=enemy.maxHp*.25 else (2 if enemy.hp<=enemy.maxHp*.5 else 1)
 		var hue:Color=[Color("#f1dc72"),Color("#fff3bc"),Color("#a5c88d")][phase-1]
@@ -1378,13 +1452,22 @@ func _draw_lamp_halos() -> void:
 
 func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 	var kind := str(effect.get("kind", ""))
+	if kind=="motion":
+		if effect.get("motionAction","")=="strike":
+			var age:=1.0-clampf(float(effect.ttl)/maxf(.01,float(effect.motionDuration)),0,1)
+			var aim:=Vector2(float(effect.motionDX),float(effect.motionDY)).normalized()
+			if aim!=Vector2.ZERO:
+				_draw_blade_sweep(foot-Vector2(0,8)+aim*8,aim.angle(),16,age,false)
+		return
 	if kind in ["rune_burst", "enemy_bolt"]:
 		_draw_spell(foot, effect, kind == "rune_burst")
 		return
 	if kind=="enemy_impact":
 		var alpha:float=clampf(float(effect.ttl)/0.34,0,1)
 		var hue:Color=Color(Rules.ELEMENTS[effect.element].color) if Rules.ELEMENTS.has(effect.get("element","")) else Color("#ff7a40")
+		var view:=Rect2(_camera,_viewport_size/_zoom).grow(24)
 		for tile in effect.get("tiles",[]):
+			if not view.has_point(_at(tile)*TILE):continue
 			var rect:=Rect2(_at(tile)*TILE+Vector2.ONE,Vector2(TILE-2,TILE-2))
 			_overlay.draw_rect(rect,Color(hue,alpha*0.38) if Rules.ELEMENTS.has(effect.get("element","")) else Color(1,0.48,0.25,alpha*0.38))
 			_overlay.draw_rect(rect,Color(hue.lerp(Color.WHITE,0.35),alpha) if Rules.ELEMENTS.has(effect.get("element","")) else Color(1,0.78,0.48,alpha),false,1.5)
@@ -1421,6 +1504,12 @@ func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 	var element := str(effect.get("element", ""))
 	if Rules.ELEMENTS.has(element) and not (kind == "hurt" and element == "physical"):
 		tint = Color(Rules.ELEMENTS[element].color)
+	if kind=="heal" and effect.get("motionAction","")=="heal":
+		var center:=foot-Vector2(0,5)
+		for i in (3 if _safe_rendering else 5):
+			var phi:=i*TAU/(3 if _safe_rendering else 5)+age*4
+			var point:Vector2=(center+Vector2(cos(phi)*7,sin(phi)*4-age*16)).round()
+			_overlay.draw_rect(Rect2(point,Vector2(2,2)),Color(Color("#b5efb2"),1.0-age))
 	if age < 0.5 and(kind in ["hurt", "skill", "heal"] or(kind == "damage" and element not in ["", "physical"])):
 		var flow := Vector2.UP if kind == "heal" else Vector2.DOWN
 		_draw_impact(foot - Vector2(0, 8), flow, tint, age * 2.0)
@@ -1539,6 +1628,10 @@ func _draw_spell(foot: Vector2, effect: Dictionary, rune: bool) -> void:
 			_overlay.draw_line(trail, orb, Color(hue.darkened(0.26), alpha * 0.56), 3.3, true)
 			_overlay.draw_line(trail.lerp(orb, 0.35), orb, Color(hue, alpha * 0.88), 1.2, true)
 			_draw_fx_diamond(orb, 3.4 if rune else 2.4, Color(hue.lightened(0.28), alpha * 0.86))
+	if age<.50 and direction!=Vector2.ZERO:
+		for i in (2 if _safe_rendering else 4):
+			var point:Vector2=(orb-direction*(3+i*3)+direction.orthogonal()*sin(age*15+i*2)*(2+i*.6)).round()
+			_overlay.draw_rect(Rect2(point,Vector2(1.5,1.5)),Color(hue,alpha*(1.0-i*.13)))
 	if age > 0.33:
 		var impact_age := (age - 0.33) / 0.67
 		var radius := lerpf(4.0, 23.0 if int(effect.get("area", 0)) > 0 else 13.0, impact_age)
@@ -1558,6 +1651,13 @@ func _draw_spell_impact(center: Vector2, element: String, hue: Color, radius: fl
 					base - wing, base + ray * radius * scale, base + wing, base - ray * 1.7,
 				]), Color(hue, alpha))
 			_overlay.draw_arc(center, radius * 0.55, 0.0, TAU, 16, Color(hue, alpha * 0.48), 1.0, true)
+		"earth":
+			_overlay.draw_arc(center, radius*.7,0,TAU,16,Color(hue,alpha*.55),1)
+			for i in (3 if _safe_rendering else 5):
+				var ray:=Vector2.from_angle(i*2.39996)
+				var point:Vector2=(center+ray*radius*.75-Vector2(0,sin(age*PI)*5)).round()
+				_overlay.draw_rect(Rect2(point,Vector2(3,2)),Color(hue.darkened(.24),alpha))
+				_overlay.draw_rect(Rect2(point,Vector2(2,1)),Color(hue.lightened(.32),alpha))
 		"shadow":
 			_overlay.draw_circle(center, radius * 0.49, Color(0.15, 0.11, 0.22, alpha * 0.7))
 			_overlay.draw_arc(center, radius, age, age + 4.4, 19, Color(hue, alpha * 0.85), 1.2, true)
@@ -1619,7 +1719,7 @@ func _draw_resource(foot: Vector2, data: Dictionary) -> void:
 		_overlay.draw_rect(Rect2(foot+Vector2(5,-10-int(_time*2)%2),Vector2(2,2)),color.lightened(0.35))
 
 
-func _draw_equipment(foot: Vector2, actor: Dictionary) -> void:
+func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0) -> void:
 	var worn: Dictionary = actor.get("equipment",{})
 	var weapon_id: String = worn.get("weapon","sword")
 	var item: Dictionary = CONTENT.ITEMS.get(weapon_id,{})
@@ -1662,8 +1762,9 @@ func _draw_equipment(foot: Vector2, actor: Dictionary) -> void:
 	var size := Vector2(14,14)
 	if branch in ["staff","greatsword","spear","bow"]: size=Vector2(18,18)
 	elif branch=="dagger": size=Vector2(10,10)
-	var position := base-Vector2(size.x*0.45,size.y*0.82)
-	_overlay.draw_texture_rect_region(Visuals.ITEMS,Rect2(position,size),Visuals.icon_region(branch),color)
+	_overlay.draw_set_transform(base,weapon_angle)
+	_overlay.draw_texture_rect_region(Visuals.ITEMS,Rect2(-Vector2(size.x*0.45,size.y*0.82),size),Visuals.icon_region(branch),color)
+	_overlay.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_new_monster(foot: Vector2, spec: Dictionary, boss: bool, frame: int) -> void:

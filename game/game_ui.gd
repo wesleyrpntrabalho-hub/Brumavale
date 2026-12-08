@@ -29,6 +29,7 @@ const GOLD := Color("f0c689")
 const COPPER := Color("a38359")
 const BORDER := Color("637167")
 const PANEL := Color("1a232a")
+const GearIdentity=preload("res://game/equipment_identity.gd")
 const Residents=preload("res://game/resident_life.gd")
 const Age=preload("res://game/age_rules.gd")
 const Politics=preload("res://game/frontier_sim.gd")
@@ -414,6 +415,15 @@ func update_state(state: Dictionary) -> void:
 	var injury:Dictionary=player.get("injury",{})
 	if float(injury.get("left",0))>0:statuses.append("%s %ds" % ["Fratura" if injury.kind=="fracture" else "Trauma",ceili(float(injury.left))])
 	if float(state.get("cooldowns",{}).get("form",0))>0:statuses.append("%s %ds" % [Evolution.form(player).name,ceili(float(state.cooldowns.form))])
+	var equipped_id:String=player.get("equipment",{}).get("weapon","")
+	var equipped_item:Dictionary=Content.ITEMS.get(equipped_id,{})
+	if not equipped_item.is_empty():
+		var perk:=GearIdentity.profile(equipped_id,equipped_item)
+		if not str(perk["trait"]).is_empty():
+			var left:float=float(state.get("cooldowns",{}).get("weaponTrait",0))
+			_status_label.tooltip_text=str(perk.name)+" · "+str(perk.text)+(" · %.1fs"%left if left>0 else " · Pronto")
+			if left>0:statuses.append("Relíquia %ds"%ceili(left))
+		else:_status_label.tooltip_text=""
 	_status_label.text = " · ".join(statuses)
 	_status.visible = not statuses.is_empty()
 	_update_hotbar(player,state)
@@ -1321,9 +1331,9 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	var icon := _texture()
 	icon.texture = Visuals.item_texture(id,item)
 	icon.custom_minimum_size=Vector2(34,34)
-	if item.has("regional_tint"):icon.modulate=Color.WHITE.lerp(Color(item.regional_tint),.55)
+	if item.has("regional_tint") and item.kind!="equipment":icon.modulate=Color.WHITE.lerp(Color(item.regional_tint),.55)
 	if item.has("spoils"):
-		if not item.get("unique",false): icon.modulate=Color.WHITE.lerp(Color(item.tint),0.45)
+		if not item.get("unique",false) and item.kind!="equipment": icon.modulate=Color.WHITE.lerp(Color(item.tint),0.45)
 		icon_frame.add_theme_stylebox_override("panel",_box(Color("152029"),accent,2,6,7))
 	icon_frame.add_child(icon)
 	var name_label:=_wrap(title,17,GOLD if worn and kind=="use" else PAPER)
@@ -1341,6 +1351,12 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	if item.has("rarity"):
 		tags.append(item.rarity)
 	if item.kind=="equipment": tags.append(str(Content.GEAR_SLOTS.get(item.slot,item.slot)))
+	if item.kind=="equipment" and item.slot=="weapon":
+		var profile:=GearIdentity.profile(id,item)
+		var branch:Dictionary=Content.BRANCHES[item.branch]
+		var base:Dictionary=Content.CLASSES[branch.get("combatClass",{"sword":"guardian","bow":"scout","staff":"mystic"}.get(item.branch,"guardian"))]
+		tags.append("Alcance %d · %.2fs/golpe"%[int(branch.get("range",base.range))+int(profile.reach),float(branch.get("attackDelay",base.attackDelay))*float(profile.delay)])
+		if not str(profile["trait"]).is_empty():body.add_child(_wrap("✦ "+str(profile.name)+" · "+str(profile.text)+" Recarga: %gs."%float(profile.cd),14,accent))
 	if item.has("level"):
 		if item.kind=="rune": tags.append("Nv. %d · %d mana · 5,5s" % [item.level,maxi(1,int(item.mana_cost)-int(LootRules.artifact_value(player,Content.ITEMS,"rune_cost")))])
 		else: tags.append("Nv. %d · Maestria %d" % [item.level,item.get("mastery",0)])

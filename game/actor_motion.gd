@@ -1,6 +1,7 @@
 extends RefCounted
 ## Presentation-only animation. All travel, HP, warnings and attack timing
 ## belong to the model; these samples never modify actors or the grid.
+const Creature=preload("res://game/creature_identity.gd")
 const TRAVEL_TIME:=0.14
 const HIT_TIME:=0.20
 const MAX_OFFSET:=4.0
@@ -51,6 +52,7 @@ static func sample(actor:Dictionary,key:String,now:float,progress:float,stride:i
 	var gesture:=0.0
 	var frame:=1+stride if enemy and stride>0 else stride
 	var action:String=""
+	var species_motion:String=Creature.motion(str(actor.get("type",""))) if enemy else "walk"
 	# Avoid fractional shimmer in feet; only the torso breathes while idle.
 	if moving:
 		var step:=sin(progress*PI)
@@ -61,6 +63,33 @@ static func sample(actor:Dictionary,key:String,now:float,progress:float,stride:i
 		var breath:=sin(clock*(2.6 if enemy else 2.9))
 		squash.y=1.0+breath*(.032 if enemy else .025)
 		if enemy:frame=int(clock*3.0)%2
+	if enemy:
+		var wave:=sin(clock*4.2)
+		match species_motion:
+			"flight":
+				offset.y-=2.2+wave*1.15
+				squash=Vector2(1.0+wave*.07,1.0-wave*.045)
+				frame=posmod(int(clock*7.0),3)
+			"float":
+				offset.y-=1.8+sin(clock*2.7)*1.1
+				squash=Vector2(1.0-wave*.025,1.0+wave*.055)
+			"crawl":
+				offset.x+=wave*.55 if moving else 0.0
+				squash.y=1.0+wave*.025
+				if moving:frame=1+posmod(int(clock*9.0),2)
+			"coil":
+				squash=Vector2(1.0+wave*.055,1.0-wave*.045)
+				offset.x+=wave*.70
+			"leap":
+				if moving:
+					offset.y-=sin(progress*PI)*1.3
+					squash=Vector2(1.07,0.95)
+			"heavy":
+				squash=Vector2(1.0,1.0+sin(clock*1.5)*.018)
+				if moving:offset.y=-sin(progress*PI)*.65
+			"wing":
+				squash=Vector2(1.0+sin(clock*2.6)*.045,1.0-sin(clock*2.6)*.035)
+
 	# Telegraphs are tied to the existing fixed warning tiles, never extended.
 	if enemy:
 		var remaining:=float(actor.get("warning",0))
@@ -94,6 +123,11 @@ static func sample(actor:Dictionary,key:String,now:float,progress:float,stride:i
 		# Sharp follow-through and easing back to the actual tile.
 		gesture=sin(PI*pow(phase,.72))
 		match action:
+			"pounce":
+				offset+=aim*gesture*3.5
+				offset.y-=gesture*1.8
+				squash=Vector2(1.0+.19*gesture,1.0-.20*gesture)
+				angle=.4*gesture*facing.x
 			"cast","heal":
 				offset.y-=gesture*1.8
 				squash=Vector2(1.0+.05*gesture,1.0+.07*gesture)

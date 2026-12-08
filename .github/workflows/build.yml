@@ -134,12 +134,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          cp assets/world/visual/equipment.png dist/Brumavale-Equipamentos.png
           files=(dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk dist/Brumavale-Windows.zip)
-          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png Brumavale-Vila-Mobile.png Brumavale-Arvendal.png Brumavale-Drakhar.png Brumavale-Animacao.png; do
+          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png Brumavale-Vila-Mobile.png Brumavale-Arvendal.png Brumavale-Drakhar.png Brumavale-Animacao.png Brumavale-Equipamentos.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
           for attempt in 1 2 3; do
-            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.55.0 • Vida nas cidades • conteúdo $REVISION" --notes "Atualização 1.55.0: rotinas por profissão, conversas reais, rondas, abrigos em perigo, horários comerciais e pedidos pessoais rastreados pelo Diário e Atlas. Controles, combate, mapas, missões originais e saves v14 preservados." --latest && exit 0
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.60.0 • Identidade e combate • conteúdo $REVISION" --notes "Atualização cumulativa 1.56–1.60: 194 novos ícones individuais, 120 perfis de armas, assinaturas lendárias, combate tático, texturas e atmosfera regionais, 192 poses de criaturas e chefes, áudio elemental e melhorias de desempenho. Controles, loot automático, mapas, missões originais e saves v14 preservados." --latest && exit 0
             echo "Release publishing attempt $attempt failed; retrying."
             sleep $((attempt * 5))
           done

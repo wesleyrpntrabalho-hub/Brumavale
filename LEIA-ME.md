@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.55.0: Vida nas cidades
+# BRUMAVALE — 1.60.0: Identidade e combate
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.56.0–1.60.0 — Identidade visual e jogabilidade
+
+- **1.56 — Equipamentos:** 194 novos ícones individuais em pixel art, além dos nove artefatos existentes: 203 equipamentos com desenhos próprios. Armas, armaduras, escudos, elmos e botas aparecem no personagem quando equipados. Cards apresentam arte, alcance, ritmo e efeitos.
+- **1.57 — Combate:** 120 armas com perfis de empunhadura; armas lendárias e míticas possuem assinaturas com 15 mecânicas (ricochete, gelo, queimadura, guarda, drenagem etc.). As nove armas lendárias regionais têm assinaturas distintas. Recarga compartilhada impede burlar os poderes trocando armas. Alcance especial, velocidade e potência têm contrapartidas. Cura universal e maestrias preservadas.
+- **1.58 — Cenários:** microtexturas regionais de terreno, vegetação animada, tonalidades de água, atmosfera e efeitos elementais. Iluminação e tocha da Mina do Breu preservadas.
+- **1.59 — Criaturas:** 33 espécies redesenhadas e 15 chefes com detalhes próprios (192 poses atualizadas). Animais voam, rastejam, saltam e investem com proporções distintas; 23 espécies têm golpes especiais sinalizados, 11 patrulham seus arredores e 15 perfis de chefes variam por fase. Defesa pelo posicionamento, sem botão de esquiva.
+- **1.60 — Imersão e desempenho:** efeitos sonoros elementais e regionais; no PC, trilhas de exploração e combate por região. No Android, modo conservador mantém um único fluxo de música e inclui sinais sonoros regionais e variação de música. Animação de vegetação, neblina e áudio têm limites para reduzir pressão de memória. Controles existentes, loot automático, mapas, missões, Atlas e saves v14 preservados.
 
 ## 1.55.0 — Vida nas cidades
 

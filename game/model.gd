@@ -1,6 +1,7 @@
 extends RefCounted
 ## Simulação do RPG em quadrículas. A interface cuida dos controles e dos arquivos de save.
 
+const GearIdentity=preload("res://game/equipment_identity.gd")
 const Residents=preload("res://game/resident_life.gd")
 const Population=preload("res://game/population_identity.gd")
 const Age=preload("res://game/age_rules.gd")
@@ -109,7 +110,7 @@ func tick(seconds: float) -> void:
 		if _player.torchTime<=0:
 			_player.torchLit = false
 			_record("Sua tocha apagou. Acenda outra para iluminar o caminho.")
-	for key in ["healthPotion","manaPotion","combat","rune","antidote","manualGuard"]:
+	for key in ["healthPotion","manaPotion","combat","rune","antidote","manualGuard","weaponTrait"]:
 		state.cooldowns[key] = maxf(0,float(state.cooldowns.get(key,0))-dt)
 	var previous_slot:int=Calendar.slot(_player)
 	Calendar.advance(_player,dt*2.4)
@@ -852,7 +853,7 @@ func _load_state(saved: Dictionary) -> void:
 	state = {
 		"mapId": saved.mapId, "player": _player, "quest": _quest,
 		"time": 0.0, "effects": [], "notice": null, "path": [], "targetId": null, "classCooldowns":{}, "summons":{}, "possessions":{},
-		"log": saved.log, "cooldowns": {"attack": 0.0, "skill": 0.0,"advanced":0.0,"dodge":0.0,"guard":0.0,"evade":0.0,"healthPotion":0.0,"manaPotion":0.0,"combat":0.0,"rune":0.0,"antidote":0.0},
+		"log": saved.log, "cooldowns": {"attack": 0.0, "skill": 0.0,"advanced":0.0,"dodge":0.0,"guard":0.0,"evade":0.0,"healthPotion":0.0,"manaPotion":0.0,"combat":0.0,"rune":0.0,"antidote":0.0,"weaponTrait":0.0},
 		"enemies": _worlds[saved.mapId].enemies, "loot": _worlds[saved.mapId].loot,
 	}
 	state.cooldowns.formReady=float(_player.formLock)
@@ -1072,8 +1073,9 @@ func _update_stats() -> void:
 	_player.leech=gear.leech
 	_player.bonusResists=gear.resists
 	_player.setCounts=gear.sets
-	_player.range = int(branch_spec.get("range",combat.range))
-	_player.attackDelay = float(branch_spec.get("attackDelay", combat.attackDelay))
+	var handling:=GearIdentity.profile(str(_player.equipment.weapon),weapon)
+	_player.range = int(branch_spec.get("range",combat.range))+int(handling.reach)
+	_player.attackDelay = float(branch_spec.get("attackDelay", combat.attackDelay))*float(handling.delay)
 	_player.element = weapon.get("element", "")
 	_player.combatClass = combat_class
 	var advanced_branch: String = _player.advancedBranch
@@ -1819,8 +1821,12 @@ func _basic_attack(enemy: Dictionary) -> void:
 	if randf() < minf(0.50,0.05 + int(_player.passives.get("precision",0)) * 0.03 + float(_player.get("critBonus",0.0))):
 		damage *= 2
 		_effect("skill",enemy,"Crítico")
-	damage=roundi(damage*float(Discipline.modifiers(_player).basic))
+	var handling:=GearIdentity.profile(str(_player.equipment.weapon),Content.ITEMS[_player.equipment.weapon])
+	var ready:=float(state.cooldowns.get("weaponTrait",0))<=0 and not str(handling["trait"]).is_empty()
+	var bonus:=GearIdentity.bonus(handling,float(enemy.hp)/maxf(1,float(enemy.maxHp)),_distance(_point(enemy),_point(_player))) if ready else 1.0
+	damage=roundi(damage*float(Discipline.modifiers(_player).basic)*float(handling.power)*bonus)
 	var dealt: int = _element_hit(enemy,damage,"damage",Classes.attack_element(_player),true)
+	if ready and dealt>0 and state.notice==null:_weapon_signature(handling,enemy,dealt,damage,bonus)
 	_practice_weapon_hit(_weapon_branch())
 	if dealt>0: _practice_discipline(_weapon_branch(),"strike")
 	if dealt>0 and _player.element=="shadow":
@@ -1832,6 +1838,46 @@ func _basic_attack(enemy: Dictionary) -> void:
 		if restored>0:
 			_player.hp+=restored
 			_effect("heal",_player,"+%d" % restored)
+
+
+func _weapon_signature(profile:Dictionary,enemy:Dictionary,dealt:int,raw:int,bonus:float)->void:
+	var triggered:=false
+	var code:String=profile["trait"]
+	match code:
+		"execute","pierce","duel": triggered=bonus>1.0
+		"renew","drain":
+			var amount:=maxi(1,roundi(_player.maxHp*.03)) if code=="renew" else maxi(1,mini(roundi(dealt*.12),ceili(_player.maxHp*.05)))
+			amount=mini(amount,_player.maxHp-_player.hp)
+			if amount>0:
+				_player.hp+=amount;_effect("heal",_player,"+%d"%amount);triggered=true
+		"focus":
+			var amount:=mini(_player.maxMana-_player.mana,maxi(1,roundi(_player.maxMana*.07)))
+			if amount>0:_player.mana+=amount;_effect("heal",_player,"+%d mana"%amount);triggered=true
+		"tempo":
+			var before:float=_player.stamina
+			_player.stamina=minf(100.0,before+14.0)
+			triggered=_player.stamina>before
+		"guard":state.cooldowns.guard=maxf(float(state.cooldowns.guard),1.2);triggered=true
+		"cleave","ricochet":
+			for other in state.enemies:
+				if other.id==enemy.id or not _racial_target(other) or not _within_range(_point(enemy),_point(other),2 if code=="ricochet" else 1):continue
+				_element_hit(other,maxi(1,roundi(raw*(.27 if code=="ricochet" else .35))),"damage",Classes.attack_element(_player),false,false)
+				triggered=true
+				break
+		"frost","crystal","burn","shock","weaken":
+			if enemy.alive:
+				match code:
+					"frost","crystal":
+						enemy.slow=maxf(2.6,float(enemy.slow));_set_status(enemy,"chill",2.6)
+						if code=="crystal":_player.mana=mini(_player.maxMana,_player.mana+maxi(1,roundi(_player.maxMana*.04)))
+					"burn":_apply_enemy_affliction(enemy,"burn",3.0,maxi(1,roundi(raw*.08)))
+					"shock":_stun_enemy(enemy,.65)
+					"weaken":enemy.injuryTime=maxf(3.0,float(enemy.get("injuryTime",0)))
+				triggered=true
+	if not triggered:return
+	state.cooldowns.weaponTrait=float(profile.cd)
+	state.effects.append({"kind":"weapon_trait","x":enemy.x,"y":enemy.y,"ttl":.64,"element":profile.traitElement,"text":str(profile.name).get_slice(" · ",0)})
+
 
 
 func _nearest_enemy(radius: int = 8) -> Dictionary:
@@ -2178,17 +2224,26 @@ func _resolve_enemy_warning(enemy:Dictionary,spec:Dictionary,player_pos:Vector2i
 	var heavy:bool=kind=="heavy"
 	var ranked:bool=enemy.get("elite",false) or enemy.get("rare",false) or Biomes.legacy_boss(enemy.type,spec) or Biomes.challenge(enemy)
 	var power:float=float(AI.MOVES[kind].mult)*(1.20 if enemy.get("enraged",false) and not heavy else 1.0)
+	var special_element:String=AI.tactic_element(kind,enemy.type)
+	if kind=="acid":special_element="poison"
+	elif kind=="breath":special_element=Rules.attack_element(enemy.type)
+	if ranked and AI.BOSS_FAMILIES.has(enemy.type) and kind in ["pounce","charge","venom","frost_spikes","flame","quake","gale","siphon"]:power*=1.28
 	if kind=="breath" and not ranked:power*=0.70
 	var hit:bool=tiles.any(func(tile):return _point(tile)==player_pos)
-	state.effects.append({"kind":"enemy_impact","tiles":tiles,"x":enemy.warningX,"y":enemy.warningY,"ttl":0.34,"text":"","element":"poison" if kind=="acid" else (Rules.attack_element(enemy.type) if kind=="breath" else "")})
-	_tag_motion(state.effects[-1],"enemy:"+str(enemy.id),"cast" if kind in ["breath","acid","line"] else "strike",enemy,{"x":enemy.warningX,"y":enemy.warningY})
+	state.effects.append({"kind":"enemy_impact","tiles":tiles,"x":enemy.warningX,"y":enemy.warningY,"ttl":0.34,"text":"","element":special_element,"warningKind":kind})
+	_tag_motion(state.effects[-1],"enemy:"+str(enemy.id),"cast" if kind in ["breath","acid","line","venom","frost_spikes","flame","siphon"] else ("pounce" if kind in ["pounce","charge"] else "strike"),enemy,{"x":enemy.warningX,"y":enemy.warningY})
 	AI.clear_warning(enemy)
 	if heavy: enemy.attackWait=1.5
 	if not heavy and ranked:
 		var cadence:float=float({"general":7.0,"commander":6.0,"watch":6.0,"boss":5.2,"elite":4.6}.get(enemy.get("rank",""),6.0))
 		enemy.specialWait=cadence*(0.55 if int(enemy.get("aiPhaseStage",1))>=3 else 0.6) if enemy.get("enraged",false) else cadence
 	if not ranked and not heavy:enemy.attackWait=maxf(enemy.attackWait,1.3)
-	if hit: _enemy_hit(enemy,roundi(float(spec.damage)*power),ranked and not heavy,"poison" if kind=="acid" else "",kind=="acid")
+	if hit:
+		var before_hp:int=_player.hp
+		var before_map:String=state.mapId
+		_enemy_hit(enemy,roundi(float(spec.damage)*power),ranked and not heavy,special_element,kind in ["acid","venom","frost_spikes","flame"])
+		if kind=="siphon" and state.mapId==before_map and state.notice==null and _player.hp<before_hp:
+			enemy.hp=mini(enemy.maxHp,enemy.hp+maxi(1,roundi((before_hp-_player.hp)*.5)))
 
 
 func _guarded_traveler()->bool:
@@ -2259,10 +2314,11 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	enemy.aiMemory=maxf(0,float(enemy.get("aiMemory",0))-dt)
 	enemy.aiRetreat=maxf(0,float(enemy.get("aiRetreat",0))-dt)
 	enemy.aiTacticWait=maxf(0,float(enemy.get("aiTacticWait",2.5))-dt)
+	enemy.aiPatrolWait=maxf(0,float(enemy.get("aiPatrolWait",4.0))-dt)
 	# Stun interrupts ordinary charges/shots; ranked attacks keep their
 	# visible warning and resume after their existing control reduction.
 	if enemy.stun>0:
-		if float(enemy.get("aiCastTime",0))>0 or (float(enemy.get("warning",0))>0 and enemy.get("warningKind","") in ["heavy","acid"]) or (float(enemy.get("warning",0))>0 and enemy.get("warningKind","")=="breath" and not Biomes.opt_in(enemy) and not Biomes.legacy_boss(enemy.type,spec)) or (float(enemy.get("shotTimer",0))>0 and not Biomes.opt_in(enemy) and not Biomes.legacy_boss(enemy.type,spec)):
+		if float(enemy.get("aiCastTime",0))>0 or (float(enemy.get("warning",0))>0 and (enemy.get("warningKind","") in ["heavy","acid"] or (not Biomes.opt_in(enemy) and not Biomes.legacy_boss(enemy.type,spec) and enemy.get("warningKind","") in ["pounce","charge","venom","frost_spikes","flame","quake","gale","siphon"]))) or (float(enemy.get("warning",0))>0 and enemy.get("warningKind","")=="breath" and not Biomes.opt_in(enemy) and not Biomes.legacy_boss(enemy.type,spec)) or (float(enemy.get("shotTimer",0))>0 and not Biomes.opt_in(enemy) and not Biomes.legacy_boss(enemy.type,spec)):
 			AI.clear_warning(enemy)
 			enemy.attackWait=maxf(enemy.attackWait,0.9)
 		return
@@ -2334,8 +2390,13 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			elif role=="dragon" and not special and distance<=4 and _begin_enemy_warning(enemy,"breath",player_pos,2,1.5):
 				enemy.aiTacticWait=10.0
 				return
+		if not special and not scripted and _trial.is_empty() and not enemy.get("aiSummoned",false) and visible and enemy.aiTacticWait<=0:
+			var tactic:=AI.tactic(str(enemy.type))
+			if not tactic.is_empty() and distance<=int(tactic.reach) and _begin_enemy_warning(enemy,tactic.kind,player_pos,int(tactic.radius),float(tactic.windup)):
+				enemy.aiTacticWait=float(tactic.recovery)
+				return
 		if special and distance<=5 and visible and enemy.specialWait<=0:
-			var sequence:Array=AI.sequence(str(enemy.get("rank","story"))) if scripted else AI.boss_pattern(enemy.type,str(enemy.get("rank","story")),int(enemy.get("aiPhaseStage",1)))
+			var sequence:Array=AI.sequence(str(enemy.get("rank","story"))) if scripted and not AI.BOSS_FAMILIES.has(enemy.type) else AI.boss_pattern(enemy.type,str(enemy.get("rank","story")),int(enemy.get("aiPhaseStage",1)))
 			var phase:int=int(enemy.get("aiPhase",0))
 			var kind:String=sequence[phase%sequence.size()]
 			var radius:int=3 if enemy.get("enraged",false) or enemy.get("rank","")=="elite" else 2
@@ -2367,6 +2428,13 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	var remembered:bool=float(enemy.aiMemory)>0 and not returning
 	var goal:Vector2i=Vector2i(int(enemy.get("aiX",home.x)),int(enemy.get("aiY",home.y))) if remembered else home
 	if not remembered and home_distance<2:
+		if not special and not scripted and not returning and enemy.type in AI.PATROL and enemy.aiPatrolWait<=0 and distance<=int(spec.radius)+4:
+			enemy.aiPatrolWait=4.0+float(posmod(str(enemy.id).hash(),3))
+			var offset:=posmod(hash(str(enemy.id))+int(state.time/4.0),4)
+			for i in 4:
+				var cell:Vector2i=origin+DIRECTIONS[(offset+i)%4]
+				if _distance(cell,home)<=2 and _enemy_cell_free(cell,enemy,home,leash):
+					_face(enemy,cell);enemy.x=cell.x;enemy.y=cell.y;break
 		if role in ["healer","necromancer"]:
 			enemy.aiTacticUses=0
 		return

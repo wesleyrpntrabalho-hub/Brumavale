@@ -83,6 +83,13 @@ func _run()->void:
 	check(main._memory_warnings==1 and world._hero_textures.is_empty() and world._ground_cache.size()==world._visible_chunks.size(),"memory warning trims expendable caches only")
 	check(world._safe_rendering and world._fog.material==null and world._fog_material==null,"no screen-copy post-processing")
 	check(world._gate_lights.is_empty() and world._scene_lights.is_empty() and world._spell_lights.is_empty() and world._motes==null,"one dynamic torch light only")
+	# Exercise the newly rendered equipped item and the existing inventory panel.
+	m._add_item("ironblade",1)
+	check(V.item_texture("ironblade",C.ITEMS.ironblade).atlas==V.EQUIPMENT,"individual gear texture on Android")
+	main.ui.toggle_panel("inventory")
+	await process_frame
+	main.ui._close_panel()
+	check(world._scenery_anim_count<=10,"bounded Android scenery animations")
 	var stream:AudioStream=main.audio._music.stream
 	# Personal requests are presented by the existing dialogue and journal UI.
 	m._destination("village",C.MAPS.village.start)

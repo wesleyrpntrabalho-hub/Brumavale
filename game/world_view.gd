@@ -1,5 +1,7 @@
 extends Node2D
 
+const CreatureIdentity=preload("res://game/creature_identity.gd")
+const GearIdentity=preload("res://game/equipment_identity.gd")
 const Residents=preload("res://game/resident_life.gd")
 const Motion=preload("res://game/actor_motion.gd")
 const Evolution=preload("res://game/lineage_advancement.gd")
@@ -75,6 +77,7 @@ var _hero_texture_order: Array[String] = []
 var _movement: Dictionary = {}
 var _motion_cues:Dictionary={}
 var _speech_count:=0
+var _scenery_anim_count:=0
 var _actors: Array[Dictionary] = []
 var _state: Dictionary = {}
 var _ambient: CanvasModulate
@@ -901,6 +904,7 @@ func _draw_labels()->void:
 func _draw_foreground() -> void:
 	_world_labels.clear()
 	_speech_count=0
+	_scenery_anim_count=0
 	_text_layer.queue_redraw()
 	if not _map_id.is_empty():
 		for gate in CONTENT.MAPS[_map_id].exits:
@@ -987,7 +991,11 @@ func _draw_foreground() -> void:
 
 func _draw_water() -> void:
 	var at_cave: bool = CONTENT.MAPS[_map_id].get("weather", "clear") == "cave"
+	var water_biome:String=CONTENT.MAPS[_map_id].get("biome","safe")
 	var bright := Color("#91c7d59c") if at_cave else Color("#bdd6d68c")
+	if water_biome=="marsh":bright=Color("#89c5a280")
+	elif water_biome=="coast":bright=Color("#b2e3de95")
+	elif water_biome=="volcano":bright=Color("#ffad7790")
 	var dark := Color("#456687") if at_cave else Color("#457778")
 	var view_rect := Rect2(_camera, _viewport_size / _zoom).grow(16.0)
 	var torch_reflects := _hero_light.enabled and float(_state.get("player", {}).get("torchTime", 0)) > 0
@@ -1066,9 +1074,9 @@ func _draw_prop(foot: Vector2, token: String, seed: int) -> void:
 		var hero: Vector2 = _foot(_at(_state.get("player", {})))
 		if token in ["T", "^"] and hero.y < foot.y and Rect2(foot - Vector2(19, 35), Vector2(38, 32)).has_point(hero):
 			tint.a = 0.43
-		if token in ["T", "^"] and not _mobile_rendering:
-
-			var sway := sin(_time * 1.55 + float(seed % 101) * 0.11) * 0.043
+		if token in ["T","^","b"] and (not _safe_rendering or (_scenery_anim_count<10 and hero.distance_to(foot)<96)):
+			_scenery_anim_count+=1
+			var sway := sin(_time * (2.5 if weather in ["rain","storm"] else 1.55) + float(seed % 101) * 0.11) * (0.034 if _safe_rendering else 0.057)
 			_overlay.draw_set_transform_matrix(Transform2D(Vector2.RIGHT, Vector2(sway, 1.0), foot))
 			_draw_atlas(SCENERY, Vector2.ZERO, frame, int(PROP_IDS[token]), tint)
 			_overlay.draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -1110,7 +1118,11 @@ func _draw_fallen(foot:Vector2,effect:Dictionary)->void:
 	if row<0:return
 	var age:=clampf((.84-float(effect.ttl))/.54,0,1)
 	var fall:=sin(age*PI*.5)
+	var species:=CreatureIdentity.motion(kind)
 	var pose:Dictionary={"scale":Vector2(1.0+fall*.12,1.0-fall*.76),"offset":Vector2(Motion.facing_vector(str(effect.get("fallenFacing","down"))).x*fall*3,0)}
+	if species=="float":pose={"scale":Vector2.ONE*(1.0-age*.35),"offset":Vector2(0,-age*12)}
+	elif species=="flight":pose={"scale":Vector2(1.0+.14*fall,1.0-.7*fall),"offset":Vector2(0,age*4)}
+	elif species=="coil" or species=="crawl":pose.scale=Vector2(1.0-fall*.24,1.0-fall*.58)
 	_draw_atlas(ENEMIES,foot,posmod(row,2)*4+3,floori(float(row)/2),Color(.77,.65,.63,(1.0-age)*.76),_dragon_scale(kind),pose)
 
 
@@ -1241,22 +1253,21 @@ func _draw_danger_tiles()->void:
 		if not enemy.get("alive",false) or float(enemy.get("warning",0))<=0: continue
 		var progress:float=clampf(float(enemy.warning)/maxf(0.01,float(enemy.get("warningTotal",1.4))),0,1)
 		var kind:String=enemy.get("warningKind","")
-		var hue:Color=Color(0.83,0.20,0.16) if kind!="acid" and kind!="breath" else Color(Rules.ELEMENTS["poison" if kind=="acid" else Rules.attack_element(enemy.type)].color)
+		var element:String=AI.tactic_element(kind,enemy.type)
+		if kind=="breath":element=Rules.attack_element(enemy.type)
+		elif kind=="acid":element="poison"
+		var hue:Color=Color(0.83,0.20,0.16) if element in ["","physical"] else Color(Rules.ELEMENTS.get(element,Rules.ELEMENTS.physical).color)
 		for tile in enemy.get("warningTiles",[]):
 			var base:=_at(tile)*TILE
 			if not view.has_point(base): continue
 			var rect:=Rect2(base+Vector2.ONE,Vector2(TILE-2,TILE-2))
 			_overlay.draw_rect(rect,Color(hue,0.19+0.22*(1.0-progress)))
-			_overlay.draw_rect(rect,Color("#f08c70") if kind!="acid" and kind!="breath" else Color("#f08c70").lerp(hue,0.55),false,1)
+			_overlay.draw_rect(rect,Color("#f08c70").lerp(hue,0.55),false,1)
 			_overlay.draw_rect(Rect2(rect.position+Vector2(5,5),Vector2(4,4)),Color("#ffc38388"))
 
 
 func _dragon_scale(id:String)->float:
-	match id:
-		"dragon_young": return 0.85
-		"dragon_drake": return 1.65
-		"frost_drake","night_dragon": return 1.8
-	return 1.0
+	return CreatureIdentity.magnify(id)
 
 
 func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
@@ -1276,7 +1287,7 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var pose:=_pose(enemy,"enemy:"+str(enemy.id),stride,true)
 	# Profile creatures in the atlas face right; mirror only those silhouettes.
 	var art:String=CONTENT.ENEMY_TYPES[enemy_kind].get("art","")
-	pose.mirror=enemy.get("facing","down")=="left" and (art in ["dragon","beast","serpent","boar","lizard","fox","eel"] or enemy_kind in ["rat","wolf"])
+	pose.mirror=enemy.get("facing","down")=="left" and (art in ["dragon","beast","serpent","boar","lizard","fox","eel","worm","centipede","larva","leech"] or enemy_kind in ["rat","wolf"])
 	var frame:int=pose.frame
 	var row: int = Visuals.monster_row(str(enemy.get("art_type",enemy_kind)))
 	if row>=0:
@@ -1437,6 +1448,12 @@ func _draw_weather() -> void:
 			else:
 				_overlay.draw_rect(Rect2(pos.round(), Vector2.ONE * (2 if i % 3 == 0 else 1)), tint)
 	var hue: Color = FOG_COLOR.get(weather, FOG_COLOR.clear)
+	if weather in ["mist","cave","ash","storm"]:
+		for band in (3 if _safe_rendering else 5):
+			var x:=fposmod(float(band)*83.0+_time*4.5,dimensions.x)
+			var y:=fposmod(float(band)*53.0+cos(_time*.55+band)*9.0,dimensions.y)
+			var wide:=Vector2(34.0+band*5.0,3.0)
+			_overlay.draw_texture_rect(_lamp_halo,Rect2(_camera+Vector2(x,y)-wide*.5,wide),false,Color(hue,.09))
 	for index in (12 if _mobile_rendering else 24):
 		var depth := 0.45 + float(index % 4) * 0.18
 		var origin := Vector2(83.0 * index + 11.0, index * 59.0 + 17.0)
@@ -1478,6 +1495,13 @@ func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 			var aim:=Vector2(float(effect.motionDX),float(effect.motionDY)).normalized()
 			if aim!=Vector2.ZERO:
 				_draw_blade_sweep(foot-Vector2(0,8)+aim*8,aim.angle(),16,age,false)
+		return
+	if kind=="weapon_trait":
+		var age:=1.0-clampf(float(effect.ttl)/.64,0,1)
+		var hue:=Color(Rules.ELEMENTS.get(effect.get("element","physical"),Rules.ELEMENTS.physical).color)
+		_draw_spell_impact(foot-Vector2(0,9),str(effect.element),hue,6+age*16,age)
+		_world_string_outline(ThemeDB.fallback_font,foot+Vector2(-60,-35-age*8),str(effect.text),HORIZONTAL_ALIGNMENT_CENTER,120,8,2,Color("#161c24"))
+		_world_string(ThemeDB.fallback_font,foot+Vector2(-60,-35-age*8),str(effect.text),HORIZONTAL_ALIGNMENT_CENTER,120,8,Color(hue,1.0-age*.8))
 		return
 	if kind in ["rune_burst", "enemy_bolt"]:
 		_draw_spell(foot, effect, kind == "rune_burst")
@@ -1552,7 +1576,7 @@ func _draw_strike(foot: Vector2, effect: Dictionary, ability: bool) -> void:
 	var direction := origin.direction_to(target)
 	if direction == Vector2.ZERO:
 		direction = Vector2.RIGHT
-	var shade := Color("#bdd9eb") if class_id == "mystic" else Color("#e9aa72")
+	var shade:=GearIdentity.hue(CONTENT.ITEMS.get(effect.get("weaponId",""),{}))
 	if class_id == "guardian":
 		match branch:
 			"spear":
@@ -1647,7 +1671,19 @@ func _draw_spell(foot: Vector2, effect: Dictionary, rune: bool) -> void:
 		else:
 			_overlay.draw_line(trail, orb, Color(hue.darkened(0.26), alpha * 0.56), 3.3, true)
 			_overlay.draw_line(trail.lerp(orb, 0.35), orb, Color(hue, alpha * 0.88), 1.2, true)
-			_draw_fx_diamond(orb, 3.4 if rune else 2.4, Color(hue.lightened(0.28), alpha * 0.86))
+			match element:
+				"fire":
+					_overlay.draw_colored_polygon(PackedVector2Array([orb+direction*4,orb-direction*4+direction.orthogonal()*3,orb-direction*2,orb-direction*4-direction.orthogonal()*3]),Color(hue,alpha))
+					_overlay.draw_rect(Rect2(orb.round()-Vector2.ONE,Vector2(2,2)),Color("#ffe5a3"))
+				"ice":
+					_draw_fx_diamond(orb,4.3,Color(hue,alpha));_draw_fx_diamond(orb-direction*4,2.4,Color("#e6fbff",alpha))
+				"poison":
+					_overlay.draw_circle(orb,3,Color(hue,.8*alpha));_overlay.draw_circle(orb-direction*3+direction.orthogonal()*2,1.4,Color(hue.lightened(.3),alpha))
+				"shadow":
+					_overlay.draw_circle(orb,3.5,Color("#241932"));_overlay.draw_arc(orb,4.5,age*8,age*8+PI*1.6,12,Color(hue,alpha),1.4)
+				"earth":
+					_overlay.draw_rect(Rect2(orb.round()-Vector2(3,3),Vector2(6,5)),Color(hue.darkened(.28),alpha));_overlay.draw_rect(Rect2(orb.round()-Vector2(2,3),Vector2(3,2)),Color(hue,alpha))
+				_:_draw_fx_diamond(orb,3.4 if rune else 2.4,Color(hue.lightened(.28),alpha*.86))
 	if age<.50 and direction!=Vector2.ZERO:
 		for i in (2 if _safe_rendering else 4):
 			var point:Vector2=(orb-direction*(3+i*3)+direction.orthogonal()*sin(age*15+i*2)*(2+i*.6)).round()
@@ -1739,52 +1775,53 @@ func _draw_resource(foot: Vector2, data: Dictionary) -> void:
 		_overlay.draw_rect(Rect2(foot+Vector2(5,-10-int(_time*2)%2),Vector2(2,2)),color.lightened(0.35))
 
 
+func _draw_gear_sprite(id:String,destination:Rect2,tint:Color=Color.WHITE)->void:
+	var region:=Visuals.gear_region(id)
+	if region.has_area():_overlay.draw_texture_rect_region(Visuals.EQUIPMENT,destination,region,tint)
+	elif CONTENT.ITEMS.has(id):
+		var texture:=Visuals.item_texture(id,CONTENT.ITEMS[id])
+		_overlay.draw_texture_rect_region(texture.atlas,destination,texture.region,tint)
+
+
 func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0) -> void:
-	var worn: Dictionary = actor.get("equipment",{})
-	var weapon_id: String = worn.get("weapon","sword")
-	var item: Dictionary = CONTENT.ITEMS.get(weapon_id,{})
-	var branch: String = item.get("branch","sword")
-	var facing: String = actor.get("facing","down")
-	var side: int = -1 if facing == "left" else 1
-	var metallic := Color("#c5d1ca")
-	var armour: Dictionary = CONTENT.ITEMS.get(worn.get("armor","vest"),{})
-	if armour.get("defense",0)>1:
-		var tint := Color(armour.get("regional_tint","#b7dce9" if armour.get("set")=="frost" else ("#c1a5d8" if armour.get("set")=="eclipse" else metallic.to_html())) )
-		_overlay.draw_texture_rect_region(Visuals.ITEMS,Rect2(foot+Vector2(-6,-16),Vector2(12,13)),Visuals.icon_region("armor"),tint)
-	if worn.has("legs"):
-		var legs:Dictionary=CONTENT.ITEMS.get(worn.legs,{})
-		var trim:Color=Color(legs.get("regional_tint","#a6b5b8" if int(legs.get("level",0))>=25 else "#8b8070"))
-		_overlay.draw_rect(Rect2(foot+Vector2(-4,-7),Vector2(3,5)),trim.darkened(.25))
-		_overlay.draw_rect(Rect2(foot+Vector2(1,-7),Vector2(3,5)),trim)
-	if worn.has("boots"):
-		var boots:Dictionary=CONTENT.ITEMS.get(worn.boots,{})
-		var trim:Color=Color(boots.get("regional_tint","#9eafb5"))
-		for x in [-5,1]:_overlay.draw_rect(Rect2(foot+Vector2(x,-2),Vector2(4,2)),trim)
-	if armour.get("set","") in ["eclipse","frost","warden"]:
-		var trim:Color=Color({"eclipse":"#b99ce8","frost":"#9bd7e8","warden":"#c8b57a"}[armour.set])
-		_overlay.draw_line(foot+Vector2(-5,-15),foot+Vector2(-7,-8),trim,1.5)
-		_overlay.draw_line(foot+Vector2(5,-15),foot+Vector2(7,-8),trim,1.5)
-	if worn.has("head"):
-		var hat: Dictionary = CONTENT.ITEMS.get(worn.head,{})
-		var tint := Color("#b8d7e2") if hat.get("level",0)>=25 else Color("#d4c4a7")
-		_overlay.draw_texture_rect_region(Visuals.ITEMS,Rect2(foot+Vector2(-6,-26),Vector2(12,12)),Visuals.icon_region("head"),tint)
-	if worn.has("shield"):
-		_overlay.draw_texture_rect_region(Visuals.ITEMS,Rect2(foot+Vector2(-11 if side==1 else 0,-14),Vector2(11,12)),Visuals.icon_region("shield"))
-	var color := Color(item.get("regional_tint","#ffffff"))
-	if item.has("element") and not item.has("regional_tint"):
-		color=Color({"fire":"#ffa37b","ice":"#a4e9ff","lightning":"#f9e985","heal":"#a9fac5","shadow":"#d0a9f4"}.get(item.element,"#ffffff"))
-	var base := foot+Vector2(7*side,-9)
-	var refinement: int = int(actor.get("refinements",{}).get(weapon_id,0))
-	if refinement>0 or item.has("element"):
-		var aura := color
-		aura.a=0.15+0.04*minf(5,refinement)
-		_overlay.draw_circle(base-Vector2(0,5),6+sin(_time*4),aura)
-	var size := Vector2(14,14)
-	if branch in ["staff","greatsword","spear","bow"]: size=Vector2(18,18)
-	elif branch=="dagger": size=Vector2(10,10)
-	_overlay.draw_set_transform(base,weapon_angle)
-	_overlay.draw_texture_rect_region(Visuals.ITEMS,Rect2(-Vector2(size.x*0.45,size.y*0.82),size),Visuals.icon_region(branch),color)
+	var worn:Dictionary=actor.get("equipment",{})
+	var weapon_id:String=worn.get("weapon","sword")
+	var item:Dictionary=CONTENT.ITEMS.get(weapon_id,{})
+	var branch:String=item.get("branch","sword")
+	var facing:String=actor.get("facing","down")
+	var side:int=-1 if facing=="left" else 1
+	# Atlas regions are shared between inventory and in-world gear; no runtime
+	# textures. Short blades, polearms, bows and staves have distinct silhouettes.
+	if worn.has("legs"):_draw_gear_sprite(worn.legs,Rect2(foot+Vector2(-6,-10),Vector2(12,10)))
+	if worn.has("boots"):_draw_gear_sprite(worn.boots,Rect2(foot+Vector2(-6,-6),Vector2(12,8)))
+	if worn.has("armor") and CONTENT.ITEMS.get(worn.armor,{}).get("defense",0)>1:
+		_draw_gear_sprite(worn.armor,Rect2(foot+Vector2(-8,-19),Vector2(16,17)))
+	if worn.has("head"):_draw_gear_sprite(worn.head,Rect2(foot+Vector2(-6,-27),Vector2(12,13)))
+	if worn.has("shield") and branch=="sword":
+		_draw_gear_sprite(worn.shield,Rect2(foot+Vector2(-13 if side==1 else 1,-16),Vector2(12,14)))
+	var color:=GearIdentity.hue(item)
+	var base:=foot+Vector2(7*side,-9)
+	var refinement:int=int(actor.get("refinements",{}).get(weapon_id,0))
+	var rarity:String=item.get("rarity","")
+	var legendary:bool=rarity in ["Lendário","Mítico"]
+	if refinement>0 or item.has("element") or legendary:
+		var aura:=Color(color,.14+.035*minf(5,refinement))
+		_overlay.draw_circle(base-Vector2(0,6),5+sin(_time*4),aura)
+	var length:float=float({"staff":22,"greatsword":23,"spear":24,"bow":21,"crossbow":18,"axe":19,"dagger":12}.get(branch,17))
+	var angle:=weapon_angle
+	if branch=="spear":angle=weapon_angle*.65
+	elif branch=="dagger":angle=weapon_angle*1.3
+	elif branch in ["bow","crossbow"]:angle=weapon_angle*.65-0.22*side
+	_overlay.draw_set_transform(base,angle)
+	_draw_gear_sprite(weapon_id,Rect2(Vector2(-length*.5,-length*.89),Vector2.ONE*length))
+	if legendary:
+		var tip:=Vector2(0,-length*.76)
+		_overlay.draw_rect(Rect2((tip+Vector2(sin(_time*5),-2)).round(),Vector2.ONE),Color(color,.8))
 	_overlay.draw_set_transform(Vector2.ZERO)
+	if branch=="dagger":
+		_overlay.draw_set_transform(foot+Vector2(-7*side,-9),-angle*.84)
+		_draw_gear_sprite(weapon_id,Rect2(Vector2(-length*.5,-length*.89),Vector2.ONE*length))
+		_overlay.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_new_monster(foot: Vector2, spec: Dictionary, boss: bool, frame: int) -> void:
@@ -1910,6 +1947,10 @@ func _update_lighting(player: Dictionary, hero: Vector2, weather: String) -> voi
 		"mist", "rain": color = color.lerp(Color("#8ca8b4"), 0.46)
 		"snow": color = color.lerp(Color("#a6c3e3"), 0.3)
 		"sand": color = color.lerp(Color("#ceab85"), 0.4)
+	if not _menu and weather!="cave" and CONTENT.MAPS.has(_map_id):
+		var biome:String=CONTENT.MAPS[_map_id].get("biome","safe")
+		var regional:Dictionary={"forest":"#c3d4ad","marsh":"#91b6aa","ruins":"#b7b0c4","caverns":"#a1b1ca","ice":"#b4d7e4","coast":"#b7d7df","desert":"#dfc7a5","volcano":"#c99c93","void":"#b7a2d4"}
+		if regional.has(biome):color=color.lerp(Color(regional[biome]),.16)
 	if _menu:
 		color = Color("#bdc6d5")
 	_ambient.color = color

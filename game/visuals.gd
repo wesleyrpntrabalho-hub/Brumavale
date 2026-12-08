@@ -7,6 +7,8 @@ const SCENERY = preload("res://assets/world/visual/scenery.png")
 const HEROES = preload("res://assets/world/visual/heroes.png")
 const MONSTERS = preload("res://assets/world/visual/monsters.png")
 const ITEMS = preload("res://assets/world/visual/items.png")
+const EQUIPMENT = preload("res://assets/world/visual/equipment.png")
+const GearAtlas=preload("res://game/equipment_atlas.gd")
 const RELICS = preload("res://assets/world/visual/relics.png")
 const RELIC_REGIONS=["caverns","forest","marsh","ruins","desert","ice","coast","volcano","void"]
 const MONSTER_ROWS = [
@@ -249,6 +251,30 @@ static func trim_caches()->void:
 	_architecture_cache.clear()
 
 
+const MATERIAL_ACCENTS={
+	"forest":["#56734d","#97a879"],"marsh":["#344c42","#718d68"],"void":["#514665","#9382ad"],
+	"ruins":["#484650","#9c9590"],"ice":["#4c6b89","#c6e0e9"],"volcano":["#583b3b","#c07a51"],
+	"desert":["#6c5a42","#c7aa74"],"coast":["#495e60","#aabdb3"],"caverns":["#3f4b5c","#778f9f"],
+}
+static func _material_detail(image:Image,origin:Vector2i,cell:Vector2i,map:Dictionary,token_id:String)->void:
+	if token_id not in [".",",","*"] or map.get("road_tiles",{}).has(cell):return
+	var palette:Array=MATERIAL_ACCENTS.get(map.get("biome","safe"),[])
+	if palette.is_empty():return
+	var seed:=posmod(cell.x*73+cell.y*139+cell.x*cell.y*29,99)
+	if seed%4!=0:return
+	var x:=4+2*(seed%10)
+	var y:=4+2*(posmod(seed*13,10))
+	var dark:=Color(palette[0]);var light:=Color(palette[1])
+	# Small chips, flakes, reeds and seams read at 16px as well as 32px.
+	var point:=origin+Vector2i(x,y)
+	image.fill_rect(Rect2i(point+Vector2i(2,2),Vector2i(6,2)),dark)
+	image.fill_rect(Rect2i(point,Vector2i(6,2)),light.darkened(.12))
+	image.fill_rect(Rect2i(point+Vector2i(2,-2),Vector2i(2,2)),light)
+	if seed%3==0:image.fill_rect(Rect2i(point+Vector2i(-2,4),Vector2i(2,2)),dark)
+	if map.get("biome","") in ["forest","marsh"]:
+		image.fill_rect(Rect2i(point+Vector2i(2,-4),Vector2i(2,4)),dark)
+		image.fill_rect(Rect2i(point+Vector2i(4,-4),Vector2i(2,2)),light)
+
 static func _paint_terrain(map:Dictionary,area:Rect2i)->Image:
 	var built := Image.create(area.size.x * 32, area.size.y * 32, false, Image.FORMAT_RGBA8)
 	var has_grass: bool = map.get("theme", "village") == "village" and map.get("weather", "") not in ["snow", "sand"]
@@ -263,6 +289,7 @@ static func _paint_terrain(map:Dictionary,area:Rect2i)->Image:
 			if not style.is_empty() and t in ["H","W","D"]:
 				built.blit_rect(_regional_building(style,t,seed,row(map,x,y)),Rect2i(0,0,32,32),p)
 			var cell:=Vector2i(x,y)
+			_material_detail(built,p,cell,map,t)
 			if map.get("road_tiles",{}).has(cell) and not map.get("town",false):
 				_road_stones(built,p,seed)
 			if map.get("roadside_lodges",{}).has(cell):
@@ -375,12 +402,19 @@ static func icon_region(key: String) -> Rect2:
 	if index<0: index=ICON_KEYS.find("material")
 	return Rect2(posmod(index,9)*48,floori(float(index)/9)*48,48,48)
 
+static func gear_region(id:String)->Rect2:
+	var i:int=GearAtlas.INDEX.get(id,-1)
+	return Rect2(posmod(i,GearAtlas.COLS)*48,floori(float(i)/GearAtlas.COLS)*48,48,48) if i>=0 else Rect2()
+
 static func item_texture(id: String,item: Dictionary) -> AtlasTexture:
 	var t := AtlasTexture.new()
 	var index:int=RELIC_REGIONS.find(str(item.get("spoils",""))) if item.get("unique",false) else -1
 	if index>=0:
 		t.atlas=RELICS
 		t.region=Rect2(index*48,0,48,48)
+	elif GearAtlas.INDEX.has(id):
+		t.atlas=EQUIPMENT
+		t.region=gear_region(id)
 	else:
 		t.atlas=ITEMS
 		t.region=icon_region(icon_key(id,item))

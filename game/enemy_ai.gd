@@ -33,6 +33,61 @@ const STYLE={
 	"hunter":{"name":"Caçador","hint":"Lembra a última posição vista e contorna obstáculos curtos. Quebre a linha de visão."},
 }
 
+# Distinct attack preparations for common creatures. No secret tracking of
+# the player during windup; the same fixed tiles are used for damage and art.
+const SPECIES_TACTICS={
+	"wolf":["pounce",0,1.0,2,7.0,"physical"],
+	"frost_wolf":["pounce",0,1.05,2,6.0,"ice"],
+	"glacial_fox":["frost_spikes",1,1.12,3,8.0,"ice"],
+	"void_beast":["pounce",0,.9,2,6.0,"shadow"],
+	"wild_boar":["charge",2,1.25,3,8.0,"physical"],
+	"troll_warrior":["quake",1,1.45,2,8.5,"earth"],
+	"cave_centipede":["venom",0,1.1,2,7.0,"poison"],
+	"giant_wasp":["venom",0,1.2,3,7.5,"poison"],
+	"venom_toad":["venom",1,1.35,3,8.0,"poison"],
+	"giant_leech":["siphon",0,1.18,1,8.0,"physical"],
+	"scorpion":["venom",0,1.15,2,8.0,"poison"],
+	"glacial_spider":["frost_spikes",1,1.35,3,8.0,"ice"],
+	"ember_lizard":["flame",1,1.3,3,8.0,"fire"],
+	"ember_mite":["flame",0,1.15,2,7.0,"fire"],
+	"mist_crow":["gale",1,1.24,3,8.0,"physical"],
+	"ash_vulture":["gale",1,1.28,3,8.0,"fire"],
+	"tide_eel":["charge",1,1.12,3,7.0,"lightning"],
+	"salt_amphibian":["venom",0,1.15,2,8.0,"poison"],
+	"root_worm":["quake",1,1.4,2,8.0,"earth"],
+	"chained_wraith":["siphon",1,1.35,3,8.5,"shadow"],
+	"void_larva":["siphon",0,1.25,2,8.0,"shadow"],
+	"aurora_stag":["charge",2,1.4,3,9.0,"ice"],
+	"dune_lizard":["charge",1,1.15,2,7.0,"earth"]
+}
+const PATROL=["wolf","frost_wolf","glacial_fox","wild_boar","aurora_stag","dune_lizard","ember_lizard","mist_crow","giant_wasp","ash_vulture","tide_eel"]
+const BOSS_FAMILIES={
+	"marsh_hydra":["venom","breath","sweep","siphon"],
+	"sand_wyrm":["quake","charge","cross","sweep"],
+	"leviathan":["gale","charge","breath","cross"],
+	"sea_serpent":["charge","gale","sweep","venom"],
+	"ice_golem":["frost_spikes","quake","cross","sweep"],
+	"winter_titan":["quake","frost_spikes","sweep","cross"],
+	"magma_colossus":["flame","quake","cross","sweep"],
+	"ember_empress":["flame","wing","breath","cross"],
+	"glacial_colossus":["frost_spikes","quake","cross","sweep"],
+	"root_keeper":["quake","sweep","cross","siphon"],
+	"sepulcher_lord":["siphon","cross","burst","line"],
+	"eclipse_lord":["siphon","cross","sweep","line"],
+	"beast_king":["pounce","wing","breath","sweep"],
+	"echo_keeper":["gale","cross","burst","line"],
+	"undead_lich":["siphon","cross","line","burst"]
+}
+static func tactic(id:String)->Dictionary:
+	var row:Array=SPECIES_TACTICS.get(id,[])
+	if row.is_empty():return {}
+	return {"kind":row[0],"radius":row[1],"windup":row[2],"reach":row[3],"recovery":row[4],"element":row[5]}
+
+static func tactic_element(kind:String,id:String)->String:
+	var spec:=tactic(id)
+	if spec.get("kind","")==kind:return spec.element
+	return {"venom":"poison","frost_spikes":"ice","flame":"fire","quake":"earth","siphon":"shadow","charge":"","gale":"","pounce":""}.get(kind,"")
+
 static func style(id:String)->String:
 	if Rules.reach(id)>1: return "ranged"
 	if id in BRUTES: return "brute"
@@ -42,11 +97,15 @@ static func style(id:String)->String:
 static func description(id:String)->String:
 	var p:Dictionary=STYLE[style(id)]
 	var role:String=ROLES.get(id,"")
-	return p.name+" · "+p.hint+(" "+ROLE_HINTS[role] if not role.is_empty() else "")
+	var attack:=tactic(id)
+	return p.name+" · "+p.hint+(" "+ROLE_HINTS[role] if not role.is_empty() else "")+(" Especial: "+str(MOVES[attack.kind].name)+"." if not attack.is_empty() else "")
 
 static func role(id:String)->String:return ROLES.get(id,"")
 
 static func boss_pattern(id:String,rank:String,phase:int)->Array:
+	if BOSS_FAMILIES.has(id):
+		var attacks:Array=BOSS_FAMILIES[id]
+		return attacks if phase>=3 else ([attacks[1],attacks[0],attacks[2]] if phase==2 else [attacks[0],attacks[1],"line"])
 	if id=="conclave_oracle":
 		return ["cross","burst","line","sweep"] if phase>=3 else (["sweep","cross","line"] if phase==2 else ["line","burst","line"])
 	if role(id)=="dragon":
@@ -72,6 +131,14 @@ static func sequence(rank:String)->Array:
 		_: return ["burst","line"]
 
 const MOVES={
+	"pounce":{"name":"Bote","hint":"Saia da casa marcada","mult":1.0},
+	"charge":{"name":"Carga","hint":"Saia do corredor marcado","mult":1.15},
+	"venom":{"name":"Cuspe tóxico","hint":"Evite a área venenosa","mult":.82},
+	"frost_spikes":{"name":"Espinhos de gelo","hint":"Saia dos eixos marcados","mult":1.0},
+	"flame":{"name":"Labareda","hint":"Afaste-se das chamas","mult":1.0},
+	"quake":{"name":"Tremor","hint":"Afaste-se das pedras","mult":1.22},
+	"gale":{"name":"Rajada de vento","hint":"Saia das faixas marcadas","mult":1.0},
+	"siphon":{"name":"Drenagem","hint":"Saia do alcance marcado","mult":.88},
 	"breath":{"name":"Sopro territorial","hint":"Saia do corredor marcado","mult":1.65},
 	"wing":{"name":"Varredura de asas","hint":"Afaste-se da área marcada","mult":1.55},
 	"acid":{"name":"Frasco corrosivo","hint":"Saia da área antes da explosão","mult":0.90},
@@ -93,15 +160,15 @@ static func direction(origin:Vector2i,target:Vector2i)->Vector2i:
 static func shape(kind:String,origin:Vector2i,target:Vector2i,radius:int)->Array[Vector2i]:
 	var cells:Array[Vector2i]=[]
 	match kind:
-		"burst","heavy","wing","acid","mend","raise":
+		"burst","heavy","wing","acid","mend","raise","pounce","venom","flame","quake","siphon":
 			for y in range(-radius,radius+1):
 				for x in range(-radius,radius+1):
 					if absi(x)+absi(y)<=radius: cells.append(target+Vector2i(x,y))
-		"cross":
+		"cross","frost_spikes":
 			for i in range(-radius,radius+1):
 				cells.append(target+Vector2i(i,0))
 				if i!=0: cells.append(target+Vector2i(0,i))
-		"line","sweep","breath":
+		"line","sweep","breath","charge","gale":
 			var axis:=direction(origin,target)
 			var side:=Vector2i(-axis.y,axis.x)
 			# A line always passes through the originally aimed tile. Sweep
@@ -109,7 +176,7 @@ static func shape(kind:String,origin:Vector2i,target:Vector2i,radius:int)->Array
 			var start:=target-axis*mini(radius,absi((target.x-origin.x)*axis.x+(target.y-origin.y)*axis.y))
 			for i in range(radius*2+1):
 				var center:=start+axis*i
-				var width:int=1 if kind=="sweep" else (mini(2,1+i/2) if kind=="breath" else 0)
+				var width:int=1 if kind in ["sweep","gale"] else (mini(2,1+i/2) if kind=="breath" else 0)
 				for j in range(-width,width+1):
 					cells.append(center+side*j)
 	return cells
@@ -122,7 +189,7 @@ static func clear_warning(enemy:Dictionary)->void:
 
 static func reset(enemy:Dictionary)->void:
 	clear_warning(enemy)
-	for key in ["aiMemory","aiX","aiY","aiAlert","aiRetreat","aiReturning","aiPhase","aiPhaseStage","aiTacticWait","aiTacticUses","aiGuarding","aiHunt","comboElement","comboTime","comboReady","injuryTime"]:
+	for key in ["aiMemory","aiX","aiY","aiAlert","aiRetreat","aiReturning","aiPatrolWait","aiPhase","aiPhaseStage","aiTacticWait","aiTacticUses","aiGuarding","aiHunt","comboElement","comboTime","comboReady","injuryTime"]:
 		enemy.erase(key)
 	enemy.specialWait=5.0
 	enemy.enraged=false

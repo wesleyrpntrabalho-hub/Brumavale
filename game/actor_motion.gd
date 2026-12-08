@@ -52,6 +52,7 @@ static func sample(actor:Dictionary,key:String,now:float,progress:float,stride:i
 	var gesture:=0.0
 	var frame:=1+stride if enemy and stride>0 else stride
 	var action:String=""
+	var weapon:String=""
 	var species_motion:String=Creature.motion(str(actor.get("type",""))) if enemy else "walk"
 	# Avoid fractional shimmer in feet; only the torso breathes while idle.
 	if moving:
@@ -117,12 +118,18 @@ static func sample(actor:Dictionary,key:String,now:float,progress:float,stride:i
 	var active:Dictionary=cue.get("action",{})
 	if not active.is_empty():
 		action=str(active.get("motionAction","strike"))
+		weapon=str(active.get("motionWeapon",""))
 		var phase:=clampf(1.0-float(active.ttl)/maxf(.01,float(active.motionDuration)),0,1)
 		var aim:=Vector2(float(active.get("motionDX",facing.x)),float(active.get("motionDY",facing.y))).normalized()
 		if aim==Vector2.ZERO:aim=facing
 		# Sharp follow-through and easing back to the actual tile.
 		gesture=sin(PI*pow(phase,.72))
+		var side:=1.0 if facing.x>=0 else -1.0
 		match action:
+			"dodge":
+				offset+=aim*gesture*3.0
+				squash=Vector2(1.13,1.0-.24*gesture)
+				angle=side*.4*gesture
 			"pounce":
 				offset+=aim*gesture*3.5
 				offset.y-=gesture*1.8
@@ -135,11 +142,35 @@ static func sample(actor:Dictionary,key:String,now:float,progress:float,stride:i
 			"shot":
 				offset-=aim*(gesture*1.8)
 				squash=Vector2(1.0+.05*gesture,1.0-.045*gesture)
-				angle=-.45*gesture*(1 if facing.x>=0 else -1)
+				angle=-.45*gesture*side
+				if weapon=="crossbow":
+					offset-=aim*gesture*1.6
+					angle=-.24*gesture*side
+				elif weapon=="bow":
+					offset-=aim*sin(phase*PI)*.8
+					angle=-.65*gesture*side
 			_:
 				offset+=aim*(gesture*(3.4 if enemy else 2.7))
 				squash=Vector2(1.0+.10*gesture,1.0-.07*gesture)
-				angle=1.05*gesture*(1 if facing.x>=0 else -1)
+				angle=1.05*gesture*side
+				if not enemy:
+					match weapon:
+						"dagger":
+							var jab:=absf(sin(phase*TAU))
+							offset=aim*(jab*2.8)
+							angle=(.5 if phase<.5 else -.7)*jab*side
+						"spear":
+							offset=aim*gesture*3.9
+							angle=.18*gesture*side
+							squash=Vector2(1.0+.12*gesture,1.0-.04*gesture)
+						"axe":
+							offset=aim*gesture*2.2
+							angle=side*lerpf(-1.0,1.8,smoothstep(.0,.65,phase))*sin(phase*PI)
+							squash.y-=.12*gesture
+						"greatsword":
+							offset=aim*(smoothstep(.25,.7,phase)*sin(phase*PI)*3.8)
+							angle=side*lerpf(-1.25,2.05,smoothstep(.12,.7,phase))*sin(phase*PI)
+							squash.y-=.08*gesture
 		if enemy:frame=3 if phase<.55 else 2
 		else:frame=1 if phase<.55 else 2
 	var hit:Dictionary=cue.get("hit",{})

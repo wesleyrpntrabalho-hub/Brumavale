@@ -361,7 +361,7 @@ func _add_guest(id:int,avatar:Dictionary)->void:
 	hero.peer = id
 	hero.x = _model.state.player.x
 	hero.y = _model.state.player.y
-	_guests[id] = {"hero":hero,"move":0.0,"attack":0.0,"skill":0.0,"classCooldowns":{},"path":[],"target":null,"hurt":0.0,"input":0.0,"guard":0.0,"evade":0.0,"potions":{}}
+	_guests[id] = {"hero":hero,"move":0.0,"attack":0.0,"skill":0.0,"classCooldowns":{},"path":[],"target":null,"hurt":0.0,"input":0.0,"guard":0.0,"evade":0.0,"dodge":0.0,"potions":{}}
 	_model.state.party=_guests.values().map(func(g):return g.hero)
 	_host_status()
 	_send_snapshot(id)
@@ -397,6 +397,8 @@ func tick(model, dt: float) -> void:
 		guest.hurt = maxf(0,guest.hurt-dt)
 		guest.guard=maxf(0,float(guest.get("guard",0))-dt)
 		guest.evade=maxf(0,float(guest.get("evade",0))-dt)
+		guest.dodge=maxf(0,float(guest.get("dodge",0))-dt)
+		guest.hero.stamina=minf(100.0,float(guest.hero.get("stamina",100))+dt*4.0)
 		if guest.move <= 0 and not guest.path.is_empty():
 			var next: Vector2i = guest.path.pop_front()
 			if not _guest_step(guest,next):
@@ -441,6 +443,10 @@ func _send_snapshot(id: int) -> void:
 		if key not in ["player","party","notice","path","classCooldowns","network","cooldowns"]:
 			var value:Variant=_model.state[key]
 			data[key]=value.duplicate(true) if value is Dictionary or value is Array else value
+	for effect in data.effects:
+		for key in ["motionActor","hurtActor"]:
+			if effect.get(key,"")=="hero":effect[key]="party:1"
+			elif effect.get(key,"")=="party:"+str(id):effect[key]="hero"
 	data.player = guest.hero.duplicate(true)
 	data.player.discovered = _model.state.player.discovered.duplicate(true)
 	data.party = [_visible_hero(_model.state.player)]
@@ -451,7 +457,7 @@ func _send_snapshot(id: int) -> void:
 	data.notice = null
 	data.targetId = guest.target
 	data.path = guest.path.duplicate(true)
-	data.cooldowns = {"attack":guest.attack,"skill":guest.skill,"guard":guest.guard,"evade":guest.evade}
+	data.cooldowns = {"attack":guest.attack,"skill":guest.skill,"guard":guest.guard,"evade":guest.evade,"dodge":guest.dodge}
 	data.cooldowns.merge(guest.potions,true)
 	data.classCooldowns=guest.classCooldowns.duplicate(true)
 	data.network = {"mode":"client","status":"Conectado · %d/4 jogadores" % (_guests.size()+1),"count":_guests.size()+1}
@@ -540,6 +546,23 @@ func _apply_command(id:int,name:String,payload:Variant)->void:
 			if payload is bool:_guest_potion(guest,payload)
 		"torch":
 			_guest_torch(guest)
+		"dodge":
+			var cost:float=25.0-M.LootRules.artifact_value(hero,C.ITEMS,"dodge_cost")
+			if guest.dodge>0 or float(hero.stamina)<cost:return
+			var delta:Vector2i=_model.dodge_direction(hero,guest.target,payload)
+			var first:=pos+delta
+			if not _model._walkable(first) or _model._occupied(first) or C.MAPS[_model.state.mapId].exits.any(func(exit):return _model._point(exit)==first):return
+			guest.path.clear()
+			for i in 3:
+				var next:Vector2i=_model._point(hero)+delta
+				if C.MAPS[_model.state.mapId].exits.any(func(exit):return _model._point(exit)==next):break
+				if not _guest_step(guest,next):break
+			hero.stamina-=cost
+			guest.dodge=3.0-M.LootRules.artifact_value(hero,C.ITEMS,"dodge_delay")
+			guest.evade=.65
+			_model._motion_effect("party:"+str(id),"dodge",{"x":pos.x,"y":pos.y},hero,.38)
+			_model.state.effects[-1].endX=hero.x
+			_model.state.effects[-1].endY=hero.y
 		"guard":
 			if guest.guard<=0 and hero.equipment.has("shield") and guest.skill<=0:
 				guest.guard=1.2
@@ -611,7 +634,12 @@ func _guest_attack(guest: Dictionary, enemy: Dictionary, skill: bool) -> void:
 		guest.skill = ability.delay
 		hero.mana -= ability.cost
 		damage = damage*2+4+ability.rank*6
-	_model.state.effects.append({"kind":"ability" if skill else "strike","x":enemy.x,"y":enemy.y,"originX":hero.x,"originY":hero.y,"classId":hero.combatClass,"ttl":0.25,"text":""})
+	_model.state.effects.append({"kind":"ability" if skill else "strike","x":enemy.x,"y":enemy.y,"originX":hero.x,"originY":hero.y,"classId":hero.combatClass,"weaponId":hero.equipment.weapon,"ttl":0.25,"text":""})
+	_model._tag_motion(_model.state.effects[-1],"party:"+str(hero.peer),"shot" if hero.combatClass=="scout" else ("cast" if hero.combatClass=="mystic" else "strike"),hero,enemy)
+	if not skill and float(enemy.get("counterWindow",0))>0:
+		damage=roundi(damage*1.15)
+		enemy.erase("counterWindow")
+		_model._effect("skill",enemy,"Contra-ataque!")
 	_model._element_hit(enemy,damage,"skill" if skill else "damage",Classes.attack_element(hero),false,true,false)
 
 func _guest_class_skill(guest:Dictionary,id:String)->void:

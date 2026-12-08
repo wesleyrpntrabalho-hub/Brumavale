@@ -7,6 +7,8 @@ var host_mode := false
 var elapsed := 0.0
 var sent := false
 var initial := Vector2i.ZERO
+var dodge_sent:=false
+var dodge_origin:=Vector2i.ZERO
 
 func _initialize() -> void:
 	call_deferred("_start")
@@ -49,9 +51,14 @@ func _step() -> void:
 				network.send("move",Vector2i.RIGHT)
 				sent = true
 			elif pos != initial and network.snapshot.party.size() == 1 and network.snapshot.get("ally",{}).get("id","")=="brann":
-				print("COOP OK: ",initial," → ",pos)
-				network.stop()
-				quit()
+				if not dodge_sent:
+					dodge_origin=pos
+					network.send("dodge",Vector2i.LEFT)
+					dodge_sent=true
+				elif pos!=dodge_origin and float(network.snapshot.cooldowns.get("dodge",0))>0 and float(network.snapshot.player.stamina)<90:
+					print("COOP OK: ",initial," → ",dodge_origin," → ",pos," · dodge validated")
+					network.stop()
+					quit()
 		if elapsed > 6.0:
 			push_error("Coop movement not received: "+network.status)
 			network.stop()

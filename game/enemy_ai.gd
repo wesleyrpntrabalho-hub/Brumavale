@@ -58,7 +58,15 @@ const SPECIES_TACTICS={
 	"chained_wraith":["siphon",1,1.35,3,8.5,"shadow"],
 	"void_larva":["siphon",0,1.25,2,8.0,"shadow"],
 	"aurora_stag":["charge",2,1.4,3,9.0,"ice"],
-	"dune_lizard":["charge",1,1.15,2,7.0,"earth"]
+	"dune_lizard":["charge",1,1.15,2,7.0,"earth"],
+	"spider":["venom",0,1.3,2,9.0,"poison"],
+	"crystal_crawler":["frost_spikes",1,1.5,2,10.0,"earth"],
+	"tomb_scarab":["charge",1,1.4,2,9.0,"physical"],
+	"orc_champion":["quake",1,1.5,2,10.0,"earth"],
+	"demon_servant":["flame",1,1.45,3,10.0,"fire"],
+	"archive_wisp":["siphon",0,1.4,3,9.0,"shadow"],
+	"bone_sentinel":["sweep",1,1.45,2,10.0,"physical"],
+	"pirate":["line",1,1.45,2,10.0,"physical"]
 }
 const PATROL=["wolf","frost_wolf","glacial_fox","wild_boar","aurora_stag","dune_lizard","ember_lizard","mist_crow","giant_wasp","ash_vulture","tide_eel"]
 const BOSS_FAMILIES={
@@ -76,7 +84,10 @@ const BOSS_FAMILIES={
 	"eclipse_lord":["siphon","cross","sweep","line"],
 	"beast_king":["pounce","wing","breath","sweep"],
 	"echo_keeper":["gale","cross","burst","line"],
-	"undead_lich":["siphon","cross","line","burst"]
+	"undead_lich":["siphon","cross","line","burst"],
+	"warden":["quake","cross","sweep","burst"],
+	"colossus":["quake","sweep","cross","burst"],
+	"eclipse_guard":["siphon","sweep","line","cross"]
 }
 static func tactic(id:String)->Dictionary:
 	var row:Array=SPECIES_TACTICS.get(id,[])
@@ -182,14 +193,14 @@ static func shape(kind:String,origin:Vector2i,target:Vector2i,radius:int)->Array
 	return cells
 
 static func clear_warning(enemy:Dictionary)->void:
-	for key in ["warningTiles","warningKind","warningTotal","warningX","warningY","warningRadius","shotX","shotY","aiCastKind","aiCastTarget","aiCastTime","aiCastTotal"]:
+	for key in ["dodgeEscape","warningTiles","warningKind","warningTotal","warningX","warningY","warningRadius","shotX","shotY","aiCastKind","aiCastTarget","aiCastTime","aiCastTotal"]:
 		enemy.erase(key)
 	enemy.warning=0.0
 	enemy.shotTimer=0.0
 
 static func reset(enemy:Dictionary)->void:
 	clear_warning(enemy)
-	for key in ["aiMemory","aiX","aiY","aiAlert","aiRetreat","aiReturning","aiPatrolWait","aiPhase","aiPhaseStage","aiTacticWait","aiTacticUses","aiGuarding","aiHunt","comboElement","comboTime","comboReady","injuryTime"]:
+	for key in ["aiMemory","aiX","aiY","aiAlert","aiRetreat","aiReturning","aiPatrolWait","aiPhase","aiPhaseStage","aiTacticWait","aiTacticUses","aiGuarding","aiHunt","comboElement","comboTime","comboReady","injuryTime","counterWindow"]:
 		enemy.erase(key)
 	enemy.specialWait=5.0
 	enemy.enraged=false

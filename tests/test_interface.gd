@@ -58,7 +58,7 @@ func _run() -> void:
 		check(ui._extra_combat.position.y+ui._extra_combat.size.y<=ui._combat.position.y,"hotbar rows don't overlap")
 		check(ui._panel.position.x>=0 and ui._panel.position.x+ui._panel.size.x<=dimensions.x+1,"inventory horizontal bounds "+str(dimensions))
 		check(ui._panel.position.y>=0 and ui._panel.position.y+ui._panel.size.y<=dimensions.y+1,"inventory vertical bounds "+str(dimensions))
-	check(ui._hotbar.size()==13 and ui._hotbar.has("racial") and ui._hotbar.has("ascendance") and ui._hotbar.ascendance.disabled and not ui._hotbar.has("attack") and ui._hotbar.has("heal") and not ui._hotbar.has("dodge") and not ui._hotbar.has("interact") and not ui._hotbar.has("charge") and not ui._hotbar.has("guard"),"class, innate racial power and utility slots")
+	check(ui._hotbar.size()==14 and ui._hotbar.has("racial") and ui._hotbar.has("ascendance") and ui._hotbar.ascendance.disabled and not ui._hotbar.has("attack") and ui._hotbar.has("heal") and ui._hotbar.has("dodge") and not ui._hotbar.has("interact") and not ui._hotbar.has("charge") and not ui._hotbar.has("guard"),"class, innate racial power and utility slots")
 	check(ui._hotbar.class0.visible and ui._hotbar.class5.visible,"six racial spell slots")
 	check(not ui._hotbar.class0.disabled and ui._hotbar.class1.disabled,"first racial spell available at level 1")
 	ui._close_panel()

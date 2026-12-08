@@ -1051,6 +1051,8 @@ func _tag_motion(effect:Dictionary,key:String,action:String,source:Dictionary,ta
 	effect.motionDuration=effect.ttl
 	effect.motionDX=direction.x
 	effect.motionDY=direction.y
+	if key=="hero" or key.begins_with("party:"):
+		effect.motionWeapon=str(Content.ITEMS.get(source.get("equipment",{}).get("weapon",""),{}).get("branch","sword"))
 
 
 func _motion_effect(key:String,action:String,source:Dictionary,target:Dictionary,duration:float)->void:
@@ -1867,6 +1869,10 @@ func _basic_attack(enemy: Dictionary) -> void:
 	var ready:=float(state.cooldowns.get("weaponTrait",0))<=0 and not str(handling["trait"]).is_empty()
 	var bonus:=GearIdentity.bonus(handling,float(enemy.hp)/maxf(1,float(enemy.maxHp)),_distance(_point(enemy),_point(_player))) if ready else 1.0
 	damage=roundi(damage*float(Discipline.modifiers(_player).basic)*float(handling.power)*bonus)
+	if float(enemy.get("counterWindow",0))>0:
+		damage=roundi(damage*1.15)
+		enemy.erase("counterWindow")
+		_effect("skill",enemy,"Contra-ataque!")
 	var dealt: int = _element_hit(enemy,damage,"damage",Classes.attack_element(_player),true)
 	if ready and dealt>0 and state.notice==null:_weapon_signature(handling,enemy,dealt,damage,bonus)
 	_practice_weapon_hit(_weapon_branch())
@@ -2276,7 +2282,11 @@ func _resolve_enemy_warning(enemy:Dictionary,spec:Dictionary,player_pos:Vector2i
 	var hit:bool=tiles.any(func(tile):return _point(tile)==player_pos)
 	state.effects.append({"kind":"enemy_impact","tiles":tiles,"x":enemy.warningX,"y":enemy.warningY,"ttl":0.34,"text":"","element":special_element,"warningKind":kind})
 	_tag_motion(state.effects[-1],"enemy:"+str(enemy.id),"cast" if kind in ["breath","acid","line","venom","frost_spikes","flame","siphon"] else ("pounce" if kind in ["pounce","charge"] else "strike"),enemy,{"x":enemy.warningX,"y":enemy.warningY})
+	var escaped:bool=enemy.get("dodgeEscape",false) and not hit
 	AI.clear_warning(enemy)
+	if escaped and enemy.get("rank","")!="minion":
+		enemy.counterWindow=2.5
+		_effect("skill",enemy,"Brecha!")
 	if heavy: enemy.attackWait=1.5
 	if not heavy and ranked:
 		var cadence:float=float({"general":7.0,"commander":6.0,"watch":6.0,"boss":5.2,"elite":4.6}.get(enemy.get("rank",""),6.0))
@@ -2301,7 +2311,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	var player_pos:Vector2i=_point(_player)
 	var distance:int=_distance(origin,player_pos)
 	var home_distance:int=_distance(origin,home)
-	if enemy.alive and distance>maxi(12,int(spec.radius)+4) and home_distance<2 and enemy.hp==enemy.maxHp and enemy.get("afflictions",{}).is_empty() and float(enemy.get("warning",0))<=0 and float(enemy.get("shotTimer",0))<=0 and float(enemy.get("dot",0))<=0 and float(enemy.get("aiMemory",0))<=0:
+	if enemy.alive and distance>maxi(12,int(spec.radius)+4) and home_distance<2 and enemy.hp==enemy.maxHp and enemy.get("afflictions",{}).is_empty() and float(enemy.get("warning",0))<=0 and float(enemy.get("shotTimer",0))<=0 and float(enemy.get("dot",0))<=0 and float(enemy.get("aiMemory",0))<=0 and float(enemy.get("counterWindow",0))<=0:
 		return
 	if not enemy.alive:
 		if enemy.get("aiSummoned",false) or enemy.has("siegeFront") or enemy.get("eventEnemy",false) or (spec.respawn<=0 and not Biomes.challenge(enemy)): return
@@ -2353,6 +2363,9 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	enemy.stun=maxf(0,enemy.stun-dt)
 	enemy.slow=maxf(0,enemy.slow-dt)
 	enemy.injuryTime=maxf(0,float(enemy.get("injuryTime",0))-dt)
+	if enemy.has("counterWindow"):
+		enemy.counterWindow=maxf(0,float(enemy.counterWindow)-dt)
+		if enemy.counterWindow<=0:enemy.erase("counterWindow")
 	enemy.moveWait-=dt
 	enemy.attackWait-=dt
 	enemy.aiMemory=maxf(0,float(enemy.get("aiMemory",0))-dt)
@@ -2375,7 +2388,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	var visible:bool=distance<=(2 if minion else maxi(int(spec.radius),reach)) and _line_of_sight(origin,player_pos)
 	var special:bool=enemy.get("elite",false) or enemy.get("rare",false) or Biomes.legacy_boss(enemy.type,spec) or Biomes.challenge(enemy)
 	if special:
-		var phase_stage:int=3 if not scripted and enemy.hp<=enemy.maxHp*0.25 and (enemy.get("rank","") in ["boss","story"] or enemy.id=="era-conclave-general") else (2 if enemy.hp<=enemy.maxHp*0.5 else 1)
+		var phase_stage:int=3 if not scripted and enemy.hp<=enemy.maxHp*0.25 and (enemy.get("rank","") in ["boss","story"] or Biomes.legacy_boss(enemy.type,spec) or enemy.id=="era-conclave-general") else (2 if enemy.hp<=enemy.maxHp*0.5 else 1)
 		if phase_stage>int(enemy.get("aiPhaseStage",1)):
 			enemy.aiPhaseStage=phase_stage
 			enemy.aiPhase=0
@@ -2445,7 +2458,10 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 			var phase:int=int(enemy.get("aiPhase",0))
 			var kind:String=sequence[phase%sequence.size()]
 			var radius:int=3 if enemy.get("enraged",false) or enemy.get("rank","")=="elite" else 2
-			if _begin_enemy_warning(enemy,kind,player_pos,radius,1.4):
+			var windup:float=1.4
+			if not scripted and AI.BOSS_FAMILIES.has(enemy.type):
+				windup=1.55 if kind in ["breath","wing","quake","flame"] else 1.25
+			if _begin_enemy_warning(enemy,kind,player_pos,radius,windup):
 				enemy.aiPhase=phase+1
 				return
 		if reach>1 and distance>1 and distance<=reach and visible and enemy.attackWait<=0:
@@ -2886,30 +2902,65 @@ func guard()->bool:
 	_effect("heal",_player,"Bloqueio")
 	return true
 
-func dodge() -> bool:
-	cancel_charge()
+# Choose a safe cardinal escape when no direction was explicitly supplied.
+func dodge_direction(hero:Dictionary,target:Variant,requested:Variant=null)->Vector2i:
+	if requested is Vector2i and requested in DIRECTIONS:return requested
+	var pos:=_point(hero)
+	var preferred:Vector2i={"up":Vector2i.UP,"down":Vector2i.DOWN,"left":Vector2i.LEFT,"right":Vector2i.RIGHT}.get(hero.facing,Vector2i.DOWN)
+	if target!=null:
+		var foe:=_find_id(state.enemies,target)
+		if not foe.is_empty():preferred=AI.direction(_point(foe),pos)
+	var threats:Array=[]
+	for foe in state.enemies:
+		if foe.alive and float(foe.get("warning",0))>0 and foe.get("warningTiles",[]).any(func(tile):return _point(tile)==pos):
+			threats.append(foe)
+	if threats.is_empty():
+		var first:=pos+preferred
+		if _walkable(first) and not _occupied(first) and not _terrain.exits.any(func(exit):return _point(exit)==first):return preferred
+	var best:=preferred
+	var best_score:=-1000
+	for delta in DIRECTIONS:
+		var end:=pos
+		for i in 3:
+			var next:Vector2i=end+delta
+			if not _walkable(next) or _occupied(next):break
+			if _terrain.exits.any(func(exit):return _point(exit)==next):break
+			end=next
+		var score:int=_distance(pos,end)*2+(1 if delta==preferred else 0)
+		for foe in threats:
+			if foe.warningTiles.any(func(tile):return _point(tile)==end):score-=20
+		if score>best_score:best_score=score;best=delta
+	return best
+
+func dodge(direction:Variant=null) -> bool:
+	if state.is_empty() or state.notice!=null or state.cooldowns.dodge>0:return false
 	var cost:float=25.0-_artifact("dodge_cost")
-	if state.notice != null or state.cooldowns.dodge > 0 or _player.stamina < cost:
-		return false
-	var delta: Vector2i = {"up":Vector2i.UP,"down":Vector2i.DOWN,"left":Vector2i.LEFT,"right":Vector2i.RIGHT}.get(_player.facing,Vector2i.DOWN)
-	if state.targetId != null:
-		var enemy: Dictionary = _find_id(state.enemies,state.targetId)
-		if not enemy.is_empty():
-			var away: Vector2i = _point(_player)-_point(enemy)
-			if absi(away.x)>absi(away.y):
-				delta = Vector2i(signi(away.x),0)
-			elif away.y != 0:
-				delta = Vector2i(0,signi(away.y))
+	if _player.stamina<cost:return false
+	var start:=_point(_player)
+	var delta:=dodge_direction(_player,state.targetId,direction)
+	var first:=start+delta
+	if not _walkable(first) or _occupied(first) or _terrain.exits.any(func(exit):return _point(exit)==first):return false
+	cancel_charge()
 	_clear_action()
-	var origin: String = state.mapId
-	state.cooldowns.evade = 0.65
+	var origin:String=state.mapId
+	state.cooldowns.evade=0.65
 	for i in 3:
-		if not _take_step(_point(_player)+delta) or state.mapId != origin:
-			break
-	_player.stamina -= cost
-	state.cooldowns.dodge = 3.0-_artifact("dodge_delay")
-	state.cooldowns.evade = 0.65
-	_effect("heal",_player,"Esquiva")
+		var next:=_point(_player)+delta
+		if _terrain.exits.any(func(exit):return _point(exit)==next):break
+		if not _take_step(next) or state.mapId!=origin or state.notice!=null:break
+	_player.stamina-=cost
+	state.cooldowns.dodge=3.0-_artifact("dodge_delay")
+	state.cooldowns.evade=0.65
+	if state.mapId==origin and state.notice==null:
+		for foe in state.enemies:
+			if not foe.alive or float(foe.get("warning",0))<=0:continue
+			var tiles:Array=foe.get("warningTiles",[])
+			if tiles.any(func(tile):return _point(tile)==start) and not tiles.any(func(tile):return _point(tile)==_point(_player)):
+				foe.dodgeEscape=true
+		_motion_effect("hero","dodge",{"x":start.x,"y":start.y},_player,.38)
+		state.effects[-1].endX=_player.x
+		state.effects[-1].endY=_player.y
+		_effect("heal",_player,"Esquiva")
 	return true
 
 

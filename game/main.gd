@@ -351,7 +351,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_N: handle_action("quick_potion", false)
 			KEY_U: handle_action("cast_rune")
 			KEY_T: handle_action("torch")
-			KEY_SPACE: handle_action("dodge")
+			KEY_SPACE: handle_action("dodge",_directions.values().back() if not _directions.is_empty() else null)
 			KEY_G: handle_action("guard")
 			KEY_C: handle_action("charge_start")
 			KEY_X: handle_action("activate_form")
@@ -426,7 +426,7 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		return
 	if network.mode in ["joining","client"]:
 		match name:
-			"attack","skill","interact","class_skill","select_lineage","quick_potion","torch","guard": network.send(name,payload)
+			"attack","skill","interact","class_skill","select_lineage","quick_potion","torch","guard","dodge": network.send(name,payload)
 			"move_start": _start_move(payload,payload)
 			"move_end": _directions.erase(payload)
 			"return_menu":
@@ -510,7 +510,7 @@ func handle_action(name: String, payload: Variant = null) -> void:
 			if not model.activate_form():ui.show_toast("Forma bloqueada, mana insuficiente ou recarga.")
 			else:_save_game()
 		"guard": _run_action(model.guard,"Vigor insuficiente ou bloqueio recarregando.")
-		"dodge": _run_action(model.dodge,"Vigor insuficiente ou esquiva recarregando.")
+		"dodge": _run_action(model.dodge.bind(payload),"Esquiva indisponível: verifique vigor, recarga e caminho.")
 		"select_advanced":
 			model.select_advanced(payload)
 			_save_game()

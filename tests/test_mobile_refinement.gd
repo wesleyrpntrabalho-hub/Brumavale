@@ -74,7 +74,7 @@ func _run()->void:
 	var world=main.world
 	hero=m.state.player
 	ui.update_state(m.state)
-	check(ui._hotbar.has("heal") and not ui._hotbar.has("interact") and not ui._hotbar.has("dodge") and not ui._hotbar.has("charge"),"simplified footer")
+	check(ui._hotbar.has("heal") and not ui._hotbar.has("interact") and ui._hotbar.has("dodge") and not ui._hotbar.has("charge"),"simplified footer")
 	check(ui._tabs.has("map") and not ui._tabs.has("skills"),"map tab replaces talent tab")
 	hero.hp=1
 	ui.update_state(m.state)

@@ -1570,9 +1570,17 @@ func _draw_danger_tiles()->void:
 			var base:=_at(tile)*TILE
 			if not view.has_point(base): continue
 			var rect:=Rect2(base+Vector2.ONE,Vector2(TILE-2,TILE-2))
-			_overlay.draw_rect(rect,Color(hue,0.19+0.22*(1.0-progress)))
-			_overlay.draw_rect(rect,Color("#f08c70").lerp(hue,0.55),false,1)
-			_overlay.draw_rect(Rect2(rect.position+Vector2(5,5),Vector2(4,4)),Color("#ffc38388"))
+			# Amber perimeter means danger regardless of the elemental palette.
+			_overlay.draw_rect(rect,Color(hue,0.17+0.23*(1.0-progress)))
+			_overlay.draw_rect(rect,Color("#ffb477"),false,1.1)
+			var inner:=rect.grow(-3.0)
+			_overlay.draw_rect(Rect2(inner.position+Vector2(0,inner.size.y-2),Vector2(inner.size.x*(1.0-progress),2)),Color("#ffd69a"))
+			var center:=rect.get_center()
+			_overlay.draw_line(center-Vector2(3,3),center+Vector2(3,3),Color("#ffd69a99"),1)
+			_overlay.draw_line(center+Vector2(-3,3),center+Vector2(3,-3),Color("#ffd69a99"),1)
+		var focus:=_foot(Vector2(enemy.warningX,enemy.warningY))-Vector2(0,6)
+		if view.has_point(focus):
+			_overlay.draw_arc(focus,6, -PI*.5,-PI*.5+TAU*(1.0-progress),16,Color("#ffda9e"),1.6,true)
 
 
 func _dragon_scale(id:String)->float:
@@ -1589,6 +1597,9 @@ func _draw_enemy(foot: Vector2, enemy: Dictionary, stride: int) -> void:
 	var minion:bool=enemy.get("rank","")=="minion"
 	var marker:="ally" if _state.get("possessions",{}).has(enemy.id) else ("neutral" if Biomes.neutral(enemy) else "enemy")
 	_identity_marker(foot,marker,10 if boss else (6 if minion else 7.5))
+	if float(enemy.get("counterWindow",0))>0:
+		_overlay.draw_arc(foot+Vector2(0,-3),9,0,TAU,20,Color("#a8e9dd"),1.4,true)
+		_overlay.draw_circle(foot+Vector2(0,-17),1.8,Color("#fff1b1"))
 	if targeted:
 		var radius := 12.0 if boss else 7.5
 		var arc := PackedVector2Array()
@@ -1816,6 +1827,15 @@ func _draw_lamp_halos() -> void:
 func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 	var kind := str(effect.get("kind", ""))
 	if kind=="motion":
+		if effect.get("motionAction","")=="dodge" and effect.has("endX"):
+			var age:=1.0-clampf(float(effect.ttl)/.38,0,1)
+			var end:=_foot(Vector2(effect.endX,effect.endY))-Vector2(0,5)
+			var start:=foot-Vector2(0,5)
+			var direction:=start.direction_to(end)
+			for i in range(3):
+				var offset:=direction.orthogonal()*(i-1)*3.0
+				_overlay.draw_line(start.lerp(end,age*.48)+offset,end-direction*(7+i*3)+offset,Color("#b9e4db",(1.0-age)*.55),1.2,true)
+			return
 		if effect.get("motionAction","")=="strike":
 			var age:=1.0-clampf(float(effect.ttl)/maxf(.01,float(effect.motionDuration)),0,1)
 			var aim:=Vector2(float(effect.motionDX),float(effect.motionDY)).normalized()
@@ -1901,7 +1921,7 @@ func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 func _draw_strike(foot: Vector2, effect: Dictionary, ability: bool) -> void:
 	var origin := _foot(Vector2(float(effect.get("originX", effect.x)), float(effect.get("originY", effect.y)))) - Vector2(0, 10)
 	var target := foot - Vector2(0, 10)
-	var age := 1.0 - clampf(float(effect.get("ttl", 0.25)) / 0.25, 0.0, 1.0)
+	var age := 1.0 - clampf(float(effect.get("ttl", 0.25)) / maxf(.01,float(effect.get("motionDuration",.25))), 0.0, 1.0)
 	var class_id := str(effect.get("classId", "guardian"))
 	var branch:String=CONTENT.ITEMS.get(effect.get("weaponId",""),{}).get("branch","sword" if class_id=="guardian" else ("bow" if class_id=="scout" else "staff"))
 	var direction := origin.direction_to(target)

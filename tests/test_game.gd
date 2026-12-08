@@ -219,7 +219,17 @@ func _run() -> void:
 	var old_hp: int=target.hp
 	check(model.advanced() and target.hp<old_hp,"advanced deals damage")
 	check(not model.advanced(),"advanced cooldown")
+	# An actual dodge needs a legal tile, unlike the former stationary immunity.
 	model.state.player.facing="left"
+	var legal:=false
+	for delta in Model.DIRECTIONS:
+		var next:Vector2i=model._point(model.state.player)+delta
+		if model._walkable(next) and not model._occupied(next) and not model._terrain.exits.any(func(exit):return model._point(exit)==next):
+			legal=true
+			break
+	if not legal:
+		model.state.player.x=model._terrain.start.x
+		model.state.player.y=model._terrain.start.y
 	var stamina: float = model.state.player.stamina
 	check(model.dodge() and model.state.player.stamina==stamina-25,"dodge stamina")
 	var hp: int = model.state.player.hp

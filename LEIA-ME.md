@@ -1,6 +1,14 @@
-# BRUMAVALE — 1.67.0: Identidade e Clareza
+# BRUMAVALE — 1.68.0: Combate vivo
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.68.0 — Combate vivo
+
+- Esquiva por toque ou Espaço, com direção manual pelo teclado e escolha automática de uma rota livre dos avisos; até três passos, vigor e recarga. Não atravessa paredes, criaturas ou saídas.
+- Escapar de uma área ameaçada com esquiva abre uma janela de 2,5 segundos após o impacto evitado: próximo ataque básico contra a criatura recebe +15%. Aberturas são temporárias, não persistem nos saves.
+- Movimentos procedurais específicos para espada, adaga, lança, machado, espada grande, arco, besta e cajado; reutilizam as poses raciais desenhadas na versão anterior. Rastro de esquiva, contorno âmbar e indicador de progresso dos ataques.
+- Oito novos padrões de criaturas comuns; três famílias de chefes adicionais e ritmo de preparação por golpe. Minions, XP, HP, inventário e visual do mundo preservados.
+- Esquiva também funciona para visitantes cooperativos, incluindo recarga e vigor controlados pelo anfitrião. O combate contra ameaças marcadas segue o alvo do anfitrião. Não há botão de bloqueio. Saves v14 preservados.
 
 ## 1.67.0 — Identidade e Clareza
 

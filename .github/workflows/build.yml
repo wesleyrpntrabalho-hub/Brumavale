@@ -156,7 +156,7 @@ jobs:
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
           for attempt in 1 2 3; do
-            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.67.0 • Identidade e Clareza • conteúdo $REVISION" --notes "1.67: 24 modelos jogáveis, 144 poses, criador rotativo, cores livres, aparência sem armadura, muralhas contínuas e cidades mais legíveis. Mecânicas, minions, saves v14 e salas online preservados." --latest && exit 0
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.68.0 • Combate vivo • conteúdo $REVISION" --notes "1.68: esquiva tátil e direcional, contra-ataque, movimentos de armas, novos padrões de inimigos e chefes, alertas e sons. Minions, arte 1.67 e saves v14 preservados." --latest && exit 0
             echo "Release publishing attempt $attempt failed; retrying."
             sleep $((attempt * 5))
           done

@@ -27,6 +27,9 @@ var _last_signature:=0.0
 var _last_form: float=0.0
 var _last_charge: float=0.0
 var _last_guard: float=0.0
+var _last_dodge:float=0.0
+var _last_warning:String=""
+var _last_counter:bool=false
 var _sounds: Dictionary = {}
 var _last_log: Dictionary = {}
 var _last_attack := 0.0
@@ -67,6 +70,9 @@ func _ready() -> void:
 	_sounds.form=_tone(.65,190,980,false)
 	_sounds.charge=_tone(.38,560,105,true)
 	_sounds.guard=_tone(.15,800,190,true)
+	_sounds.dodge=_tone(.22,440,140,true)
+	_sounds.warning=_tone(.26,180,510,false)
+	_sounds.counter=_tone(.22,440,980,false)
 	# Tiny prebuilt cues share the single existing SFX player on Android.
 	for element in ["fire","ice","lightning","light","earth","poison","shadow"]:
 		var pair:Array={"fire":[160,90],"ice":[1200,380],"lightning":[1080,210],"light":[480,920],"earth":[100,64],"poison":[435,160],"shadow":[280,88]}[element]
@@ -151,13 +157,26 @@ func tick(state: Dictionary) -> void:
 	var charge:float=float(cds.get("chargeReady",0))
 	var guard:float=float(cds.get("manualGuard",0))
 	var signature:float=float(cds.get("weaponTrait",0))
+	var dodge:float=float(cds.get("dodge",0))
+	var warning:String=""
+	var counter:bool=false
+	for foe in state.get("enemies",[]):
+		if not foe.get("alive",false):continue
+		if float(foe.get("warning",0))>0 and foe.get("warningTiles",[]).any(func(t):return t.x==p.get("x") and t.y==p.get("y")):
+			warning=str(foe.id)+":"+str(foe.get("warningKind",""))
+			break
+	for effect in state.get("effects",[]):
+		if effect.get("text","")=="Brecha!" and float(effect.ttl)>.7:counter=true
 	var magic_element:=""
 	for i in range(state.get("effects",[]).size()-1,-1,-1):
 		var effect:Dictionary=state.effects[i]
 		if effect.get("motionActor","")=="hero" and effect.get("element","") in ["fire","ice","lightning","light","earth","poison","shadow"]:
 			magic_element=str(effect.element);break
 	var magic:String="magic:"+magic_element
-	if signature>_last_signature+.1:_play("signature")
+	if dodge>_last_dodge+.1:_play("dodge")
+	elif not warning.is_empty() and warning!=_last_warning:_play("warning")
+	elif counter and not _last_counter:_play("counter")
+	elif signature>_last_signature+.1:_play("signature")
 	elif form>_last_form+.1:_play("form")
 	elif charge>_last_charge+.1:_play("charge")
 	elif guard>_last_guard+.1:_play("guard")
@@ -169,6 +188,7 @@ func tick(state: Dictionary) -> void:
 		var branch:String=str(C.ITEMS.get(p.get("equipment",{}).get("weapon",""),{}).get("branch","attack"))
 		_play(magic if branch=="staff" and _sounds.has(magic) else (branch if _sounds.has(branch) else "attack"))
 	_last_form=form;_last_charge=charge;_last_guard=guard;_last_signature=signature
+	_last_dodge=dodge;_last_warning=warning;_last_counter=counter
 	_last_attack = attack
 	_last_skill = skill
 	_last_advanced = advanced

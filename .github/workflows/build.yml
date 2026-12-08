@@ -143,16 +143,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          cp assets/world/art_v167/hero0_0.png dist/Brumavale-Racas-1.png
+          cp assets/world/art_v167/hero0_1.png dist/Brumavale-Racas-2.png
+          cp assets/world/art_v167/hero1_0.png dist/Brumavale-Racas-3.png
+          cp assets/world/art_v167/hero1_1.png dist/Brumavale-Racas-4.png
           cp assets/world/art_v166/inventory.png dist/Brumavale-Equipamentos.png
           cp assets/world/art_v166/creature_poses.png dist/Brumavale-Poses-Criaturas.png
           cp assets/world/art_v166/npc_poses.png dist/Brumavale-Poses-NPCs.png
           cp assets/world/art_v166/magic_phases.png dist/Brumavale-Estagios-Magia.png
           files=(dist/brumavale.pck dist/brumavale-update.json dist/Brumavale.apk dist/Brumavale-Windows.zip)
-          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png Brumavale-Vila-Mobile.png Brumavale-Arvendal.png Brumavale-Drakhar.png Brumavale-Animacao.png Brumavale-Equipamentos.png Brumavale-Vila-Antes-Depois.png Brumavale-Mina-Antes-Depois.png Brumavale-Vila-Modernizada.png Brumavale-Mina-Modernizada.png Brumavale-Visual-forest.png Brumavale-Visual-desert.png Brumavale-Visual-marsh.png Brumavale-Visual-mountains.png Brumavale-Visual-harbor.png Brumavale-Visual-crypt.png Brumavale-Visual-volcano.png Brumavale-Visual-Magias.png Brumavale-Poses-Criaturas.png Brumavale-Poses-NPCs.png Brumavale-Estagios-Magia.png; do
+          for preview in Brumavale-Mina.png Brumavale-Mina-sem-tocha.png Brumavale-Tocha-Mobile.png Brumavale-Abertura.png Brumavale-Personagem.png Brumavale-Diario.png Brumavale-Rotas.png Brumavale-Instinto.png Brumavale-Relicario.png Brumavale-Espolios.png Brumavale-Vila-Mobile.png Brumavale-Arvendal.png Brumavale-Drakhar.png Brumavale-Animacao.png Brumavale-Equipamentos.png Brumavale-Vila-Antes-Depois.png Brumavale-Mina-Antes-Depois.png Brumavale-Vila-Modernizada.png Brumavale-Mina-Modernizada.png Brumavale-Visual-forest.png Brumavale-Visual-desert.png Brumavale-Visual-marsh.png Brumavale-Visual-mountains.png Brumavale-Visual-harbor.png Brumavale-Visual-crypt.png Brumavale-Visual-volcano.png Brumavale-Visual-Magias.png Brumavale-Poses-Criaturas.png Brumavale-Poses-NPCs.png Brumavale-Estagios-Magia.png Brumavale-Racas-1.png Brumavale-Racas-2.png Brumavale-Racas-3.png Brumavale-Racas-4.png; do
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
           for attempt in 1 2 3; do
-            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.66.0 • Animação e Forja • conteúdo $REVISION" --notes "1.66: 540 quadros de criaturas, 216 quadros de NPCs, animação por espécie, 36 estágios mágicos e 194 equipamentos detalhados. Mecânicas, minions, saves v14 e salas online preservados." --latest && exit 0
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.67.0 • Identidade e Clareza • conteúdo $REVISION" --notes "1.67: 24 modelos jogáveis, 144 poses, criador rotativo, cores livres, aparência sem armadura, muralhas contínuas e cidades mais legíveis. Mecânicas, minions, saves v14 e salas online preservados." --latest && exit 0
             echo "Release publishing attempt $attempt failed; retrying."
             sleep $((attempt * 5))
           done

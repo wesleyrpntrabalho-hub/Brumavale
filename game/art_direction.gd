@@ -103,6 +103,18 @@ static func paint(map:Dictionary,area:Rect2i)->Image:
 				var deep_wall:=t=="#" and token(map,x,y+1)=="#"
 				output.blit_rect(Regional.tile(rid,x,y,deep_wall),Rect2i(0,0,32,32),p)
 				var noise:=posmod(x*19+y*37,17)
+				if t in ["#","W","H","D"]:
+					var masonry:=t in ["#","W"]
+					var exposed:=token(map,x,y+1) not in ["#","W","H","D"]
+					if exposed:
+						var shade:=Color("#20252c") if masonry else Color("#342a29")
+						for yy in range(22,32):
+							for xx in 32:
+								var cp:=p+Vector2i(xx,yy)
+								output.set_pixelv(cp,output.get_pixelv(cp).lerp(shade,.22+float(yy-22)*.043))
+						output.fill_rect(Rect2i(p+Vector2i(0,22),Vector2i(32,1)),Color("#8b8170") if masonry else Color("#89745c"))
+					if token(map,x,y-1) not in ["#","W","H","D"] and masonry:
+						output.fill_rect(Rect2i(p,Vector2i(32,2)),Color("#777871"))
 				for side in 4:
 					var d:Vector2i=[Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT][side]
 					var other:=token(map,x+d.x,y+d.y)
@@ -164,7 +176,7 @@ static func buildings(map:Dictionary)->Array[Dictionary]:
 				lo=lo.min(pos);hi=hi.max(pos)
 				for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
 					var q:Vector2i=pos+d
-					if not visited.has(q) and token(map,q.x,q.y) in ["H","W","D"] and (map.id=="village" or (absi(q.x-start.x)<6 and absi(q.y-start.y)<6)):
+					if not visited.has(q) and token(map,q.x,q.y) in ["H","W","D"] :
 						cells.append(q);visited[q]=true
 			var bounds:=Rect2i(lo,hi-lo+Vector2i.ONE)
 			var art:=4+posmod(lo.x*3+lo.y,4)
@@ -175,8 +187,16 @@ static func buildings(map:Dictionary)->Array[Dictionary]:
 			var pixel_bounds:=Rect2(Vector2(bounds.position*16),Vector2(bounds.size*16))
 			var foot:=Vector2(pixel_bounds.get_center().x,pixel_bounds.end.y-2)
 			var regional:=not Regional.original(map)
+			# A continuous wall or sprawling irregular footprint is terrain, not
+			# a series of stretched identical building sprites.
+			var houses:=0
+			for cell in cells:
+				if token(map,cell.x,cell.y)=="H":houses+=1
+			var longest:=maxi(bounds.size.x,bounds.size.y)
+			var shortest:=mini(bounds.size.x,bounds.size.y)
+			var flat:=regional and (houses==0 or longest>18 or float(longest)/maxi(1,shortest)>2.8 or float(cells.size())/bounds.get_area()<.69)
 			if regional:art=Regional.building_index(map,lo.x*3+lo.y)
-			result.append({"kind":"building","foot":foot,"bounds":bounds,"rect":pixel_bounds,"art":art,"cells":cells,"regional":regional})
+			result.append({"kind":"building","foot":foot,"bounds":bounds,"rect":pixel_bounds,"art":art,"cells":cells,"regional":regional,"flat":flat})
 	return result
 static func armor_kind(id:String,item:Dictionary)->int:
 	var label:=(id+" "+str(item.get("name",""))+" "+str(item.get("description",""))).to_lower()

@@ -76,8 +76,11 @@ const PALETTES := [
 	["eyes", "OLHOS", [["#b5c9b5","Verdes"],["#96b6dd","Azuis"],["#c9a063","Âmbar"],["#725045","Castanhos"],["#dcb0e5","Lilás"],["#d4dadc","Cinza"]]],
 ]
 
-const APPEARANCE_CHOICES := {"hairStyle":[["classic","Clássico"],["cropped","Curto"],["long","Longo"],["braid","Trançado"],["bald","Raspado"]],"detail":[["none","Sem adorno"],["beard","Barba"],["scar","Cicatriz"],["circlet","Diadema"],["cloak","Manto"]]}
+const APPEARANCE_CHOICES := {"hairStyle":[["classic","Clássico"],["cropped","Curto"],["long","Longo"],["braid","Trançado"],["bald","Raspado"],["tied","Preso"],["crest","Crista"],["shaved","Laterais raspadas"]],"detail":[["none","Sem adorno"],["beard","Barba"],["scar","Cicatriz"],["circlet","Diadema"],["cloak","Manto"],["earring","Brinco"],["mark","Pintura facial"],["brooch","Broche"]],"silhouette":[["rugged","Viajante"],["graceful","Andarilha"]],"trimStyle":[["plain","Liso"],["embroidered","Bordado"],["contrast","Faixas contrastantes"]]}
+const STYLE_LABELS={"hairStyle":"PENTEADO / CRISTA","detail":"DETALHE","silhouette":"MODELO DE VESTE","trimStyle":"ACABAMENTO"}
 var _style_options: Dictionary = {}
+var _custom_pickers:Dictionary={}
+var _preview_facing:String="down"
 var _skin_option:OptionButton
 var _heritage_option:OptionButton
 var _preview_race:String=""
@@ -100,7 +103,7 @@ var _title_time := 0.0
 
 var avatar_texture_provider: Callable
 
-var _avatar := {"name": "Ari", "race":"human", "heritage":"0", "bodyType":"1", "classId": "guardian", "starterWeapon":"sword", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77", "accent":"#c69a62", "eyes":"#b5c9b5", "hairStyle":"classic", "detail":"none"}
+var _avatar := {"name": "Ari", "race":"human", "heritage":"0", "bodyType":"1", "classId": "guardian", "starterWeapon":"sword", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77", "accent":"#c69a62", "eyes":"#b5c9b5", "hairStyle":"classic", "detail":"none", "silhouette":"rugged", "trimStyle":"plain"}
 var _state: Dictionary = {}
 var _class_buttons: Dictionary = {}
 var _race_buttons: Dictionary = {}
@@ -128,6 +131,7 @@ var _menu_title: Label
 var _name_field: LineEdit
 var _class_description: Label
 var _hero_preview: TextureRect
+var _appearance_preview:TextureRect
 var _message: Label
 var _start_button: Button
 var _play: Control
@@ -633,7 +637,7 @@ func _build_menu() -> void:
 	var heading := _box_row(8)
 	form.add_child(heading)
 	var portrait_frame := PanelContainer.new()
-	portrait_frame.custom_minimum_size = Vector2(116, 138)
+	portrait_frame.custom_minimum_size = Vector2(148, 168)
 	portrait_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	portrait_frame.add_theme_stylebox_override("panel", _box(Color("#26323c"), Color("#9a8057"), 2, 5, 5))
 	heading.add_child(portrait_frame)
@@ -646,6 +650,10 @@ func _build_menu() -> void:
 	name_box.add_child(_wrap("Seu personagem",18,PAPER))
 	_creator_identity=_wrap("",13,GOLD)
 	name_box.add_child(_creator_identity)
+	var turn_row:=_box_row(4)
+	name_box.add_child(turn_row)
+	turn_row.add_child(_button("‹ Girar",_turn_portrait.bind(-1),32))
+	turn_row.add_child(_button("Girar ›",_turn_portrait.bind(1),32))
 	form.add_child(_label("NOME DO AVENTUREIRO",11,GOLD))
 	_name_field = LineEdit.new()
 	_name_field.placeholder_text = "Nome do aventureiro"
@@ -681,6 +689,17 @@ func _build_menu() -> void:
 	form.add_child(_class_description)
 	form.add_child(_wrap("3 · PERSONALIZE SUA APARÊNCIA",13,GOLD))
 	form.add_child(_wrap("Porte, traços e vestes não alteram os atributos.",12,QUIET))
+	var live:=_box_row(8)
+	form.add_child(live)
+	_appearance_preview=_texture()
+	_appearance_preview.custom_minimum_size=Vector2(114,126)
+	live.add_child(_appearance_preview)
+	var live_controls:=_box_column(6)
+	live_controls.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	live.add_child(live_controls)
+	live_controls.add_child(_wrap("Prévia em jogo",15,GOLD))
+	live_controls.add_child(_button("‹ Girar",_turn_portrait.bind(-1),30))
+	live_controls.add_child(_button("Girar ›",_turn_portrait.bind(1),30))
 	var body_row:=_box_row(8)
 	form.add_child(body_row)
 	body_row.add_child(_label("PORTE FÍSICO",11,GOLD))
@@ -690,13 +709,17 @@ func _build_menu() -> void:
 	for name in ["Esguio","Equilibrado","Robusto"]:_body_option.add_item(name)
 	_body_option.item_selected.connect(func(index:int):_select_color("bodyType",str(index)))
 	body_row.add_child(_body_option)
-	var styles := _box_row(8)
-	form.add_child(styles)
+	var styles:HBoxContainer
+	var style_index:=0
 	for key in APPEARANCE_CHOICES:
+		if style_index%2==0:
+			styles=_box_row(8)
+			form.add_child(styles)
+		style_index+=1
 		var column := _box_column(5)
 		column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		styles.add_child(column)
-		column.add_child(_label("PENTEADO" if key=="hairStyle" else "DETALHE",11,GOLD))
+		column.add_child(_label(STYLE_LABELS[key],11,GOLD))
 		var option:=OptionButton.new()
 		option.custom_minimum_size.y=38
 		column.add_child(option)
@@ -742,6 +765,15 @@ func _build_menu() -> void:
 			option.add_theme_stylebox_override("pressed", _box(color, GOLD, 3, 2, 0))
 			_swatches.append({"button": option, "key": palette[0], "hex": swatch[0]})
 			row.add_child(option)
+		var picker:=ColorPickerButton.new()
+		picker.edit_alpha=false
+		picker.text="Cor livre"
+		picker.custom_minimum_size.y=30
+		picker.color=Color(_avatar[palette[0]])
+		var color_key:String=palette[0]
+		picker.popup_closed.connect(func():_select_color(color_key,"#"+picker.color.to_html(false)))
+		group.add_child(picker)
+		_custom_pickers[color_key]=picker
 	_start_button = _button("Começar aventura   ✦", _submit_character, 45, "GoldButton")
 	form.add_child(_start_button)
 	_message = _wrap("", 13, GOLD)
@@ -863,6 +895,17 @@ func _select_color(key: String, hex: String) -> void:
 	_update_creator()
 
 
+func _turn_portrait(delta:int)->void:
+	var directions:=["down","right","up","left"]
+	_preview_facing=directions[posmod(directions.find(_preview_facing)+delta,4)]
+	_update_hero_preview()
+
+func _update_hero_preview()->void:
+	var preview:=_avatar.duplicate()
+	preview["_previewFacing"]=_preview_facing
+	_set_portrait(_hero_preview,preview)
+	if is_instance_valid(_appearance_preview):_appearance_preview.texture=_hero_preview.texture
+
 func _update_creator() -> void:
 	if _preview_race!=_avatar.race:
 		_preview_race=_avatar.race
@@ -889,9 +932,8 @@ func _update_creator() -> void:
 	if _creator_portrait_key!=portrait_key:
 		_creator_portrait_key=portrait_key
 		for id in _class_card_art:
-			var preview:Dictionary=_avatar.duplicate()
-			preview.classId=id
-			_set_portrait(_class_card_art[id],preview)
+			var weapon:String=Lineages.STARTER_WEAPONS[id]
+			_class_card_art[id].texture=Visuals.item_texture(weapon,Content.ITEMS[weapon])
 	for key in _style_options:
 		for i in APPEARANCE_CHOICES[key].size():
 			if APPEARANCE_CHOICES[key][i][0]==_avatar[key]: _style_options[key].select(i)
@@ -903,7 +945,8 @@ func _update_creator() -> void:
 	for swatch in _swatches:
 		swatch.button.set_pressed_no_signal(_avatar[swatch.key] == swatch.hex)
 	_class_description.text = "A arma define o ataque básico. Pode trocar de arma quando quiser; suas magias raciais não mudam."
-	_set_portrait(_hero_preview, _avatar)
+	for key in _custom_pickers:_custom_pickers[key].color=Color(_avatar[key])
+	_update_hero_preview()
 
 
 func _submit_character() -> void:
@@ -2183,7 +2226,9 @@ func _refresh_dialog() -> void:
 			portrait.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 			portrait.custom_minimum_size=Vector2(58,70)
 			row.add_child(portrait)
-			_set_portrait(portrait,npc.appearance)
+			var npc_preview:Dictionary=npc.appearance.duplicate()
+			npc_preview["_npcPortrait"]={"id":npc.id,"city_role":npc.get("city_role",""),"kind":npc.get("kind",""),"race":npc.race}
+			_set_portrait(portrait,npc_preview)
 			var text:=_box_column(3)
 			text.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			row.add_child(text)
@@ -2496,7 +2541,7 @@ func _render_appearance(p: Dictionary) -> void:
 	_set_portrait(preview,p.avatar)
 	for key in APPEARANCE_CHOICES:
 		var card:=_entry_body(_panel_body)
-		card.add_child(_label("Penteado" if key=="hairStyle" else "Detalhe",15,GOLD,true))
+		card.add_child(_label(STYLE_LABELS[key],15,GOLD,true))
 		for entry in APPEARANCE_CHOICES[key]:
 			var button:=_button(("✓ " if p.avatar.get(key)==entry[0] else "")+entry[1],_command.bind("customize",{"key":key,"value":entry[0]}),32)
 			button.disabled=not _town_here() or p.avatar.get(key)==entry[0]
@@ -2523,6 +2568,16 @@ func _render_appearance(p: Dictionary) -> void:
 			button.add_theme_color_override("font_color",Color(swatch[0]).lightened(0.25))
 			button.disabled=not _town_here() or p.avatar.get(palette[0])==swatch[0]
 			row.add_child(button)
+		if palette[0]!="skin":
+			var picker:=ColorPickerButton.new()
+			picker.edit_alpha=false
+			picker.text="Cor livre"
+			picker.custom_minimum_size.y=32
+			picker.color=Color(p.avatar.get(palette[0],"#ffffff"))
+			picker.disabled=not _town_here()
+			var key:String=palette[0]
+			picker.popup_closed.connect(func():_command("customize",{"key":key,"value":"#"+picker.color.to_html(false)}))
+			card.add_child(picker)
 	_panel_body.add_child(_button("Tingir túnica · Vestuário",toggle_panel.bind("companions")))
 
 

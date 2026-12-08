@@ -192,6 +192,12 @@ static func _population(m:Dictionary,dominant:String,neighbor:String,city:bool)-
 			for d in STEPS:
 				if B.walkable(m,p+d) and not hard.has(p+d): open+=1
 			if open>=3: candidates[p]=true
+	# Keep residents and quest IDs, spread their actual anchor positions.
+	var crowd_reserved:=used.duplicate()
+	for n in m.npcs:
+		for dx in range(-3,4):
+			for dy in range(-3,4):
+				if absi(dx)+absi(dy)<=3:crowd_reserved[point(n)+Vector2i(dx,dy)]=true
 	var count:int=Identity.citizen_count(m.id) if city else 6
 	var axes:Array=[Vector2(-0.75,-0.65),Vector2(-0.65,0.62),Vector2(0.7,-0.64),Vector2(0.65,0.64),Vector2(-0.7,0),Vector2(0.7,0)]
 	var center:=Vector2i(m.width/2,m.height/2) if m.get("public_city",false) else point(m.start)
@@ -209,7 +215,8 @@ static func _population(m:Dictionary,dominant:String,neighbor:String,city:bool)-
 		var anchor:Vector2i=center
 		if not outposts.is_empty() and i>=2: anchor=outposts[(i-2)%outposts.size()]
 		var aim:=anchor+Vector2i(axis*span)+Vector2i((i/6)*2,(i%3)*2)
-		var p:=closest(candidates,aim,used)
+		var p:=closest(candidates,aim,crowd_reserved) if city else closest(candidates,aim,used)
+		if p.x<0:p=closest(candidates,aim,used)
 		while p.x>=0:
 			var free:=0
 			for d in STEPS:
@@ -220,6 +227,10 @@ static func _population(m:Dictionary,dominant:String,neighbor:String,city:bool)-
 		if p.x<0: break
 		used[p]=true
 		hard[p]=true
+		crowd_reserved[p]=true
+		for dx in range(-3,4):
+			for dy in range(-3,4):
+				if absi(dx)+absi(dy)<=3:crowd_reserved[p+Vector2i(dx,dy)]=true
 		var race:String=neighbor if i==count-1 or (m.id=="forest" and i%3==0) else dominant
 		var roles:Array=CITY_CULTURE[m.id][0] if CITY_CULTURE.has(m.id) else ROLES
 		_resident(m,race,roles[i%roles.size()],i,p)

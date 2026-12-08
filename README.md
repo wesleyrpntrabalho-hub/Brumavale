@@ -1,6 +1,15 @@
-# BRUMAVALE — 1.66.0: Animação e Forja
+# BRUMAVALE — 1.67.0: Identidade e Clareza
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.67.0 — Identidade e Clareza
+
+- 24 novos modelos jogáveis (duas vestes/silhuetas para cada uma das doze raças), 144 poses originais, com frente, perfil, costas e caminhada. Espelhamento de perfil para a esquerda.
+- Criador com rotação, oito opções de penteado/crista, oito detalhes, três acabamentos, três portes, variantes raciais e escolha livre de cores para cabelo, olhos, roupa e ornamentos. Aparência também pode ser alterada em cidades seguras.
+- Armadura, capacete, grevas e botas deixam de se sobrepor ao personagem em todos os modos de arte. Seus bônus e inventário não mudam; armas e escudos continuam na mão.
+- Piso, adereços e fachadas menos contrastados; muralhas contínuas usam materiais conectados, sem repetição de sprites de torre. Objetos que cobrem seres vivos próximos tornam-se translúcidos.
+- Identificação discreta por formas e cores: jogador dourado, aliados verdes, NPCs azuis, inimigos vermelhos e neutros cinza. Nomes e avisos de habitantes aparecem seletivamente.
+- Moradores continuam existindo e com seus mesmos IDs, mas preferem posições mais espaçadas nas cidades; missões, comerciantes, mapas, colisões e minions preservados.
 
 ## 1.66.0 — Animação e Forja
 

@@ -897,14 +897,16 @@ func _normalize_avatar(avatar: Dictionary) -> Dictionary:
 		"classId": class_id if Content.CLASSES.has(class_id) else "guardian",
 		"race": Lore.race_id(avatar),
 		"heritage":Ancestry.variant(avatar.get("heritage","0")),
+		"silhouette":str(avatar.get("silhouette","rugged")) if str(avatar.get("silhouette","rugged")) in ["rugged","graceful"] else "rugged",
+		"trimStyle":str(avatar.get("trimStyle","plain")) if str(avatar.get("trimStyle","plain")) in ["plain","embroidered","contrast"] else "plain",
 		"bodyType":str(avatar.get("bodyType","1")) if str(avatar.get("bodyType","1")) in ["0","1","2"] else "1",
 		"skin": _color(avatar.get("skin"), "#c78662"),
 		"hair": _color(avatar.get("hair"), "#3b2630"),
 		"tunic": _color(avatar.get("tunic"), "#527d73"),
 		"accent": _color(avatar.get("accent"), "#c69a62"),
 		"eyes": _color(avatar.get("eyes"), "#b5c9b5"),
-		"hairStyle": str(avatar.get("hairStyle","classic")) if avatar.get("hairStyle","classic") in ["classic","cropped","long","braid","bald"] else "classic",
-		"detail": str(avatar.get("detail","none")) if avatar.get("detail","none") in ["none","beard","scar","circlet","cloak"] else "none",
+		"hairStyle": str(avatar.get("hairStyle","classic")) if avatar.get("hairStyle","classic") in ["classic","cropped","long","braid","bald","tied","crest","shaved"] else "classic",
+		"detail": str(avatar.get("detail","none")) if avatar.get("detail","none") in ["none","beard","scar","circlet","cloak","earring","mark","brooch"] else "none",
 	}
 
 
@@ -3388,7 +3390,7 @@ func harvest(plot: int) -> bool:
 
 
 func customize_appearance(key: String, value: String) -> bool:
-	if state.is_empty() or not _town() or not key in ["skin","hair","accent","eyes","hairStyle","detail","heritage","bodyType"]:
+	if state.is_empty() or not _town() or not key in ["skin","hair","accent","eyes","hairStyle","detail","heritage","bodyType","silhouette","trimStyle"]:
 		return false
 	var candidate: Dictionary=_player.avatar.duplicate()
 	candidate[key]=value
@@ -5255,11 +5257,23 @@ func _tick_civilians(dt:float)->void:
 		# interactions. Residents never teleport through buildings or occupy exits.
 		var paths:=_reachable_near(origin,8,navigation,{} if npc.get("caravan",false) else _civilian_reserved)
 		var closest:=origin
-		var best:=_distance(origin,goal)*3
+		var crowd:Dictionary={}
+		if not danger and not npc.get("caravan",false) and _terrain.get("town",false):
+			for other in state.npcs:
+				if other.id==npc.id:continue
+				var at:=_point(other)
+				if _distance(origin,at)>12:continue
+				for dx in range(-2,3):
+					for dy in range(-2,3):
+						var dist:=absi(dx)+absi(dy)
+						if dist<=2:
+							var point:=at+Vector2i(dx,dy)
+							crowd[point]=int(crowd.get(point,0))+(3-dist)*5
+		var best:=_distance(origin,goal)*3+int(crowd.get(origin,0))
 		if danger and closest_enemy!=NO_TILE:best-=mini(12,_distance(origin,closest_enemy))*8
 		for q in paths:
 			if _distance(q,anchor)>12:continue
-			var score:=_distance(q,goal)*3
+			var score:=_distance(q,goal)*3+int(crowd.get(q,0))
 			if danger and closest_enemy!=NO_TILE:
 				if _distance(q,closest_enemy)<_distance(origin,closest_enemy) or _distance(paths[q],closest_enemy)<_distance(origin,closest_enemy):continue
 				score-=mini(12,_distance(q,closest_enemy))*8

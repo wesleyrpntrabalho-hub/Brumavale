@@ -73,7 +73,11 @@ func _run()->void:
 			if y>=old.height: continue
 			for x in old.width:
 				if m.tiles[y][x]!=old.tiles[y][x]:
-					check(allowed.has(Vector2i(x,y)) and C.BLOCKED_TILES.contains(old.tiles[y][x]) and world.is_walkable(id,x,y),"only intentional gates carved "+id)
+					var gate:bool=allowed.has(Vector2i(x,y)) and C.BLOCKED_TILES.contains(old.tiles[y][x]) and world.is_walkable(id,x,y)
+					var aurora_cell:=Vector2i(x,y)
+					var aurora_wall:bool=x in [0,77] or y in [0,55]
+					var aurora_cleanup:bool=id=="capital" and old.tiles[y][x] in ["T","^"] and not aurora_cell in C.AURORA_WATCHTOWERS and m.tiles[y][x]==("#" if aurora_wall else ".")
+					check(gate or aurora_cleanup,"only intentional gates or Aurora tower cleanup "+id)
 		# Escape from the old centre without accidentally using any exit.
 		var forbidden: Dictionary={}
 		for e in m.exits+m.npcs: forbidden[pos(e)]=true
@@ -88,6 +92,20 @@ func _run()->void:
 				if not visited.has(next) and not forbidden.has(next) and world.is_walkable(id,next.x,next.y):
 					visited[next]=true
 					queue.append(next)
+		if id=="capital":
+			var towers:Array[Vector2i]=[]
+			for y in m.height:
+				for x in m.width:
+					if m.tiles[y][x] in ["T","^"]:towers.append(Vector2i(x,y))
+			check(towers.size()==8 and towers.all(func(p):return p in C.AURORA_WATCHTOWERS),"exactly eight intentional towers")
+			check(m.npcs.size()==38 and m.resources.size()==47 and m.features.size()==17,"unchanged Aurora population, services and objectives")
+			for e in m.npcs+m.exits+m.features+m.resources:
+				var p:=pos(e)
+				check(world.is_walkable(id,p.x,p.y) and (visited.has(p) or Model.DIRECTIONS.any(func(d):return visited.has(p+d))),"Aurora accessible "+str(e.get("id",e.get("to",""))))
+			for y in m.height:
+				check(not world.is_walkable(id,0,y) and not world.is_walkable(id,m.width-1,y),"western and eastern boundary remains closed")
+			for x in m.width:
+				check(not world.is_walkable(id,x,0) and not world.is_walkable(id,x,m.height-1),"northern and southern boundary remains closed")
 		var taken: Dictionary={}
 		for e in old.enemies+old.npcs+old.exits+old.resources+old.get("features",[]): taken[pos(e)]=true
 		for e in m.enemies.slice(old.enemies.size())+m.resources.slice(old.resources.size())+m.features.slice(old.get("features",[]).size()):

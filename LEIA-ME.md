@@ -1,6 +1,10 @@
-# BRUMAVALE — 1.68.1: Combate vivo
+# BRUMAVALE — 1.68.2: Combate vivo
 
 RPG 2D original em Godot 4.7.2, com campanha offline e grupo cooperativo direto opcional. A Vila do Vale, a Mina do Breu, os personagens e controles originais foram preservados.
+
+## 1.68.2 — Vigília organizada
+
+- Vigília de Aurora: remova as torres repetidas do interior, use muralhas contínuas nas divisões de distrito e preserve oito pontos de vigia, incluindo a área da Torre dos Sinais. Caminhos, edifícios, NPCs, passagens e missões mantêm as coordenadas.
 
 ## 1.68.1 — Combate vivo
 

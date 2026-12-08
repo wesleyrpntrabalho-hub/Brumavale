@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## BRUMAVALE — conteúdo do universo original.
-const CONTENT_VERSION = "1.68.1"
+const CONTENT_VERSION = "1.68.2"
 
 const BASE_MAPS = {
 	"village": {
@@ -7354,7 +7354,36 @@ static func _expanded_maps() -> Dictionary:
 	TERRITORIES.decorate(result)
 	SECRET_DUNGEONS.decorate(result)
 	AGE_WORLD.decorate(result)
+	_organize_aurora(result.capital)
 	return result
+
+# Aurora's expanded geography reused forest/rock tokens as tall watchtowers.
+# Keep the original district boundaries and openings, but render them as
+# continuous masonry; interior plots regain clear ground. No occupied cell,
+# destination, landmark, resource or existing walkable tile is moved.
+const AURORA_WATCHTOWERS = [
+	Vector2i(0,26),Vector2i(0,30),
+	Vector2i(77,16),Vector2i(77,20),Vector2i(77,37),Vector2i(77,41),
+	Vector2i(155,25),Vector2i(64,48)
+]
+static func _organize_aurora(city:Dictionary)->void:
+	var district_edges_x:Array=[0,city.width-1,city.base_width-1,city.base_width,city.base_width*2-1,city.base_width*2]
+	var district_edges_y:Array=[0,city.height-1,city.base_height-1,city.base_height]
+	var kept:Dictionary={}
+	for p in AURORA_WATCHTOWERS:kept[p]=true
+	# Replace only the overloaded tower tokens. The exact road network,
+	# manor footprints, other scenery and passable cells stay intact.
+	var tiles:Array=[]
+	for y in city.height:
+		var row:String=city.tiles[y]
+		var cleaned:=PackedStringArray()
+		for x in city.width:
+			var token:String=row[x]
+			if token in ["T","^"] and not kept.has(Vector2i(x,y)):
+				token="#" if x in district_edges_x or y in district_edges_y else "."
+			cleaned.append(token)
+		tiles.append("".join(cleaned))
+	city.tiles=tiles
 
 const PUZZLES = {"archive":{"order":["archive_sun","archive_moon","archive_star"],"flag":"archive_solved"}}
 

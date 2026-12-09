@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Brumavale"
-config/version="1.70.0"
+config/version="1.71.0"
 run/main_scene="res://boot/launcher.tscn"
 run/max_fps.android=30
 config/features=PackedStringArray("4.7", "GL Compatibility")

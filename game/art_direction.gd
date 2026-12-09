@@ -91,6 +91,45 @@ static func _edge_mix(canvas:Image,origin:Vector2i,source:Image,side:int,seed:in
 			var p:Vector2i=[Vector2i(i,j),Vector2i(31-j,i),Vector2i(i,31-j),Vector2i(j,i)][side]
 			var color:=canvas.get_pixelv(origin+p).lerp(source.get_pixelv(p),.84*(1.0-float(j)/depth))
 			canvas.set_pixelv(origin+p,color)
+# 1.71: authored pixel motifs composited once into cached terrain chunks.
+# All coordinates are world-seeded, so adjacent chunks and compact strips agree.
+static func _landscape_detail(im:Image,p:Vector2i,map:Dictionary,x:int,y:int,t:String)->void:
+	if map.id not in ["village","forest","cave"]:return
+	var seed:int=posmod(x*73856093 ^ y*19349663,65521)
+	if t in [".",",","*"] and map.id!="cave":
+		for n in 3:
+			var q:=p+Vector2i(4+posmod(seed+n*11,23),5+posmod(seed/7+n*7,21))
+			var base:=im.get_pixelv(q)
+			if posmod(seed+n,4)==0:
+				im.fill_rect(Rect2i(q+Vector2i(0,2),Vector2i(4,2)),base.darkened(.23))
+				im.fill_rect(Rect2i(q,Vector2i(2,3)),base.lerp(Color("#8c9a58"),.58))
+				im.fill_rect(Rect2i(q+Vector2i(2,-2),Vector2i(2,4)),base.lerp(Color("#a6ad70"),.55))
+			elif t=="*" and posmod(seed+n,3)==0:
+				im.fill_rect(Rect2i(q,Vector2i(2,2)),base.lerp(Color("#c2ae78"),.65))
+	elif t in [":","="] and map.id!="cave":
+		for n in 2:
+			var q:=p+Vector2i(4+posmod(seed+n*13,22),6+posmod(seed/11+n*12,20))
+			var base:=im.get_pixelv(q)
+			im.fill_rect(Rect2i(q,Vector2i(5,3)),base.darkened(.22))
+			im.fill_rect(Rect2i(q,Vector2i(4,1)),base.lightened(.18))
+	elif map.id=="cave" and t in [".",",","x","o","c",":"]:
+		for n in 3:
+			var q:=p+Vector2i(4+posmod(seed+n*9,23),5+posmod(seed/9+n*11,21))
+			var base:=im.get_pixelv(q)
+			im.fill_rect(Rect2i(q+Vector2i(0,2),Vector2i(5,2)),base.darkened(.29))
+			im.fill_rect(Rect2i(q,Vector2i(4,2)),base.lightened(.17))
+			if posmod(seed+n,7)==0:
+				im.fill_rect(Rect2i(q+Vector2i(1,-2),Vector2i(2,3)),base.lerp(Color("#83a5ac"),.55))
+	if t=="~":
+		for side in 4:
+			var d:Vector2i=[Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT][side]
+			if token(map,x+d.x,y+d.y)=="~":continue
+			for n in 5:
+				var k:int=3+n*5+posmod(seed+n,2)
+				var q:Vector2i=p+[Vector2i(k,3),Vector2i(27,k),Vector2i(k,27),Vector2i(3,k)][side]
+				var base:=im.get_pixelv(q)
+				im.fill_rect(Rect2i(q,Vector2i(2,2)),base.lerp(Color("#a1b4a0"),.32))
+
 static func paint(map:Dictionary,area:Rect2i)->Image:
 	var output:=Image.create(area.size.x*32,area.size.y*32,false,Image.FORMAT_RGBA8)
 	for y in range(area.position.y,area.end.y):
@@ -132,6 +171,7 @@ static func paint(map:Dictionary,area:Rect2i)->Image:
 						output.fill_rect(Rect2i(p+Vector2i(0,yy+3),Vector2i(32,2)),Color("#362c24"))
 					for xx in [2,27]:
 						output.fill_rect(Rect2i(p+Vector2i(xx,4),Vector2i(4,23)),Color("#4e3828"))
+				_landscape_detail(output,p,map,x,y,t)
 				continue
 			var deep:bool=map.id=="cave" and t=="#" and token(map,x,y+1)=="#" and token(map,x,y-1)=="#" and token(map,x-1,y)=="#" and token(map,x+1,y)=="#"
 			output.blit_rect(_tile(idx,x,y,deep),Rect2i(0,0,32,32),p)
@@ -158,6 +198,7 @@ static func paint(map:Dictionary,area:Rect2i)->Image:
 				for xx in [2,27]:
 					output.fill_rect(Rect2i(p+Vector2i(xx,4),Vector2i(4,23)),Color("#4e3828"))
 					output.fill_rect(Rect2i(p+Vector2i(xx,4),Vector2i(1,23)),Color("#aa8557"))
+			_landscape_detail(output,p,map,x,y,t)
 	return output
 static func buildings(map:Dictionary)->Array[Dictionary]:
 	var result:Array[Dictionary]=[]

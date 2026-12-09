@@ -201,6 +201,7 @@ func tick(seconds: float) -> void:
 	if state.mapId==active_map and state.notice==null:
 		_prune_enemy_minions(0.0)
 		_tick_racial_companions(dt)
+		if state.mapId==active_map and state.notice==null:_tick_vocation_zones(dt)
 		if state.mapId==active_map and state.notice==null: _tick_ally(dt)
 
 
@@ -440,7 +441,7 @@ func cast_vocation_skill(id:String)->bool:
 	if not Vocations.allows_weapon(class_id,_weapon_branch()) or float(state.classCooldowns.get(id,0))>0:return false
 	var behavior:String=str(spec.behavior)
 	# Do not silently replace a signature special move with generic damage.
-	if not behavior in ["damage","heavy","precise","burn","poison","slow","root","stun","shock","leech","chain","guard","evade","heal","execute","charged","pierce","rage","form","wall","elixir","sacrifice","summon_skeleton","summon_wood","summon_golem","summon_clone","summon_machine","summon_infernal","possess","knockback","pull","wave","dash","root_dash","dash_push","bleed","mark"]:return false
+	if not behavior in ["damage","heavy","precise","burn","poison","slow","root","stun","shock","leech","chain","guard","evade","heal","execute","charged","pierce","rage","form","elixir","sacrifice","summon_skeleton","summon_wood","summon_golem","summon_clone","summon_machine","summon_infernal","possess","knockback","pull","wave","dash","root_dash","dash_push","bleed","mark","zone","gravity_zone","storm"]:return false
 	var mods:Dictionary=VocationCombat.modifiers(spec)
 	var origin:Vector2i=_point(_player)
 	var aim:Vector2i=origin
@@ -456,7 +457,7 @@ func cast_vocation_skill(id:String)->bool:
 			if _town() or float(state.cooldowns.get("formReady",0))>0:return false
 		elif behavior=="sacrifice":
 			if _town() or _player.hp<=ceili(_player.maxHp*.12):return false
-		elif behavior in ["rage","wall","elixir"]:
+		elif behavior in ["rage","elixir"]:
 			if _town():return false
 		elif not (mods.has("guard") or mods.has("evade") or mods.has("heal")):return false
 	else:
@@ -490,7 +491,6 @@ func cast_vocation_skill(id:String)->bool:
 		if behavior=="sacrifice":
 			_player.hp-=ceili(_player.maxHp*.12)
 			state.cooldowns.vocationRage=8.0
-		if behavior=="wall":state.cooldowns.guard=maxf(state.cooldowns.guard,6.0)
 		if behavior=="elixir":
 			state.cooldowns.vocationRage=4.0
 			_player.hp=mini(_player.maxHp,_player.hp+roundi(_player.maxHp*.10))
@@ -526,6 +526,7 @@ func cast_vocation_skill(id:String)->bool:
 		var factor:float=VocationCombat.damage_factor(spec,i,fraction)
 		var raw:int=maxi(1,roundi((_player.attack*factor+4.0)*(1.12 if float(state.cooldowns.get("vocationRage",0))>0 else 1.0)))
 		if behavior=="charged" and _distance(origin,_point(foe))>=4:raw=roundi(raw*1.12)
+		if behavior in ["zone","gravity_zone","storm"]:raw=roundi(raw*.70)
 		if behavior=="pierce" and Biomes.control_factor(foe)<1.0:raw=roundi(raw*1.08)
 		if float(_vocation_marks.get(str(foe.id),0))>float(state.time):
 			raw=roundi(raw*1.10)
@@ -535,16 +536,42 @@ func cast_vocation_skill(id:String)->bool:
 		var dealt:int=_element_hit(foe,raw,"skill",str(spec.element),true,i==0)
 		if state.mapId==map_id and state.notice==null and _racial_target(foe):
 			if behavior=="mark":_vocation_marks[str(foe.id)]=float(state.time)+6.0
-			if behavior=="bleed":_apply_enemy_affliction(foe,"venom",3.0,maxi(1,roundi(raw*.08)))
+			if behavior=="bleed":_apply_enemy_affliction(foe,"bleed",3.0,maxi(1,roundi(raw*.08)))
 			if behavior=="root_dash":foe.slow=maxf(float(foe.slow),3.0*Biomes.control_factor(foe))
 			if behavior in ["knockback","wave","dash_push","pull"]:_vocation_displace(foe,behavior=="pull")
 		if i==0 and mods.has("leech") and dealt>0 and state.mapId==map_id and state.notice==null:
 			_player.hp=mini(_player.maxHp,_player.hp+roundi(dealt*float(mods.leech)))
+	if state.mapId==map_id and state.notice==null and behavior in ["zone","gravity_zone","storm"]:
+		_vocation_zones.clear()
+		_vocation_zones.append({"map":map_id,"x":center.x,"y":center.y,"radius":int(spec.radius),"element":str(spec.element),"behavior":behavior,"damage":maxi(1,roundi(_player.attack*float(spec.factor)*.16)),"pulses":3,"wait":1.0,"id":id})
 	return true
 
 
 # Transient encounter markers never enter the save payload.
 var _vocation_marks:Dictionary={}
+var _vocation_zones:Array=[]
+func _tick_vocation_zones(dt:float)->void:
+	for id in _vocation_marks.keys():
+		if float(_vocation_marks[id])<=float(state.time):_vocation_marks.erase(id)
+	for zone in _vocation_zones.duplicate():
+		if zone.map!=state.mapId or int(zone.pulses)<=0:
+			_vocation_zones.erase(zone)
+			continue
+		zone.wait=float(zone.wait)-dt
+		if float(zone.wait)>0:continue
+		zone.wait=1.0
+		zone.pulses=int(zone.pulses)-1
+		var center:=Vector2i(int(zone.x),int(zone.y))
+		state.effects.append({"kind":"rune_burst","element":zone.element,"x":center.x,"y":center.y,"originX":center.x,"originY":center.y,"ttl":.5,"area":int(zone.radius),"text":"","visualSpellId":zone.id})
+		var count:int=0
+		for foe in state.enemies.duplicate():
+			if not _racial_target(foe) or not _within_range(center,_point(foe),int(zone.radius)):continue
+			if zone.behavior=="gravity_zone":foe.slow=maxf(float(foe.slow),1.5*Biomes.control_factor(foe))
+			_element_hit(foe,int(zone.damage),"skill",str(zone.element),false,false)
+			if state.mapId!=zone.map or state.notice!=null:return
+			count+=1
+			if count>=VocationCombat.MAX_HITS:break
+
 func _vocation_summon_spec(behavior:String)->Dictionary:
 	match behavior:
 		"summon_skeleton":return {"name":"Esqueleto invocado","duration":12.0,"factor":.45,"race":"undead","element":"shadow"}
@@ -1023,6 +1050,7 @@ func _migrate_city_layout(saved:Dictionary)->void:
 
 func _load_state(saved: Dictionary) -> void:
 	_vocation_marks.clear()
+	_vocation_zones.clear()
 	_trap_times.clear()
 	_siege_units=[]
 	_siege_key=""
@@ -1455,6 +1483,7 @@ func _destination(id: String, spawn: Dictionary) -> void:
 	state.summons.clear()
 	state.possessions.clear()
 	_vocation_marks.clear()
+	_vocation_zones.clear()
 	state.cooldowns.vocationRage=0.0
 	state.mapId = id
 	_legendary_enemy={}
@@ -4034,7 +4063,7 @@ func _tick_enemy_afflictions(enemy: Dictionary, dt: float) -> void:
 		var entry: Dictionary = statuses[code]
 		var elapsed: float = minf(dt,float(entry.left))
 		entry.left = maxf(0,float(entry.left)-dt)
-		if code in ["burn","venom"] and elapsed>0:
+		if code in ["burn","venom","bleed"] and elapsed>0:
 			entry.wait = float(entry.wait)-elapsed
 			if entry.wait<=0.0001:
 				entry.wait += 1.0

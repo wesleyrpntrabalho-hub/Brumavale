@@ -689,6 +689,17 @@ func _motion_feedback(foot:Vector2,pose:Dictionary,tint:Color)->void:
 
 
 func _avatar_frame(appearance: Dictionary, facing: String, phase: int) -> Texture2D:
+	if str(appearance.get("gender","legacy")) in ["male","female"]:
+		var key:String="classic-body:"+JSON.stringify(appearance)+":"+facing+":"+str(phase)
+		if _hero_textures.has(key):return _hero_textures[key]
+		var frame:Image=HeroArt.avatar(appearance,facing,phase)
+		if frame!=null:
+			frame.resize(48,56,Image.INTERPOLATE_NEAREST)
+			while _hero_textures.size()>=(128 if _safe_rendering else 256) and not _hero_texture_order.is_empty():_hero_textures.erase(_hero_texture_order.pop_front())
+			var texture:=ImageTexture.create_from_image(frame)
+			_hero_textures[key]=texture
+			_hero_texture_order.append(key)
+			return texture
 	var class_index := int(CLASS_IDS.get(appearance.get("classId", "guardian"), 0))
 	var direction := int(FACING_IDS.get(facing, 0))
 	var hair := _color(appearance.get("hair", "#382a29"), Color("#382a29"))

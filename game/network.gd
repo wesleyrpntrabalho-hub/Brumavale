@@ -365,7 +365,7 @@ func request_join(avatar: Dictionary) -> void:
 func _add_guest(id:int,avatar:Dictionary)->void:
 	if mode!="host" or _model==null or id<=1 or _guests.has(id) or _guests.size()>=3:return
 	var clean:Dictionary={}
-	for key in ["name","classId","race","heritage","bodyType","skin","hair","tunic","accent","eyes","hairStyle","detail","silhouette","trimStyle"]:
+	for key in ["name","classId","race","heritage","bodyType","skin","hair","tunic","accent","eyes","hairStyle","detail","gender","silhouette","trimStyle"]:
 		var value=avatar.get(key)
 		if value is String:clean[key]=value.left(64)
 	clean["vocationMode"]=_vocation_flag(avatar.get("vocationMode",false))

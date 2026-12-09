@@ -1246,6 +1246,7 @@ func _normalize_avatar(avatar: Dictionary) -> Dictionary:
 		"classId": class_id if Content.CLASSES.has(class_id) else "guardian",
 		"race": Lore.race_id(avatar),
 		"vocationMode":avatar.get("vocationMode",false)==true,
+		"gender":str(avatar.get("gender","legacy")) if str(avatar.get("gender","legacy")) in ["male","female","legacy"] else "legacy",
 		"heritage":Ancestry.variant(avatar.get("heritage","0")),
 		"silhouette":str(avatar.get("silhouette","rugged")) if str(avatar.get("silhouette","rugged")) in ["rugged","graceful"] else "rugged",
 		"trimStyle":str(avatar.get("trimStyle","plain")) if str(avatar.get("trimStyle","plain")) in ["plain","embroidered","contrast"] else "plain",
@@ -3852,7 +3853,7 @@ func harvest(plot: int) -> bool:
 
 
 func customize_appearance(key: String, value: String) -> bool:
-	if state.is_empty() or not _town() or not key in ["skin","hair","accent","eyes","hairStyle","detail","heritage","bodyType","silhouette","trimStyle"]:
+	if state.is_empty() or not _town() or not key in ["skin","hair","accent","eyes","hairStyle","detail","heritage","bodyType","silhouette","trimStyle","gender"]:
 		return false
 	var candidate: Dictionary=_player.avatar.duplicate()
 	candidate[key]=value

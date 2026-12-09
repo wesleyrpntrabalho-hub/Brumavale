@@ -48,9 +48,15 @@ static func _bead(im:Image,p:Vector2i,color:Color,radius:int=2,inside:bool=true)
 				var shade:=color.darkened(.36 if y>0 or x>0 else .08).lightened(.2 if x<0 and y<0 else 0.0)
 				_put(im,p+Vector2i(x,y),shade,inside)
 
+static func body_model(a:Dictionary)->String:
+	match str(a.get("gender","legacy")):
+		"male":return "rugged"
+		"female":return "graceful"
+		_:return str(a.get("silhouette","rugged"))
+
 static func avatar(a:Dictionary,facing:String,phase:int)->Image:
 	var race:String=str(a.get("race","human"))
-	var silhouette:String=str(a.get("silhouette","rugged"))
+	var silhouette:String=body_model(a)
 	var im:=raw(race,silhouette,facing,phase)
 	if im==null:return null
 	var box:=im.get_used_rect()
@@ -183,6 +189,7 @@ static func avatar(a:Dictionary,facing:String,phase:int)->Image:
 		else:
 			for offset in [Vector2i.ZERO,Vector2i(1,1),Vector2i(-1,1),Vector2i(0,2)]:_put(im,mark+offset,accent.lightened(.23))
 	if a.get("vocationMode",false):_vocation_clothing(im,a,box,facing)
+	if str(a.get("gender","legacy")) in ["male","female"]:_garment_cut(im,a,box)
 	var scale:float=.88 if str(a.get("bodyType","1"))=="0" else (1.13 if str(a.get("bodyType","1"))=="2" else 1.0)
 	if scale!=1.0:
 		var size:=roundi(CELL*scale)
@@ -256,6 +263,25 @@ static func _vocation_clothing(im:Image,a:Dictionary,box:Rect2i,facing:String)->
 			if blend>0:
 				im.set_pixel(x,y,Color(source.lerp(_pigment(target,source,.9),blend),source.a))
 
+# Garment choice is independent of the body atlas; preserve face and hands.
+static func _garment_cut(im:Image,a:Dictionary,box:Rect2i)->void:
+	var graceful:bool=a.get("silhouette","rugged")=="graceful"
+	var color:Color=_color(a,"accent","#c69a62")
+	var center:int=box.get_center().x
+	var waist:int=box.position.y+roundi(box.size.y*.58)
+	var radius:int=maxi(2,roundi(box.size.x*.18))
+	for x in range(center-radius,center+radius+1):
+		for y in range(waist,waist+3):
+			_put(im,Vector2i(x,y),color.darkened(.15 if y==waist else .4))
+	if graceful:
+		for y in range(waist+4,box.position.y+roundi(box.size.y*.81)):
+			var width:int=maxi(2,roundi(radius*(.7+(y-waist)*.018)))
+			_put(im,Vector2i(center-width,y),color.darkened(.18))
+			_put(im,Vector2i(center+width,y),color.darkened(.18))
+	else:
+		for x in range(center-radius,center+radius+1,3):
+			_put(im,Vector2i(x,waist+4),color.lightened(.16))
+
 static func height_factor(race:String)->float:
 	return float({"goblin":.76,"forgekin":.82,"troll":1.12,"orc":1.06,"dragonkin":1.08,"sylvan":1.02}.get(race,1.0))
 
@@ -263,7 +289,7 @@ static func height_factor(race:String)->float:
 # original 112x112 cell coordinates (not the weapon image bounding box).
 static func hand_pixel(a:Dictionary,facing:String,phase:int,offhand:bool=false)->Vector2:
 	var race:String=str(a.get("race","human"))
-	var graceful:bool=a.get("silhouette","rugged")=="graceful"
+	var graceful:bool=body_model(a)=="graceful"
 	var moving:=phase>0
 	var side:=facing in ["left","right"]
 	var p:=Vector2(76,65)

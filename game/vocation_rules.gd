@@ -1271,7 +1271,7 @@ const CATALOG={
       [
         "Teletransporte",
         "light",
-        "target",
+        "self",
         3,
         0,
         0,

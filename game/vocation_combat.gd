@@ -74,3 +74,8 @@ static func modifiers(spec:Dictionary)->Dictionary:
 		"heal":return {"heal":.20}
 		"shock":return {"stun":.35}
 		_:return {}
+
+# Same supported-behavior contract for input and UI; unsupported moves remain locked.
+const SUPPORTED=["damage","heavy","precise","burn","poison","slow","root","stun","shock","leech","chain","guard","evade","heal","execute","charged","pierce","rage","form","elixir","sacrifice","summon_skeleton","summon_wood","summon_golem","summon_clone","summon_machine","summon_infernal","possess","knockback","pull","wave","dash","root_dash","dash_push","bleed","mark","zone","gravity_zone","storm"]
+static func supports(spec:Dictionary)->bool:
+	return str(spec.get("behavior","")) in SUPPORTED

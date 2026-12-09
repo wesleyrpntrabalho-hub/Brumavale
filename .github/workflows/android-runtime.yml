@@ -1,7 +1,7 @@
 name: Android gameplay smoke
 on:
   push:
-    branches: [main, dev/pacote-2]
+    branches: [main, dev/pacote-2, dev/pacote-3]
   workflow_dispatch:
 permissions:
   contents: read

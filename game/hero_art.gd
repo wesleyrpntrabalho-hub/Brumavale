@@ -3,6 +3,9 @@ extends RefCounted
 ## Four small pages, six independent poses per ancestry and clothing model.
 const RACES=["human","sylvan","forgekin","veiled","tideborn","astral","orc","goblin","troll","undead","dragonkin","demon"]
 const CELL=112
+const CLASS_BODIES=preload("res://assets/world/art_v177/class_bodies.webp")
+const BODY_CLASSES=["guardian","scout","mystic"]
+static var _class_sheet:Image
 static var _pages:Dictionary={}
 static func _page(group:int,variant:int)->Image:
 	var key:=group*2+variant
@@ -48,6 +51,40 @@ static func _bead(im:Image,p:Vector2i,color:Color,radius:int=2,inside:bool=true)
 				var shade:=color.darkened(.36 if y>0 or x>0 else .08).lightened(.2 if x<0 and y<0 else 0.0)
 				_put(im,p+Vector2i(x,y),shade,inside)
 
+# 288 individually extracted directional images from the approved master art.
+# The sheet stores race rows and class/model/direction columns. Walking is
+# a small procedural stride from the directional body, not a second painted pose.
+static func class_raw(a:Dictionary,facing:String,phase:int)->Image:
+	var ri:int=RACES.find(str(a.get("race","human")))
+	var ci:int=BODY_CLASSES.find(str(a.get("classId","guardian")))
+	var gi:int=["male","female"].find(str(a.get("gender","legacy")))
+	var di:int=["down","up","left","right"].find(facing)
+	if ri<0 or ci<0 or gi<0 or di<0:return null
+	if _class_sheet==null:
+		_class_sheet=CLASS_BODIES.get_image()
+		_class_sheet.convert(Image.FORMAT_RGBA8)
+	var tile:Image=_class_sheet.get_region(Rect2i((ci*8+gi*4+di)*48,ri*64,48,64))
+	if not tile.get_used_rect().has_area():return null
+	tile.resize(84,112,Image.INTERPOLATE_NEAREST)
+	var frame:=Image.create(CELL,CELL,false,Image.FORMAT_RGBA8)
+	frame.blit_rect(tile,Rect2i(0,0,84,112),Vector2i(14,0))
+	if phase>0:
+		var moving:=Image.create(CELL,CELL,false,Image.FORMAT_RGBA8)
+		var box:Rect2i=frame.get_used_rect()
+		var cut:int=box.position.y+roundi(box.size.y*.78)
+		moving.blit_rect(frame,Rect2i(0,0,CELL,cut),Vector2i(0,-1))
+		var mid:int=box.get_center().x
+		var step:int=1 if phase==1 else -1
+		for x in range(box.position.x,box.end.x):
+			for y in range(cut,mini(CELL,box.end.y)):
+				var c:Color=frame.get_pixel(x,y)
+				if c.a<.1:continue
+				var dy:int=-2 if (x<mid)==(step>0) else 0
+				var dx:int=step if facing in ["left","right"] else (step if x<mid else -step)
+				_put(moving,Vector2i(x+dx,y+dy),c,false)
+		frame=moving
+	return frame
+
 static func body_model(a:Dictionary)->String:
 	match str(a.get("gender","legacy")):
 		"male":return "rugged"
@@ -57,7 +94,9 @@ static func body_model(a:Dictionary)->String:
 static func avatar(a:Dictionary,facing:String,phase:int)->Image:
 	var race:String=str(a.get("race","human"))
 	var silhouette:String=body_model(a)
-	var im:=raw(race,silhouette,facing,phase)
+	var im:Image=class_raw(a,facing,phase)
+	var painted:bool=im!=null
+	if im==null:im=raw(race,silhouette,facing,phase)
 	if im==null:return null
 	var box:=im.get_used_rect()
 	if not box.has_area():return im
@@ -105,6 +144,16 @@ static func avatar(a:Dictionary,facing:String,phase:int)->Image:
 					"demon":skin_pixel=(source.h<.075 or source.h>.92) and source.s>.25 and source.v>.43
 					_:skin_pixel=brown and source.v>.46 and source.s<.67
 			var textile:=fy>.24 and fy<.88 and source.g>source.r*.92 and source.b>source.r*.82 and source.s>.035
+			if painted:
+				# Painted armor/cloth retain luminance and metallic rims. Dye only
+				# torso and lower garment, never the face or exposed hands.
+				var crown:bool=fy<.16 and source.v>.18 and absf(fx-.5)<.40
+				if crown:
+					hair_pixel=true
+					skin_pixel=false
+				if fy>.30 and fy<.90 and absf(fx-.5)<(.40 if side else .30) and source.v>.15:
+					textile=true
+					skin_pixel=false
 			if skin_pixel and (head_zone or not textile or race in ["troll","tideborn","dragonkin"] and arms and (fx<.25 or fx>.75)):
 				im.set_pixel(x,y,_pigment(skin,source,.78))
 			elif hair_pixel and (head_zone or (not front or fx<.30 or side) and fy<.36):
@@ -127,7 +176,7 @@ static func avatar(a:Dictionary,facing:String,phase:int)->Image:
 				if detail=="cloak" and fy<.67 and (fx<.47 or not front):target=accent.darkened(.36)
 				elif trim=="contrast" and fy>.57 and fy<.72:target=cloth.lerp(accent,.55)
 				elif trim=="embroidered" and fy>.40 and fy<.82 and posmod(x+y,9)==0:target=cloth.lerp(accent,.40)
-				im.set_pixel(x,y,_pigment(target,source,.90))
+				im.set_pixel(x,y,_pigment(target,source,1.0 if painted else .90))
 			elif fy>.27 and fy<.88 and source.h>.055 and source.h<.17 and source.s>.24 and source.v>.54:
 				im.set_pixel(x,y,_pigment(accent,source,.32))
 	# Small shaded accessories retain the hand-drawn face; never replace the
@@ -188,8 +237,19 @@ static func avatar(a:Dictionary,facing:String,phase:int)->Image:
 			_put(im,mark,accent.lightened(.45));_put(im,mark+Vector2i(0,1),accent)
 		else:
 			for offset in [Vector2i.ZERO,Vector2i(1,1),Vector2i(-1,1),Vector2i(0,2)]:_put(im,mark+offset,accent.lightened(.23))
-	if a.get("vocationMode",false):_vocation_clothing(im,a,box,facing)
+	if a.get("vocationMode",false) and not painted:_vocation_clothing(im,a,box,facing)
 	if str(a.get("gender","legacy")) in ["male","female"]:_garment_cut(im,a,box)
+	if painted:
+		# Hair and trim stay editable even on painted helmets, horns and hoods.
+		# Use shaded details in the original silhouette instead of flat fills.
+		if style in ["cropped","shaved","bald"]:
+			var cap:Color=skin if style=="bald" else hair.darkened(.25 if style=="cropped" else .5)
+			var y:int=head.position.y+maxi(2,roundi(head.size.y*.25))
+			for x in range(head_center.x-4,head_center.x+5):_put(im,Vector2i(x,y),cap)
+		if trim!="plain":
+			var seam:int=box.position.y+roundi(height*.72)
+			for x in range(box.position.x+2,box.end.x-2):
+				if trim=="contrast" or x%4==0:_put(im,Vector2i(x,seam),accent.darkened(.18))
 	var scale:float=.88 if str(a.get("bodyType","1"))=="0" else (1.13 if str(a.get("bodyType","1"))=="2" else 1.0)
 	if scale!=1.0:
 		var size:=roundi(CELL*scale)

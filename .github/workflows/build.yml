@@ -1,7 +1,7 @@
 name: Build Brumavale
 on:
   push:
-    branches: [main, dev/pacote-2]
+    branches: [main, dev/pacote-2, dev/pacote-3]
     paths-ignore: ['**.md', 'original/**', 'docs/online-server.json', '.github/workflows/android-runtime.yml', 'tools/android_runtime_smoke.sh']
   workflow_dispatch:
     inputs:

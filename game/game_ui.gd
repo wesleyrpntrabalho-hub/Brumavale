@@ -71,8 +71,8 @@ const INVENTORY_CATEGORIES = [
 ]
 const PALETTES := [
 	["skin", "PELE", [["#f0bd97", "Clara"], ["#c78662", "Dourada"], ["#955938", "Morena"], ["#633e32", "Escura"], ["#a9aaba", "Pálida"], ["#688e80", "Feérica"]]],
-	["hair", "CABELO", [["#382a29", "Castanho"], ["#95533a", "Ruivo"], ["#c8a462", "Loiro"], ["#ded4bf", "Grisalho"], ["#1c222c", "Negro"], ["#7b547e", "Violeta"]]],
-	["tunic", "ROUPA", [["#4c8a77", "Verde"], ["#9e574d", "Vermelha"], ["#6c83ac", "Azul"], ["#a98249", "Ocre"], ["#353d49", "Carvão"], ["#8165a2", "Ametista"]]],
+	["hair", "CABELO", [["#382a29", "Castanho"], ["#95533a", "Ruivo"], ["#c8a462", "Loiro"], ["#ded4bf", "Grisalho"], ["#1c222c", "Negro"], ["#7b547e", "Violeta"], ["#775235","Castanho claro"], ["#faf2df","Branco"], ["#a22e35","Vermelho"], ["#325b91","Azul"], ["#597a39","Verde"]]],
+	["tunic", "ROUPA", [["#4c8a77", "Verde"], ["#9e574d", "Vermelha"], ["#6c83ac", "Azul"], ["#a98249", "Ocre"], ["#353d49", "Carvão"], ["#8165a2", "Ametista"], ["#e5dec9","Marfim"], ["#765038","Marrom"], ["#909598","Cinza"], ["#c6a04c","Ouro"], ["#277b80","Turquesa"], ["#992d47","Carmesim"]]],
 	["accent", "ORNAMENTO", [["#c69a62","Bronze"],["#d3d8d2","Prata"],["#768d9b","Aço"],["#864b57","Vinho"],["#a4b96d","Oliva"],["#e0b75d","Ouro"]]],
 	["eyes", "OLHOS", [["#b5c9b5","Verdes"],["#96b6dd","Azuis"],["#c9a063","Âmbar"],["#725045","Castanhos"],["#dcb0e5","Lilás"],["#d4dadc","Cinza"]]],
 ]
@@ -804,7 +804,12 @@ func _build_menu() -> void:
 		group.add_child(_label(palette[1], 11, GOLD))
 		var row := _box_row(4)
 		group.add_child(row)
+		var swatch_index:int=0
 		for swatch in palette[2]:
+			if swatch_index>0 and swatch_index%6==0:
+				row=_box_row(4)
+				group.add_child(row)
+			swatch_index+=1
 			var color := Color.html(swatch[0])
 			var option := _button("", _select_color.bind(palette[0], swatch[0]), 27)
 			option.custom_minimum_size.x = 27
@@ -2779,7 +2784,7 @@ func _render_companions(p: Dictionary) -> void:
 
 	_panel_body.add_child(_label("Vestuário",18,GOLD,true))
 	_panel_body.add_child(_wrap("Tinja a túnica nas cidades por 20 moedas.",13,QUIET))
-	for dye in [["#4c8a77","Verde"],["#9e574d","Vermelha"],["#6c83ac","Azul"],["#a98249","Ocre"],["#8165a2","Violeta"],["#c1c9c0","Prata"],["#353d49","Grafite"],["#c27c49","Cobre"]]:
+	for dye in [["#4c8a77","Verde"],["#9e574d","Vermelha"],["#6c83ac","Azul"],["#a98249","Ocre"],["#8165a2","Violeta"],["#c1c9c0","Prata"],["#353d49","Grafite"],["#c27c49","Cobre"],["#e5dec9","Marfim"],["#765038","Marrom"],["#909598","Cinza"],["#c6a04c","Ouro"],["#277b80","Turquesa"],["#992d47","Carmesim"]]:
 		var tint := _button("Túnica "+dye[1],_command.bind("dye_tunic",dye[0]),34)
 		tint.add_theme_color_override("font_color",Color(dye[0]).lightened(0.35))
 		tint.disabled = p.avatar.tunic==dye[0] or p.gold<20 or not _town_here()

@@ -3865,7 +3865,7 @@ func customize_appearance(key: String, value: String) -> bool:
 
 
 func dye_tunic(color: String) -> bool:
-	if not _town() or _player.gold < 20 or _player.avatar.tunic == color or not color in ["#4c8a77","#9e574d","#6c83ac","#a98249","#8165a2","#c1c9c0","#353d49","#c27c49"]:
+	if not _town() or _player.gold < 20 or _player.avatar.tunic == color or not color in ["#4c8a77","#9e574d","#6c83ac","#a98249","#8165a2","#c1c9c0","#353d49","#c27c49","#e5dec9","#765038","#909598","#c6a04c","#277b80","#992d47"]:
 		return false
 	_player.gold -= 20
 	_player.avatar.tunic = color

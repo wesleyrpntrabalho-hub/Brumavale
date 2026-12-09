@@ -39,5 +39,9 @@ func _initialize()->void:
 	var circle:Dictionary=V.skills("orc","guardian")[3]
 	check(V.covers(circle,o,o,Vector2i(5,7)) and not V.covers(circle,o,o,o),"self area excludes caster")
 	check(not V.covers(aoe,o,Vector2i(99,99),Vector2i(99,99)),"out of range")
+	var cells:Array[Vector2i]=V.footprint(aoe,o,a,Rect2i(6,4,3,3))
+	check(cells.has(a) and cells.all(func(c):return Rect2i(6,4,3,3).has_point(c)),"area footprint clipped to map")
+	check(V.footprint(aoe,o,Vector2i(99,99),Rect2i(0,0,12,12)).is_empty(),"no footprint for invalid aim")
+	check(V.ability("orc","mystic",V.skills("human","mystic")[0].id).is_empty(),"race isolation")
 	print("VOCATION CATALOG: ",ids.size()," abilities; failures=",failures)
 	quit(1 if failures else 0)

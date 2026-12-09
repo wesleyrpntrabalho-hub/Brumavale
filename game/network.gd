@@ -308,9 +308,7 @@ func _remove_guest(id:int)->void:
 	_online_peers.erase(id)
 	_snapshot_cache.erase(id)
 	if _model!=null and not _model.state.is_empty():
-		_model.state.summons.erase(str(id))
-		for enemy_id in _model.state.possessions.keys():
-			if _model.state.possessions[enemy_id].owner==str(id):_model.state.possessions.erase(enemy_id)
+		_model.clear_vocation_owner(str(id))
 		_model.state.party=_guests.values().map(func(g):return g.hero)
 	_host_status()
 
@@ -356,8 +354,10 @@ func _add_guest(id:int,avatar:Dictionary)->void:
 	for key in ["name","classId","race","heritage","bodyType","skin","hair","tunic","accent","eyes","hairStyle","detail","silhouette","trimStyle"]:
 		var value=avatar.get(key)
 		if value is String:clean[key]=value.left(64)
+	clean["vocationMode"]=avatar.get("vocationMode",false)==true
 	var hero: Dictionary = _model.state.player.duplicate(true)
 	hero.avatar = _model._normalize_avatar(clean)
+	if hero.avatar.vocationMode:_prepare_guest_vocation(hero)
 	# Visitors have independent temporary mastery; never inherit the host path.
 	hero.erase("lineageMastery")
 	Evolution.normalize(hero)
@@ -371,6 +371,35 @@ func _add_guest(id:int,avatar:Dictionary)->void:
 	_model.state.party=_guests.values().map(func(g):return g.hero)
 	_host_status()
 	_send_snapshot(id)
+
+# Guests are temporary participants, with server-calculated class attributes;
+# their client cannot supply levels, equipment, damage or cooldown values.
+func _prepare_guest_vocation(hero:Dictionary)->void:
+	var class_id:String=str(hero.avatar.classId)
+	var profile:Dictionary=C.CLASSES[class_id]
+	var ratings:Dictionary=M.Vocations.attributes(str(hero.avatar.race))
+	var growth:Vector2i={"guardian":Vector2i(16,5),"scout":Vector2i(12,7),"mystic":Vector2i(10,11)}[class_id]
+	var levels:int=maxi(0,int(hero.level)-1)
+	hero.maxHp=roundi((float(profile.hp)+levels*growth.x)*(1.0+(int(ratings.vida)-3)*.10))
+	hero.maxMana=roundi((float(profile.mana)+levels*growth.y)*(1.0+(int(ratings.magia)-3)*.08))
+	var weapon:String=str(hero.equipment.weapon)
+	var equipped:Dictionary=C.ITEMS.get(weapon,{})
+	if not M.Vocations.allows_weapon(class_id,str(equipped.get("branch",""))):
+		weapon=str(profile.weapon)
+		hero.inventory[weapon]=maxi(1,int(hero.inventory.get(weapon,0)))
+		hero.equipment.weapon=weapon
+		equipped=C.ITEMS[weapon]
+	var branch:String=str(equipped.get("branch",""))
+	var discipline:Dictionary=C.BRANCHES[branch]
+	var mastery:int=int(hero.mastery.get(branch,0))
+	hero.attack=maxi(1,roundi((float(discipline.get("damage",profile.damage))+floori(levels*.25)+roundi(float(equipped.attack)*(1.0+mastery*.025))+floori((mastery+1)*.5))*(1.0+(int(ratings.magia if class_id=="mystic" else ratings.forca)-3)*.045)))
+	hero.defense=maxi(0,int(profile.armor)+floori(levels*.15)+int(C.ITEMS[hero.equipment.armor].defense)+int(ratings.resistencia)-3)
+	if branch=="sword" and hero.equipment.has("shield"):hero.defense+=int(C.ITEMS[hero.equipment.shield].defense)
+	var handling:Dictionary=M.GearIdentity.profile(weapon,equipped)
+	hero.range=int(discipline.get("range",profile.range))+int(handling.reach)
+	hero.attackDelay=float(discipline.get("attackDelay",profile.attackDelay))*float(handling.delay)*(1.0-(int(ratings.agilidade)-3)*.035)
+	hero.element=equipped.get("element","")
+	hero.combatClass=class_id
 
 func tick(model, dt: float) -> void:
 	_input_wait = maxf(0,_input_wait-dt)
@@ -404,6 +433,7 @@ func tick(model, dt: float) -> void:
 		guest.guard=maxf(0,float(guest.get("guard",0))-dt)
 		guest.evade=maxf(0,float(guest.get("evade",0))-dt)
 		guest.dodge=maxf(0,float(guest.get("dodge",0))-dt)
+		for key in ["form","formReady","vocationRage","combat"]:guest[key]=maxf(0,float(guest.get(key,0))-dt)
 		guest.hero.stamina=minf(100.0,float(guest.hero.get("stamina",100))+dt*4.0)
 		if guest.move <= 0 and not guest.path.is_empty():
 			var next: Vector2i = guest.path.pop_front()
@@ -421,9 +451,13 @@ func tick(model, dt: float) -> void:
 					var spec: Dictionary = C.ENEMY_TYPES[enemy.type]
 					var damage: int=B.attack_damage(C.MAPS[model.state.mapId],spec,enemy,int(spec.damage))
 					if enemy.get("aiSummoned",false):damage=maxi(1,roundi(damage*0.55))
-					if guest.evade<=0:guest.hero.hp = maxi(0,guest.hero.hp-maxi(2,roundi((damage-guest.hero.defense)*(0.45 if guest.guard>0 else 1.0))))
+					var form_factor:float=float(Evolution.form(guest.hero).get("incoming",1.0)) if float(guest.get("form",0))>0 else 1.0
+					if guest.evade<=0:guest.hero.hp = maxi(0,guest.hero.hp-maxi(2,roundi((damage-guest.hero.defense)*(0.45 if guest.guard>0 else 1.0)*form_factor)))
 					guest.hurt = 2.1 if enemy.get("rank","")=="minion" else 1.2
 					if guest.hero.hp == 0:
+						_model.clear_vocation_owner(str(guest.hero.peer))
+						guest.form=0.0
+						guest.vocationRage=0.0
 						guest.hero.hp = guest.hero.maxHp
 						guest.hero.mana = guest.hero.maxMana
 						guest.hero.x = model.state.player.x
@@ -465,6 +499,7 @@ func _send_snapshot(id: int) -> void:
 	data.path = guest.path.duplicate(true)
 	data.cooldowns = {"attack":guest.attack,"skill":guest.skill,"guard":guest.guard,"evade":guest.evade,"dodge":guest.dodge}
 	data.cooldowns.merge(guest.potions,true)
+	for key in ["form","formReady","vocationRage","combat"]:data.cooldowns[key]=float(guest.get(key,0))
 	data.classCooldowns=guest.classCooldowns.duplicate(true)
 	data.network = {"mode":"client","status":"Conectado · %d/4 jogadores" % (_guests.size()+1),"count":_guests.size()+1}
 	if transport=="online":
@@ -642,6 +677,7 @@ func _guest_attack(guest: Dictionary, enemy: Dictionary, skill: bool) -> void:
 	_model._face(hero,_model._point(enemy))
 	guest.attack = hero.attackDelay
 	var damage: int = hero.attack
+	if float(guest.get("vocationRage",0))>0:damage=roundi(damage*1.12)
 	if skill:
 		guest.skill = ability.delay
 		hero.mana -= ability.cost
@@ -656,6 +692,16 @@ func _guest_attack(guest: Dictionary, enemy: Dictionary, skill: bool) -> void:
 
 func _guest_class_skill(guest:Dictionary,id:String)->void:
 	var hero:Dictionary=guest.hero
+	if id.begins_with("vocation_"):
+		if not hero.avatar.get("vocationMode",false):return
+		var origin:Vector2i=_model._point(hero)
+		for key in ["form","formReady","vocationRage","combat"]:
+			if not guest.has(key):guest[key]=0.0
+		if _model.cast_vocation_for(hero,guest,guest.classCooldowns,guest.target,str(hero.peer),id):
+			if _model._point(hero)!=origin:guest.path=[]
+			if _model.state.possessions.has(guest.target):guest.target=null
+		return
+	if hero.avatar.get("vocationMode",false) and id!=Evolution.HEAL_ID:return
 	var spec:Dictionary=Evolution.ability(hero,id)
 	if spec.is_empty() or hero.level<spec.level or guest.skill>0 or guest.classCooldowns.get(id,0)>0 or hero.mana<spec.cost or hero.get("afflictions",{}).has("shock"):return
 	var foe:Dictionary={}

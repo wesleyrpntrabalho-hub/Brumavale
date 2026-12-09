@@ -37,20 +37,22 @@ func _run()->void:
 		var item:Dictionary=C.ITEMS[id]
 		if item.kind!="equipment":continue
 		var tex:AtlasTexture=V.item_texture(id,item)
-		check(tex.atlas==V.EQUIPMENT or tex.atlas==V.RELICS,"individual item "+id)
-		var source:Image=art if tex.atlas==V.EQUIPMENT else relics
+		check(tex.atlas in [V.EQUIPMENT,V.RELICS,V.WAND_ICONS],"individual item "+id)
+		var source:Image=art if tex.atlas==V.EQUIPMENT else (relics if tex.atlas==V.RELICS else V.WAND_ICONS.get_image())
 		var digest:=source.get_region(Rect2i(tex.region)).get_data().hex_encode().sha256_text()
 		check(not icon_hashes.has(digest),"unique icon "+id)
 		icon_hashes[digest]=true
 		if item.slot!="weapon":continue
 		weapons+=1
 		var profile:=G.profile(id,item)
-		check(profile.delay>=.9 and profile.delay<=1.2 and profile.reach in [0,1],"bounded handling "+id)
+		if item.get("weapon_form","")=="wand":
+			check(profile.delay>=.76 and profile.delay<=.9 and profile.reach==-1,"bounded wand handling "+id)
+		else:check(profile.delay>=.9 and profile.delay<=1.2 and profile.reach in [0,1],"bounded handling "+id)
 		if item.get("rarity","") in ["Lendário","Mítico"]:
 			check(G.TRAITS.has(profile.trait),"legendary mechanics "+id)
 			traits[profile.trait]=true
-	check(icon_hashes.size()==203 and V.GearAtlas.INDEX.size()==194,"203 unique gear icons")
-	check(weapons==120 and traits.size()>=12,"weapon variety")
+	check(icon_hashes.size()==206 and V.GearAtlas.INDEX.size()==194 and V.WAND_INDEX.size()==3,"206 unique gear icons")
+	check(weapons==123 and traits.size()>=12,"weapon variety")
 	var biome_traits:Dictionary={}
 	for family in C.BIOMES.FAMILIES:
 		var id:String="spoils_"+family+"_legend"

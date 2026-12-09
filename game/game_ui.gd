@@ -985,7 +985,7 @@ func _update_creator() -> void:
 	for id in _race_buttons: _race_buttons[id].set_pressed_no_signal(id==_avatar.race)
 	var power:=Ancestry.power(_avatar.race)
 	var ratings:Dictionary=Model.Vocations.attributes(_avatar.race)
-	_race_description.text=Living.RACES[_avatar.race].description+"\nCidade natal: "+Content.MAPS[Content.HOMELANDS.city_for(_avatar.race)].name+"\nVida %d/5 · Força %d/5 · Magia %d/5 · Agilidade %d/5 · Resistência %d/5"%[ratings.vida,ratings.forca,ratings.magia,ratings.agilidade,ratings.resistencia]
+	_race_description.text=Living.RACES[_avatar.race].description+"\nCidade natal: "+Content.MAPS[Content.HOMELANDS.city_for(_avatar.race)].name+"\nVida %d/5 · Força %d/5 · Magia %d/5 · Agilidade %d/5 · Resistência %d/5"%[ratings.vida,ratings.forca,ratings.magia,ratings.agilidade,ratings.resistencia]+"\nTradição ancestral: "+power.name+". As habilidades disponíveis dependem da classe."
 	for id in _class_buttons:
 		_class_buttons[id].set_pressed_no_signal(id == _avatar.classId)
 	for swatch in _swatches:

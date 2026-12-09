@@ -10533,7 +10533,6 @@ const GEAR_SLOTS = {
 }
 
 const SHOP_ITEMS = [
-	"wand_starter", "wand_crystal", "wand_ember",
 	"helm_1", "legs_1", "boots_1", "ring_1",
 	"health",
 	"mana",
@@ -10550,6 +10549,7 @@ const SHOP_ITEMS = [
 	"spear_starter",
 	"crossbow_starter",
 	"greatsword_starter",
+	"wand_starter", "wand_crystal", "wand_ember",
 	"greater_health",
 	"greater_mana",
 	"rune_fire",

@@ -15,6 +15,8 @@ const INVENTORY_MODERN=EQUIPMENT
 const PORTRAIT_ITEMS=preload("res://assets/world/art_v170/item_portraits.png")
 const PORTRAIT_INDEX={"helm_3":0,"sword_5":1,"staff_7":2,"bow_5":3,"city_guard_shield":4,"warden_armor":5,"legs_3":6,"boots_1":7,"ring_3":8,"warden_amulet":9}
 const GearAtlas=preload("res://game/equipment_atlas.gd")
+const WAND_ICONS=preload("res://assets/ui/wand_icons.png")
+const WAND_INDEX=["wand_starter","wand_crystal","wand_ember"]
 const RELICS = preload("res://assets/world/visual/relics.png")
 const RELIC_REGIONS=["caverns","forest","marsh","ruins","desert","ice","coast","volcano","void"]
 const MONSTER_ROWS = [
@@ -426,7 +428,10 @@ static func gear_region(id:String)->Rect2:
 static func item_texture(id: String,item: Dictionary) -> AtlasTexture:
 	var t := AtlasTexture.new()
 	var index:int=RELIC_REGIONS.find(str(item.get("spoils",""))) if item.get("unique",false) else -1
-	if index>=0:
+	if id in WAND_INDEX:
+		t.atlas=WAND_ICONS
+		t.region=Rect2(WAND_INDEX.find(id)*48,0,48,48)
+	elif index>=0:
 		t.atlas=RELICS
 		t.region=Rect2(index*48,0,48,48)
 	elif GearAtlas.INDEX.has(id):

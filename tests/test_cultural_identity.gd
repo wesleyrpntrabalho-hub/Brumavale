@@ -117,6 +117,7 @@ func _run():
 	main.ui._select_race("dragonkin")
 	check(main.ui._heritage_option.item_count==3 and main.ui._skin_option.item_count==A.look("dragonkin")[1].size() and main.ui._race_description.text.contains("Sopro de brasa"),"racial creator controls")
 	main.ui._select_class("mystic")
+	check(main.ui._class_description.text.contains("Chama dracônica"),"new racial class skills shown in creator")
 	main._start_game(main.ui._avatar)
 	main.ui.size=Vector2(360,640)
 	main.ui._layout()

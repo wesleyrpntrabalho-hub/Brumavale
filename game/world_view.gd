@@ -1075,7 +1075,7 @@ func _draw_foreground() -> void:
 			"summon":
 				var pose:=_pose(actor.data,actor.motion_key,int(actor.frame))
 				var summon_race:String=str(actor.data.avatar.get("race","undead"))
-				if uses_new_art() and summon_race=="undead":
+				if uses_new_art() and summon_race=="undead" and actor.data.avatar.classId!="scout":
 					pose.mirror=actor.data.facing=="left"
 					_draw_regional_enemy(foot,"wandering_skeleton",false,Color("#b2e3c9"),pose)
 				else:_draw_hero(foot,actor.data.avatar,str(actor.data.facing),int(pose.frame),1.0,pose)
@@ -1100,6 +1100,20 @@ func _draw_foreground() -> void:
 	_draw_lamp_particles()
 	_draw_weather()
 	var effect_view:=Rect2(_camera,_viewport_size/_zoom).grow(60.0)
+	for wall in _state.get("vocationWalls",[]):
+		var at:Vector2=_at(wall)*TILE
+		_overlay.draw_rect(Rect2(at+Vector2(1,-5),Vector2(14,19)),Color("#444b54"))
+		for row in range(3):
+			for col in range(2):
+				var stone:=Rect2(at+Vector2(2+col*7,-4+row*6),Vector2(6,5))
+				_overlay.draw_rect(stone,Color("#84929a"))
+				_overlay.draw_line(stone.position,stone.position+Vector2(5,0),Color("#bac4c6"),1.0)
+	for trap in _state.get("vocationTraps",[]):
+		var at:Vector2=_foot(_at(trap))-Vector2(0,5)
+		_overlay.draw_circle(at,5,Color("#3a3330"))
+		_overlay.draw_arc(at,5,0,TAU,12,Color("#a2a7a3"),1.0)
+		_overlay.draw_line(at-Vector2(3,3),at+Vector2(3,3),Color("#d7a36a"),1.0)
+		_overlay.draw_line(at-Vector2(3,-3),at+Vector2(3,-3),Color("#d7a36a"),1.0)
 	for effect in _state.get("effects", []):
 		if effect_view.has_point(_foot(_at(effect))) or effect.has("tiles"):
 			_draw_effect(_foot(_at(effect)), effect)
@@ -1918,6 +1932,16 @@ func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 			var tile:Vector2=Vector2(float(cell.x),float(cell.y))*TILE
 			_overlay.draw_rect(Rect2(tile+Vector2(1,1),Vector2(TILE-2,TILE-2)),Color(hue,.16*fade))
 			_overlay.draw_rect(Rect2(tile+Vector2(1,1),Vector2(TILE-2,TILE-2)),Color(hue,.60*fade),false,1.0)
+	if str(effect.get("visualSpellId",""))=="vocation_dragonkin_mystic_4" and effect.has("originX"):
+		var source:Vector2=_foot(Vector2(float(effect.originX),float(effect.originY)))
+		var age:float=1.0-clampf(float(effect.ttl)/.5,0,1)
+		var head:Vector2=source.lerp(foot,age)
+		var dir:Vector2=source.direction_to(foot)
+		if dir==Vector2.ZERO:dir=Vector2.RIGHT
+		var cross:Vector2=dir.orthogonal()
+		var dragon:PackedVector2Array=PackedVector2Array([head+dir*9,head-dir*2+cross*5,head-dir*12+cross*10,head-dir*7,head-dir*12-cross*10,head-dir*2-cross*5])
+		_overlay.draw_colored_polygon(dragon,Color("#faaa64",.85*(1.0-age)))
+		_overlay.draw_circle(head+dir*4,2,Color("#ffeab0",1.0-age))
 	if kind=="motion":
 		if effect.get("motionAction","")=="dodge" and effect.has("endX"):
 			var age:=1.0-clampf(float(effect.ttl)/.38,0,1)

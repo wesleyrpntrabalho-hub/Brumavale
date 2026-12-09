@@ -230,3 +230,29 @@ static func weapon_pivot(branch:String)->Vector2:
 		"staff","spear":return Vector2(.50,.62)
 		"axe":return Vector2(.51,.73)
 		_:return Vector2(.50,.82)
+
+# Alpha-preserving contrast refinement for cached actor portraits. Unlike a
+# global sharpening filter, never samples transparent RGB or invents halos.
+static func refine_readability(im:Image)->Image:
+	if im==null or im.is_empty():return im
+	var result:=im.duplicate() as Image
+	var box:=im.get_used_rect()
+	var limit:=Rect2i(Vector2i.ZERO,im.get_size())
+	for y in range(box.position.y,box.end.y):
+		for x in range(box.position.x,box.end.x):
+			var p:=Vector2i(x,y)
+			var c:=im.get_pixelv(p)
+			if c.a<.85:continue
+			var total:=0.0
+			var count:=0
+			for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+				var q:Vector2i=p+d
+				if not limit.has_point(q):continue
+				var n:=im.get_pixelv(q)
+				if n.a<.85:continue
+				total+=n.get_luminance()
+				count+=1
+			if count<3:continue
+			var contrast:=clampf((c.get_luminance()-total/float(count))*.42,-.055,.055)
+			result.set_pixelv(p,Color(clampf(c.r+contrast,0,1),clampf(c.g+contrast,0,1),clampf(c.b+contrast,0,1),c.a))
+	return result

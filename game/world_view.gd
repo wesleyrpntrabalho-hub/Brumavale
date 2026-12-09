@@ -156,6 +156,7 @@ func _art_frame(appearance:Dictionary,facing:String,phase:int,worn:Dictionary)->
 		return _hero_textures[key]
 	var image:=HeroArt.avatar(appearance,facing,phase)
 	if image==null:image=ArtDirection.avatar(appearance,facing,phase,{})
+	else:image=HeroArt.refine_readability(image)
 	while _hero_textures.size()>=(128 if _safe_rendering else 256) and not _hero_texture_order.is_empty():
 		_hero_textures.erase(_hero_texture_order.pop_front())
 	var texture:=ImageTexture.create_from_image(image)
@@ -1427,6 +1428,7 @@ func _npc_texture(index:int,appearance:Dictionary,frame:int=0,variant:int=-1)->T
 		source=_npc_pose_sources[page].get_region(AnimationArt.npc_region(index,frame))
 	var image:=RegionalArt.npc_image(index,appearance,source)
 	if variant>=0:RegionalArt.resident_detail(image,appearance,variant)
+	image=HeroArt.refine_readability(image)
 	var texture:=ImageTexture.create_from_image(image)
 	_npc_textures[key]=texture
 	_npc_order.append(key)
@@ -1453,7 +1455,7 @@ func _draw_detailed_npc(foot:Vector2,npc:Dictionary,appearance:Dictionary,pose:D
 	var texture:=_npc_texture(index,appearance,frame,variant)
 	# Generic residents can wear an alternate full racial silhouette, not merely a recolor.
 	# Specialists keep their painted profession tools, uniforms and gestures.
-	var casual:=npc.get("ambient_resident",false) and Residents.outfit(npc) in ["citizen","commoner","traveler"] and variant>=3
+	var casual:bool=bool(npc.get("ambient_resident",false)) and Residents.outfit(npc) in ["citizen","commoner","traveler"] and variant>=3
 	if casual:
 		var citizen:=appearance.duplicate()
 		citizen.silhouette="graceful" if variant%2==0 else "rugged"

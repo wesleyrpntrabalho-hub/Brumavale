@@ -37,6 +37,23 @@ func _run()->void:
 					check(not appearances.has(h),"unique choice "+race+" "+silhouette+" "+choice+" "+value+" duplicates "+str(appearances.get(h,"")))
 					appearances[h]=value
 	check(all.size()==144,"144 original poses")
+	for race in Hero.RACES:
+		for silhouette in ["rugged","graceful"]:
+			var appearance:Dictionary={"race":race,"silhouette":silhouette}
+			for facing in ["down","up","left","right"]:
+				for phase in 3:
+					var raw:=Hero.raw(race,silhouette,facing,phase)
+					for off in [false,true]:
+						var anchor:=Hero.hand_pixel(appearance,facing,phase,off)
+						check(Rect2(0,0,112,112).has_point(anchor),"hand anchor within cell "+race+facing)
+	var original:=Hero.raw("human","rugged","down",0)
+	var sharp:=Hero.refine_readability(original)
+	check(sharp.get_used_rect()==original.get_used_rect(),"readability preserves silhouette bounds")
+	check(digest(original)!=digest(sharp),"readability adjusts opaque detail")
+	for y in original.get_height():
+		for x in original.get_width():
+			check(is_equal_approx(original.get_pixel(x,y).a,sharp.get_pixel(x,y).a),"readability preserves alpha")
+	check(Hero.weapon_pivot("bow")!=Hero.weapon_pivot("dagger"),"distinct weapon grips")
 	var m:=Model.new()
 	m.start({"name":"Aparência","race":"human","classId":"guardian","silhouette":"graceful","trimStyle":"embroidered","hairStyle":"tied","detail":"earring"})
 	var p:Dictionary=m.state.player

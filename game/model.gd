@@ -515,7 +515,12 @@ func cast_vocation_skill(id:String)->bool:
 		_check_rescue_return()
 	if aim!=origin:_face(_player,aim)
 	var center:Vector2i=origin if shape=="self_circle" else aim
-	state.effects.append({"kind":"rune_burst","element":spec.element,"x":center.x,"y":center.y,"originX":origin.x,"originY":origin.y,"ttl":0.5,"area":int(spec.radius),"text":"","visualSpellId":id})
+	var cells:Array=[]
+	if shape in ["self_circle","target_circle","line","cone"]:
+		for cell in Vocations.footprint(spec,origin,aim,Rect2i(0,0,int(_terrain.width),int(_terrain.height))):
+			if _line_of_sight(origin,cell) and (shape!="target_circle" or _line_of_sight(center,cell)):
+				cells.append({"x":cell.x,"y":cell.y})
+	state.effects.append({"kind":"rune_burst","element":spec.element,"x":center.x,"y":center.y,"originX":origin.x,"originY":origin.y,"ttl":0.5,"area":int(spec.radius),"text":"","visualSpellId":id,"vocationCells":cells})
 	_tag_motion(state.effects[-1],"hero","shot" if class_id=="scout" else ("cast" if class_id=="mystic" else "strike"),_player,{"x":center.x,"y":center.y})
 	var map_id:String=state.mapId
 	for i in hits.size():

@@ -212,7 +212,7 @@ jobs:
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
           for attempt in 1 2 3; do
-            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.73.0 • Criaturas e NPCs • conteúdo $REVISION" --notes "1.73.0: ritmos visuais por espécie, articulação das poses existentes e ornamentos individuais de NPCs. Modo econômico e regras de combate preservados." --latest && exit 0
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.74.0 • Magias avançadas • conteúdo $REVISION" --notes "1.74.0: 72 novos quadros de efeito em nove famílias elementais; comparação de três instantes por magia em desktop e mobile. Regras de combate preservadas." --latest && exit 0
             echo "Release publishing attempt $attempt failed; retrying."
             sleep $((attempt * 5))
           done

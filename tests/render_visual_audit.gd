@@ -108,6 +108,10 @@ func _profile(mobile:bool)->void:
 	_scene("village",{"x":14,"y":14},660)
 	main.model.state.effects=[{"kind":"skill","x":p.x,"y":p.y,"ttl":.47,"text":"","visualSpell":"fire"}]
 	await _shot(prefix+"magic")
+	for element in ["fire","ice","lightning","necromancy","possess","light","poison","shadow","earth"]:
+		for moment in range(3):
+			main.model.state.effects=[{"kind":"skill","x":p.x,"y":p.y,"ttl":[.66,.47,.26][moment],"text":"","visualSpell":element}]
+			await _shot(prefix+"magic-"+element+"-"+str(moment))
 	main.model.state.effects=[]
 	main.ui.toggle_panel("inventory")
 	await _shot(prefix+"equipment")

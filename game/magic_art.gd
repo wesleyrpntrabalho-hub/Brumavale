@@ -3,6 +3,7 @@ extends RefCounted
 ## pixel-art bursts. Only rendering; the model remains authoritative.
 const TEXTURE=preload("res://assets/world/art_v165/magic.png")
 const PHASES=preload("res://assets/world/art_v166/magic_phases.png")
+const DETAIL=preload("res://assets/world/art_v174/elemental_frames.svg")
 const INDEX={"fire":0,"ice":1,"lightning":2,"necromancy":3,"possess":4,"light":5,"heal":5,"poison":6,"shadow":7,"earth":8}
 const HUES={"fire":Color("#ff9836"),"ice":Color("#90e9ff"),"lightning":Color("#8daeff"),"necromancy":Color("#89edb5"),"possess":Color("#e477dc"),"light":Color("#ffe49e"),"heal":Color("#ffe49e"),"poison":Color("#a7da65"),"shadow":Color("#aa78e9"),"earth":Color("#e2bf89"),"physical":Color("#e5c48a")}
 static func hue(kind:String)->Color:
@@ -15,6 +16,9 @@ static func region(kind:String)->Rect2:
 static func phase_region(kind:String,phase:int)->Rect2:
 	var index:int=int(INDEX.get(kind,7))*4+clampi(phase,0,3)
 	return Rect2(index%6*144,index/6*144,144,144)
+static func detail_region(kind:String,phase:int)->Rect2:
+	return Rect2(clampi(phase,0,7)*96,int(INDEX.get(kind,7))*96,96,96)
+
 static func signature(id:String)->int:
 	return posmod(hash(id),2147483647) if not id.is_empty() else 0
 static func ring(canvas:CanvasItem,center:Vector2,radius:float,shade:Color,alpha:float,spin:float)->void:
@@ -75,7 +79,11 @@ static func burst(canvas:CanvasItem,halo:Texture2D,center:Vector2,kind:String,ag
 	var size:=Vector2(wide,wide)*(.82+.18*sin(a*PI))
 	var dest:=Rect2(center-Vector2(size.x*.5,size.y*.78),size)
 	var phase:=clampi(int(a*4),0,3)
-	canvas.draw_texture_rect_region(PHASES,dest,phase_region(kind,phase),Color(1,1,1,strength))
+	# Keep the original painted core, then render independently authored silhouettes.
+	canvas.draw_texture_rect_region(PHASES,dest,phase_region(kind,phase),Color(1,1,1,strength*.86))
+	var detail_size:=Vector2.ONE*wide*1.42
+	var detail_dest:=Rect2(center-Vector2(detail_size.x*.5,detail_size.y*.81),detail_size)
+	canvas.draw_texture_rect_region(DETAIL,detail_dest,detail_region(kind,int(a*8)),Color(1,1,1,strength*.93))
 	if design>0:
 		motif(canvas,center+Vector2(0,3),wide,shade,strength,a,design,economy)
 		var extra:=float(design%7)*.10
@@ -134,6 +142,6 @@ static func cast(canvas:CanvasItem,halo:Texture2D,source:Vector2,target:Vector2,
 				var spot:Vector2=target+Vector2(x,y)*16.0
 				var tile_size:float=22.0 if economy else 27.0
 				var rect:=Rect2(spot-Vector2(tile_size*.5,tile_size*.68),Vector2.ONE*tile_size)
-				canvas.draw_texture_rect_region(PHASES,rect,phase_region(kind,clampi(int(local_age*4),0,3)),Color(1,1,1,glow*.86))
+				canvas.draw_texture_rect_region(DETAIL,rect,detail_region(kind,int(local_age*8)),Color(1,1,1,glow*.94))
 				canvas.draw_rect(Rect2(spot+Vector2(-6,4),Vector2(12,4)),Color(shade,glow*.12))
 	burst(canvas,halo,target,kind,impact_age,area,economy,spell_id)

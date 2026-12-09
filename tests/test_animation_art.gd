@@ -54,6 +54,10 @@ func _initialize()->void:
 		for f in 4:frames.append(Magic.phase_region(kind,f))
 	distinct(Magic.PHASES,frames,"Spell phase")
 	frames.clear()
+	for kind in ["fire","ice","lightning","necromancy","possess","light","poison","shadow","earth"]:
+		for f in 8:frames.append(Magic.detail_region(kind,f))
+	distinct(Magic.DETAIL,frames,"New elemental silhouette")
+	frames.clear()
 	for id in Gear.INDEX:frames.append(Visuals.gear_region(id))
 	distinct(Visuals.INVENTORY_MODERN,frames,"Inventory")
 	distinct(Visuals.EQUIPPED_MODERN,frames,"Equipped")

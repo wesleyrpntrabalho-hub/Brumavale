@@ -1311,21 +1311,44 @@ func _identity_marker(foot:Vector2,kind:String,radius:float=7.0)->void:
 
 # Shared texture, two connected strips. The upper body moves independently
 # while the boots remain planted; no new textures, nodes or animation clocks.
-func _draw_hero_layers(texture:Texture2D,rect:Rect2,tint:Color,shift:Vector2)->void:
-	if shift.length_squared()<.04:
+func _draw_hero_layers(texture:Texture2D,rect:Rect2,tint:Color,appearance:Dictionary,facing:String,frame:int,pose:Dictionary,form_scale:float)->void:
+	var torso:=Vector2(pose.get("torso",Vector2.ZERO))
+	var grip:=Vector2(pose.get("grip",Vector2.ZERO))
+	var off:=Vector2(pose.get("off_grip",Vector2.ZERO))
+	if torso.length_squared()+grip.length_squared()+off.length_squared()<.04:
 		_overlay.draw_texture_rect(texture,rect,false,tint)
 		return
-	for band in 2:
-		var top:=float(band)*.55
-		var bottom:=.55 if band==0 else 1.0
-		var a:=shift
-		var b:=shift if band==0 else Vector2.ZERO
-		var p:=rect.position
-		var w:=rect.size.x
-		var h:=rect.size.y
-		var points:=PackedVector2Array([p+Vector2(0,h*top)+a,p+Vector2(w,h*top)+a,p+Vector2(w,h*bottom)+b,p+Vector2(0,h*bottom)+b])
-		var uv:=PackedVector2Array([Vector2(0,top),Vector2(1,top),Vector2(1,bottom),Vector2(0,bottom)])
-		_overlay.draw_primitive(points,PackedColorArray([tint,tint,tint,tint]),uv,texture)
+	# Explicit vertices at both hands, shoulders and feet keep drawn weapons
+	# attached to the limbs. Shared vertices prevent seams in the painted art.
+	var a:=HeroArt.hand_pixel(appearance,facing,frame,false)/112.0
+	var b:=HeroArt.hand_pixel(appearance,facing,frame,true)/112.0
+	var xs:Array[float]=[0.0,a.x,b.x,.5,1.0]
+	var ys:Array[float]=[0.0,.34,a.y,b.y,.82,1.0]
+	xs.sort()
+	ys.sort()
+	var vx:Array[float]=[]
+	var vy:Array[float]=[]
+	for x in xs:
+		if vx.is_empty() or absf(x-vx[-1])>.0001:vx.append(x)
+	for y in ys:
+		if vy.is_empty() or absf(y-vy[-1])>.0001:vy.append(y)
+	var vertices:=PackedVector2Array()
+	var texcoords:=PackedVector2Array()
+	for y in vy:
+		for x in vx:
+			var uv:=Vector2(x,y)
+			texcoords.append(uv)
+			vertices.append(rect.position+rect.size*uv+HeroArt.articulated_offset(appearance,facing,frame,uv,pose)*form_scale)
+	for iy in range(vy.size()-1):
+		for ix in range(vx.size()-1):
+			var j:=iy*vx.size()+ix
+			var ids:=[j,j+1,j+1+vx.size(),j+vx.size()]
+			var points:=PackedVector2Array()
+			var uv:=PackedVector2Array()
+			for k in ids:
+				points.append(vertices[k])
+				uv.append(texcoords[k])
+			_overlay.draw_primitive(points,PackedColorArray([tint,tint,tint,tint]),uv,texture)
 
 func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: int, form_scale:float=1.0,pose:Dictionary={},worn:Dictionary={}) -> void:
 	_shadow(foot + Vector2(1, 0), 7.0)
@@ -1339,7 +1362,7 @@ func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: in
 	for outline in ([Vector2(0,.75)] if _safe_rendering else [Vector2(-0.75,0),Vector2(0.75,0),Vector2(0,0.75)]):
 		_overlay.draw_texture_rect(texture,Rect2(destination.position+outline,destination.size),false,Color("#152129"))
 	var tint:=Color.WHITE.lerp(Color("#ff9b84"),float(pose.get("flash",0)))
-	if modern:_draw_hero_layers(texture,destination,tint,Vector2(pose.get("torso",Vector2.ZERO))*form_scale)
+	if modern:_draw_hero_layers(texture,destination,tint,appearance,facing,clampi(frame,0,2),pose,form_scale)
 	else:_overlay.draw_texture_rect(texture,destination,false,tint)
 
 
@@ -1356,7 +1379,8 @@ func _draw_mine_creature(foot:Vector2,row:int,frame:int,tint:Color,pose:Dictiona
 
 func _draw_regional_enemy(foot:Vector2,kind:String,boss:bool,tint:Color,pose:Dictionary,fallen:bool=false)->bool:
 	var art:=RegionalArt.enemy_art(kind)
-	var drawn_texture:=AnimationArt.creature_texture(kind)
+	var redesigned:=AnimationArt.has_redesign(kind,fallen)
+	var drawn_texture:Texture2D=AnimationArt.REDESIGNED if redesigned else AnimationArt.creature_texture(kind)
 	if art.is_empty() and drawn_texture==null:return false
 	var stretch:Vector2=pose.get("scale",Vector2.ONE)
 	var base_size:=RegionalArt.enemy_size(kind,boss)
@@ -1371,14 +1395,14 @@ func _draw_regional_enemy(foot:Vector2,kind:String,boss:bool,tint:Color,pose:Dic
 	if mirrored:
 		_overlay.draw_set_transform(body,0,Vector2(-1,1))
 		rect.position-=body
-	var drawn:=AnimationArt.creature_region(kind,AnimationArt.creature_frame(pose,fallen,kind))
+	var drawn:=AnimationArt.redesigned_region(kind,AnimationArt.redesigned_frame(kind,pose)) if redesigned else AnimationArt.creature_region(kind,AnimationArt.creature_frame(pose,fallen,kind))
 	if drawn.has_area() and drawn_texture!=null:
 		# Fallen drawing is already anatomically collapsed; don't squash it again.
 		if fallen:
 			size=base_size
 			rect=Rect2((Vector2.ZERO if mirrored else body)-Vector2(size.x*.5,size.y*.96),size)
 		var active:=float(pose.get("progress",1))<.88 or float(pose.get("gesture",0))>.12
-		if fallen or (_safe_rendering and not active):
+		if redesigned or fallen or (_safe_rendering and not active):
 			_overlay.draw_texture_rect_region(drawn_texture,Rect2(rect.position+Vector2(0,.9),rect.size),drawn,Color("#151b22"))
 			_overlay.draw_texture_rect_region(drawn_texture,rect,drawn,tint)
 		else:
@@ -2224,9 +2248,8 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0,pos
 	if modern and facing=="up":hand=Vector2(8.0,-23.0+stride)
 	var off_hand:=Vector2(-hand.x,hand.y)
 	if modern:
-		var shift:=Vector2(pose.get("torso",Vector2.ZERO))*form_scale
-		hand=_hero_hand_offset(appearance,facing,frame,false,scale,shift)
-		off_hand=_hero_hand_offset(appearance,facing,frame,true,scale,shift)
+		hand=_hero_hand_offset(appearance,facing,frame,false,scale,pose,form_scale)
+		off_hand=_hero_hand_offset(appearance,facing,frame,true,scale,pose,form_scale)
 	if worn.has("shield") and branch=="sword":
 		var shield_size:Vector2=(Vector2(16,19)*scale) if modern else Vector2(12,14)
 		var shield_hand:Vector2=off_hand if modern else Vector2(-6*side,-9)
@@ -2260,11 +2283,10 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0,pos
 
 # Apply the same two-band torso deformation used by _draw_hero_layers.
 # The grip stays attached to the painted hand even during an attack.
-func _hero_hand_offset(appearance:Dictionary,facing:String,frame:int,offhand:bool,scale:Vector2,shift:Vector2)->Vector2:
+func _hero_hand_offset(appearance:Dictionary,facing:String,frame:int,offhand:bool,scale:Vector2,pose:Dictionary,form_scale:float)->Vector2:
 	var cell:=HeroArt.hand_pixel(appearance,facing,frame,offhand)/112.0
 	var size:=Vector2(46,46)*scale
-	var influence:=1.0 if cell.y<=.55 else clampf((1.0-cell.y)/.45,0,1)
-	return (cell-Vector2(.5,.965))*size+shift*influence
+	return (cell-Vector2(.5,.965))*size+HeroArt.articulated_offset(appearance,facing,frame,cell,pose)*form_scale
 
 func _draw_new_monster(foot: Vector2, spec: Dictionary, boss: bool, frame: int) -> void:
 	var scale_factor: float = 1.5 if boss else 1.0

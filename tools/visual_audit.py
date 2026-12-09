@@ -5,7 +5,7 @@ from PIL import Image, ImageChops, ImageEnhance, ImageDraw
 
 WEIGHTS = {"sprites":25,"animation":20,"identity":20,"clarity":15,"depth":10,"consistency":10}
 SCENES = [f"{profile}-{scene}" for profile in ("desktop","mobile") for scene in
-          ("village","cave","combat-0","combat-1","combat-2","forest","npc","magic","equipment")] + [f"{profile}-magic-{kind}-{i}" for profile in ("desktop","mobile") for kind in ("fire","ice","lightning","necromancy","possess","light","poison","shadow","earth") for i in range(3)]
+          ("village","cave","combat-0","combat-1","combat-2","forest","npc","magic","equipment")] + [f"{profile}-magic-{kind}-{i}" for profile in ("desktop","mobile") for kind in ("fire","ice","lightning","necromancy","possess","light","poison","shadow","earth") for i in range(3)] + [f"{profile}-creature-{kind}-{pose}" for profile in ("desktop","mobile") for kind in ("wolf","rat","mine_bat","cave_centipede") for pose in ("idle","attack","hurt")]
 
 def compare(before, after, out, label):
     out.mkdir(parents=True, exist_ok=True)

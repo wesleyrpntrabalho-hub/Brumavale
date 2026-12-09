@@ -92,6 +92,38 @@ func _profile(mobile:bool)->void:
 		if nearby:break
 	if not nearby:failed=true
 	await _shot(prefix+"forest")
+	# Same canonical species, terrain, positions and action cues in each
+	# checkout. All captures use the actual world renderer.
+	for species in ["wolf","rat","mine_bat","cave_centipede"]:
+		_scene("cave",{"x":18,"y":12},480)
+		main.model._add_item("torch",1)
+		if not main.model.toggle_torch():failed=true
+		var creature:Dictionary=main.model.state.enemies[0].duplicate(true)
+		var spec:Dictionary=C.ENEMY_TYPES[species]
+		var close:=Vector2i(p.x,p.y)
+		var point:=close
+		for delta in [Vector2i.RIGHT,Vector2i.LEFT,Vector2i.DOWN,Vector2i.UP]:
+			var q:Vector2i=close+delta
+			if main.model._walkable(q) and not main.model._occupied(q):
+				point=q
+				break
+		if point==close:
+			failed=true
+			continue
+		creature.merge({"id":"audit-"+species,"type":species,"art_type":species,"x":point.x,"y":point.y,"rank":"pawn","hp":spec.hp,"maxHp":spec.hp,"alive":true,"facing":"left","elite":false,"rare":false,"warning":0.0,"shotTimer":0.0,"aiCastTime":0.0},true)
+		main.model.state.enemies=[creature]
+		main.model.state.targetId=""
+		main.model.state.effects=[]
+		await _shot(prefix+"creature-"+species+"-idle")
+		main.model._motion_effect("enemy:"+str(creature.id),"pounce",creature,p,.60)
+		for effect in main.model.state.effects:effect.ttl=.30
+		await _shot(prefix+"creature-"+species+"-attack")
+		main.model.state.effects=[]
+		main.model.state.cooldowns.attack=0
+		main.model._basic_attack(creature)
+		for effect in main.model.state.effects:effect.ttl-=.05
+		await _shot(prefix+"creature-"+species+"-hurt")
+		main.model.state.effects=[]
 	_scene("arvendal",C.MAPS.arvendal.start,660)
 	var resident:=false
 	for npc in main.model._active_npcs():

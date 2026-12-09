@@ -54,6 +54,15 @@ func _run()->void:
 		for x in original.get_width():
 			check(is_equal_approx(original.get_pixel(x,y).a,sharp.get_pixel(x,y).a),"readability preserves alpha")
 	check(Hero.weapon_pivot("bow")!=Hero.weapon_pivot("dagger"),"distinct weapon grips")
+	var sample:Dictionary={"race":"human","silhouette":"rugged"}
+	var pose:Dictionary={"torso":Vector2(.4,-.5),"grip":Vector2(3,-2),"off_grip":Vector2(-1,-1)}
+	for facing in ["down","up","left","right"]:
+		for phase in 3:
+			var a:=Hero.hand_pixel(sample,facing,phase)/112.0
+			var b:=Hero.hand_pixel(sample,facing,phase,true)/112.0
+			check(Hero.articulated_offset(sample,facing,phase,a,pose).is_equal_approx(pose.grip),"primary hand matches mesh")
+			check(Hero.articulated_offset(sample,facing,phase,b,pose).is_equal_approx(pose.off_grip),"off hand matches mesh")
+			check(Hero.articulated_offset(sample,facing,phase,Vector2(.5,1),pose).length()<.01,"feet remain anchored")
 	var m:=Model.new()
 	m.start({"name":"Aparência","race":"human","classId":"guardian","silhouette":"graceful","trimStyle":"embroidered","hairStyle":"tied","detail":"earring"})
 	var p:Dictionary=m.state.player

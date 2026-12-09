@@ -2,6 +2,8 @@ extends RefCounted
 ## Six original poses for each species and NPC template; bounded atlas cache.
 const CREATURES=preload("res://assets/world/art_v166/creature_poses.png")
 const NPCS=preload("res://assets/world/art_v166/npc_poses.png")
+const REDESIGNED=preload("res://assets/world/art_v174/creatures_174_atlas.png")
+const REDESIGNED_SPECIES=["wolf","rat","mine_bat","cave_centipede"]
 const DRAWN=["wolf","thorn","treant","revenant","runeguard","colossus","shade","eclipse_guard","eclipse_lord","bog","spider","marsh_hydra","scorpion","raider","sand_wyrm","crystal_crawler","deep_knight","magma_colossus","sea_serpent","pirate","leviathan","frost_wolf","ice_golem","frost_drake","void_reaver","eclipse_mage","night_dragon","abyss_guard","void_beast","beast_king","winter_titan","echo_sprite","echo_guard","echo_keeper","ember_lizard","ember_golem","ember_empress","amber_beetle","root_lurker","root_keeper","archive_wisp","star_sentry","tide_crawler","bone_sentinel","sepulcher_lord","glacial_spider","glacial_colossus","relic_guard","veil_serpent","root_worm","crystal_larva","wild_boar","mist_crow","giant_wasp","giant_leech","venom_toad","wandering_skeleton","chained_wraith","tomb_scarab","dune_lizard","ash_vulture","glacial_fox","frost_mite","tide_eel","salt_amphibian","ember_mite","void_larva","orc_warrior","orc_shaman","orc_archer","orc_champion","goblin_scout","goblin_alchemist","troll_warrior","troll_hunter","undead_necromancer","undead_lich","dragon_young","dragon_drake","demon_servant","demon_herald","aurora_stag","saffron_sentinel","conclave_oracle","mushling","rat","sentinel","warden","mine_bat","cave_centipede"]
 const Identity=preload("res://game/creature_identity.gd")
 static var _page_cache:Dictionary={}
@@ -130,3 +132,20 @@ static func resident_pose(npc:Dictionary,pose:Dictionary,time:float)->Dictionary
 		elif npc.has("socialWith"):result.work=(.5+.5*sin(time*2.1+shift))*.20
 	result.gesture_side=-1.0 if npc.get("facing","down")=="left" else 1.0
 	return result
+
+# Four independently painted poses per redesigned species. The original
+# fallen pose remains the corpse image; no live animation alters loot.
+static func has_redesign(kind:String,fallen:bool=false)->bool:
+	return not fallen and kind in REDESIGNED_SPECIES
+
+static func redesigned_frame(kind:String,pose:Dictionary)->int:
+	if float(pose.get("flash",0))>.13:return 3
+	if not str(pose.get("action","")).is_empty() and float(pose.get("gesture",0))>.17:return 2
+	if float(pose.get("charge",0))>.2:return 1
+	if float(pose.get("progress",1))<.88:return posmod(int(pose.get("frame",1)),2)
+	if kind=="mine_bat":return posmod(int(pose.get("frame",0)),2)
+	return 0
+
+static func redesigned_region(kind:String,frame:int)->Rect2:
+	var row:=REDESIGNED_SPECIES.find(kind)
+	return Rect2(clampi(frame,0,3)*112,row*112,112,112) if row>=0 else Rect2()

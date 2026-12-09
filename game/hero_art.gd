@@ -256,3 +256,26 @@ static func refine_readability(im:Image)->Image:
 			var contrast:=clampf((c.get_luminance()-total/float(count))*.42,-.055,.055)
 			result.set_pixelv(p,Color(clampf(c.r+contrast,0,1),clampf(c.g+contrast,0,1),clampf(c.b+contrast,0,1),c.a))
 	return result
+
+# Localized articulation in normalized original sprite coordinates.
+# Exactly the same hand positions are used for the equipment and the mesh.
+# The original painted textures, race and customization remain authoritative.
+static func torso_offset(uv:Vector2,pose:Dictionary)->Vector2:
+	var influence:=1.0 if uv.y<=.55 else clampf((1.0-uv.y)/.45,0,1)
+	return Vector2(pose.get("torso",Vector2.ZERO))*influence
+
+static func articulated_offset(a:Dictionary,facing:String,frame:int,uv:Vector2,pose:Dictionary)->Vector2:
+	var base:=torso_offset(uv,pose)
+	var primary:=hand_pixel(a,facing,frame,false)/112.0
+	var secondary:=hand_pixel(a,facing,frame,true)/112.0
+	var g:=Vector2(pose.get("grip",Vector2.ZERO))
+	var o:=Vector2(pose.get("off_grip",Vector2.ZERO))
+	var dp:=uv.distance_to(primary)
+	var ds:=uv.distance_to(secondary)
+	if dp<.0001:return g
+	if ds<.0001:return o
+	var pw:=pow(maxf(0.0,1.0-dp/.29),2)
+	var sw:=pow(maxf(0.0,1.0-ds/.29),2)
+	if pw+sw<.00001:return base
+	var delta:=(g-torso_offset(primary,pose))*pw+(o-torso_offset(secondary,pose))*sw
+	return base+delta/maxf(1.0,pw+sw)

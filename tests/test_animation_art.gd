@@ -32,6 +32,14 @@ func _initialize()->void:
 	check(Anim.creature_frame({"action":"strike","gesture":0.8})==3,"attack frame")
 	check(Anim.creature_frame({"flash":0.4})==4,"hurt frame")
 	check(Anim.creature_frame({},true)==5,"fallen frame")
+	check(Anim.REDESIGNED.get_size()==Vector2(448,448),"new creature atlas native resolution")
+	frames.clear()
+	for kind in Anim.REDESIGNED_SPECIES:
+		check(Anim.has_redesign(kind) and not Anim.has_redesign(kind,true),"alive atlas; original corpse "+kind)
+		check(Anim.redesigned_frame(kind,{"action":"pounce","gesture":.8})==2,"drawn attack pose "+kind)
+		check(Anim.redesigned_frame(kind,{"flash":.4})==3,"drawn recoil pose "+kind)
+		for f in 4:frames.append(Anim.redesigned_region(kind,f))
+	distinct(Anim.REDESIGNED,frames,"New independently painted creatures")
 	for start in range(0,36,6):
 		frames.clear()
 		var atlas:=Anim.npc_texture(start)

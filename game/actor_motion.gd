@@ -56,6 +56,7 @@ static func sample(actor:Dictionary,key:String,now:float,progress:float,stride:i
 	var frame:=1+stride if enemy and stride>0 else stride
 	var action:String=""
 	var weapon:String=""
+	var action_phase:=0.0
 	var species_motion:String=Creature.motion(str(actor.get("type",""))) if enemy else "walk"
 	# Avoid fractional shimmer in feet; only the torso breathes while idle.
 	if moving:
@@ -123,6 +124,7 @@ static func sample(actor:Dictionary,key:String,now:float,progress:float,stride:i
 		action=str(active.get("motionAction","strike"))
 		weapon=str(active.get("motionWeapon",""))
 		var phase:=clampf(1.0-float(active.ttl)/maxf(.01,float(active.motionDuration)),0,1)
+		action_phase=phase
 		var aim:=Vector2(float(active.get("motionDX",facing.x)),float(active.get("motionDY",facing.y))).normalized()
 		if aim==Vector2.ZERO:aim=facing
 		# Sharp follow-through and easing back to the actual tile.
@@ -211,6 +213,20 @@ static func sample(actor:Dictionary,key:String,now:float,progress:float,stride:i
 					torso=direction*gesture*.9
 					grip=direction*gesture*(2.4 if weapon in ["spear","greatsword"] else 1.7)
 					off_grip=-direction*gesture*.9
+		if not active.is_empty():
+			# Six independently authored limb key poses: anticipation, lift,
+			# extension, impact, follow-through and return. These are not
+			# new hit windows; they sample only the existing visual cue.
+			var key_pose:=arm_keyframe(action,action_phase,weapon)
+			var aim:=Vector2(float(active.get("motionDX",facing.x)),float(active.get("motionDY",facing.y))).normalized()
+			if aim==Vector2.ZERO:aim=facing
+			var key_main:Vector2=key_pose[0]
+			var key_off:Vector2=key_pose[1]
+			grip=aim*key_main.x+Vector2(0,key_main.y)
+			off_grip=aim*key_off.x+Vector2(0,key_off.y)
+			if absf(facing.x)>.5:
+				grip=grip.limit_length(4.0)
+				off_grip=off_grip.limit_length(3.0)
 		if not hit.is_empty():
 			torso-=facing*flash*1.4
 		grip+=torso
@@ -218,4 +234,25 @@ static func sample(actor:Dictionary,key:String,now:float,progress:float,stride:i
 	# Quantize to half a logical pixel. No actor can visually cross a cell.
 	offset=offset.limit_length(MAX_OFFSET)
 	offset=(offset*2.0).round()/2.0
-	return {"offset":offset,"scale":squash,"weapon":angle,"flash":flash,"charge":charge,"gesture":gesture,"action":action,"frame":frame,"progress":progress,"facing":facing,"torso":torso,"grip":grip,"off_grip":off_grip}
+	return {"offset":offset,"scale":squash,"weapon":angle,"flash":flash,"charge":charge,"gesture":gesture,"action":action,"action_phase":action_phase,"frame":frame,"progress":progress,"facing":facing,"torso":torso,"grip":grip,"off_grip":off_grip}
+
+static func arm_keyframe(action:String,phase:float,weapon:String="")->Array[Vector2]:
+	var primary:Array[Vector2]=[Vector2.ZERO,Vector2(-2,-2),Vector2(-2,-5),Vector2(5,-2),Vector2(4,1),Vector2.ZERO]
+	var secondary:Array[Vector2]=[Vector2.ZERO,Vector2(-1,-1),Vector2(-1,-2),Vector2(-2,-1),Vector2(-1,0),Vector2.ZERO]
+	match action:
+		"cast","heal":
+			primary=[Vector2.ZERO,Vector2(1,-2),Vector2(2,-6),Vector2(3,-6),Vector2(1,-3),Vector2.ZERO]
+			secondary=[Vector2.ZERO,Vector2(-1,-2),Vector2(0,-4),Vector2(2,-4),Vector2(1,-2),Vector2.ZERO]
+		"shot":
+			primary=[Vector2.ZERO,Vector2(-1,-1),Vector2(-3,-3),Vector2(-4,-2),Vector2(1,-1),Vector2.ZERO]
+			secondary=[Vector2.ZERO,Vector2(1,-1),Vector2(3,-2),Vector2(4,-2),Vector2(2,-1),Vector2.ZERO]
+		"dodge":
+			primary=[Vector2.ZERO,Vector2(-2,-1),Vector2(-3,-2),Vector2(-3,-2),Vector2(-1,-1),Vector2.ZERO]
+			secondary=primary.duplicate()
+		_:
+			if weapon in ["greatsword","spear","axe"]:
+				secondary=[Vector2.ZERO,Vector2(-1,-2),Vector2(-2,-3),Vector2(3,-2),Vector2(2,1),Vector2.ZERO]
+	var at:=clampf(phase,0,1)*5.0
+	var i:=mini(floori(at),4)
+	var t:=at-float(i)
+	return [primary[i].lerp(primary[i+1],t),secondary[i].lerp(secondary[i+1],t)]

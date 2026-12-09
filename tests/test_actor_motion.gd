@@ -54,6 +54,12 @@ func _run()->void:
 	var walking_b:=Motion.sample(p,"probe",1.0,.5,2,{})
 	check(walking_a.grip!=walking_b.grip and walking_a.torso!=walking_b.torso,"alternating shoulder and hand gait")
 	check(Vector2(walking_a.grip).length()<4 and Vector2(walking_b.grip).length()<4,"hand movement bounded")
+	# Check the newly authored arm key poses without changing the action clock.
+	var windup:=Motion.arm_keyframe("strike",.4,"sword")
+	var impact:=Motion.arm_keyframe("strike",.6,"sword")
+	var casting:=Motion.arm_keyframe("cast",.6,"staff")
+	check(windup[0]!=impact[0] and casting[0]!=impact[0],"distinct anticipation, impact and cast limb poses")
+	check(Motion.arm_keyframe("strike",0.0)[0]==Vector2.ZERO and Motion.arm_keyframe("strike",1.0)[0]==Vector2.ZERO,"return to idle at existing cue boundaries")
 	# Actual basic strike, player hit, enemy preparation and release.
 	foe.x=adjacent.x;foe.y=adjacent.y
 	m.state.enemies=[foe]

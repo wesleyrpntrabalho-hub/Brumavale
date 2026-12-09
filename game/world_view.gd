@@ -1117,7 +1117,10 @@ func _draw_water() -> void:
 			continue
 		var seed := _seed(cell)
 		var wave := 0.5 + 0.5 * sin(_time * 1.9 + cell.x * 0.7 + cell.y * 1.3)
-		var position := base + Vector2(1 + seed % 4 + roundf(wave * 4), 4 + seed % 7)
+		var flow:float=fposmod(_time*5.0+float(seed%13),12.0)
+		var position := base + Vector2(1 + flow, 4 + seed % 7)
+		if not _safe_rendering and seed%5==0:
+			_overlay.draw_line(base+Vector2(flow,12),base+Vector2(minf(flow+3,15),12),Color(bright,0.18+wave*0.22),0.7)
 		if seed % 3 != 0:
 			_overlay.draw_rect(Rect2(position, Vector2(3 + roundf(wave * 4), 1)), Color(bright, bright.a * (0.3 + wave * 0.7)))
 		if seed % 3 == 2:
@@ -1782,6 +1785,9 @@ func _draw_weather() -> void:
 			var pos := _camera + Vector2(fposmod(i * 47.0 + _time * (23.0 if weather in ["sand", "ash"] else 8.0), dimensions.x), fposmod(i * 73.0 + _time * (12.0 if weather in ["snow", "sand", "ash"] else 125.0), dimensions.y))
 			if weather in ["rain", "storm"]:
 				_overlay.draw_line(pos, pos + Vector2(-2, 7), tint, 0.65)
+				if i%5==0:
+					var ripple:float=fposmod(_time*2.0+float(i)*.13,1.0)
+					_overlay.draw_arc(pos,1.0+ripple*2.0,0,TAU,8,Color(tint,(1.0-ripple)*0.22),0.5)
 			else:
 				_overlay.draw_rect(Rect2(pos.round(), Vector2.ONE * (2 if i % 3 == 0 else 1)), tint)
 	var hue: Color = FOG_COLOR.get(weather, FOG_COLOR.clear)
@@ -2310,6 +2316,8 @@ func _update_lighting(player: Dictionary, hero: Vector2, weather: String) -> voi
 	var day := Color("#e4e8df")
 	var night := Color("#7482a0")
 	var color := night.lerp(day, sunlight)
+	if minutes>=1020.0 and minutes<=1200.0:
+		color=color.lerp(Color("#c6a090"),sin((minutes-1020.0)/180.0*PI)*0.30)
 	match weather:
 		"cave": color = Color("#7184a5")
 		"storm", "ash": color = color.lerp(Color("#92859d"), 0.55)

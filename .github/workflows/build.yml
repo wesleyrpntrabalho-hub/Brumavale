@@ -156,7 +156,7 @@ jobs:
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
           for attempt in 1 2 3; do
-            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.68.2 • Vigília organizada • conteúdo $REVISION" --notes "1.68.2: Vigília de Aurora com oito torres, muralhas contínuas e espaços internos livres. Botão de esquiva removido; demais controles, combate, gráficos e saves v14 preservados." --latest && exit 0
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.69.0 • Mundo Imersivo • conteúdo $REVISION" --notes "1.69.0: classes diferenciadas, equipamento inicial, XP dos minions e melhorias de água, chuva e iluminação. Sem novos botões." --latest && exit 0
             echo "Release publishing attempt $attempt failed; retrying."
             sleep $((attempt * 5))
           done

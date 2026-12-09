@@ -76,17 +76,19 @@ func start(avatar: Dictionary) -> void:
 	var spec: Dictionary = Content.CLASSES[hero.classId]
 	var birthplace: String = Content.HOMELANDS.city_for(hero.race) if avatar.has("race") else "village"
 	var spawn: Dictionary = Content.MAPS[birthplace].start
-	var free_weapon:bool=avatar.get("starterWeapon","") in Lineages.STARTER_WEAPONS.values()
-	var hp:int=100 if free_weapon else spec.hp
-	var mana:int=65 if free_weapon else spec.mana
+	var hp:int=spec.hp
+	var mana:int=spec.mana
 	var player: Dictionary = {
 		"avatar": hero, "raceChosen": true, "birthplace":birthplace, "x": spawn.x, "y": spawn.y, "facing": "down",
-		"hp": hp, "maxHp": hp, "mana": mana, "maxMana": mana, "baseArmor":1 if free_weapon else spec.armor,
+		"hp": hp, "maxHp": hp, "mana": mana, "maxMana": mana, "baseArmor":spec.armor,
 		"level": 1, "xp": 0, "nextXp": _level_threshold(1), "gold": 14,
 		"inventory": {spec.weapon: 1, "vest": 1, "health": 3, "mana": 1},
 		"equipment": {"weapon": spec.weapon, "armor": "vest"},
 		"mastery": {"sword": 0, "bow": 0, "staff": 0, "shield": 0}, "skills": {}, "selectedSkill": "basic",
 	}
+	if hero.classId=="guardian":
+		player.inventory["woodshield"]=1
+		player.equipment["shield"]="woodshield"
 	var worlds: Dictionary = {}
 	for id in Content.MAPS:
 		worlds[id] = {"enemies": _map_spawns(Content.MAPS[id]), "loot": []}
@@ -1224,8 +1226,10 @@ func _award_xp(amount: int) -> void:
 		_player.xp -= _player.nextXp
 		_player.level += 1
 		_player.nextXp = _level_threshold(_player.level)
-		_player.maxHp += 13
-		_player.maxMana += 7
+		var growth:Dictionary={"guardian":Vector2i(16,5),"scout":Vector2i(12,7),"mystic":Vector2i(10,11)}
+		var gain:Vector2i=growth.get(_player.avatar.classId,Vector2i(13,7))
+		_player.maxHp += gain.x
+		_player.maxMana += gain.y
 		_player.hp = mini(_player.maxHp,_player.hp+maxi(13,ceili(_player.maxHp*0.12)))
 		_player.mana = mini(_player.maxMana,_player.mana+maxi(7,ceili(_player.maxMana*0.12)))
 		_sync_unlocks()
@@ -2857,7 +2861,7 @@ func claim_faction_service() -> bool:
 
 func _step_delay() -> float:
 	var delay: float = Content.MOUNTS[_player.mount].speed if Content.MOUNTS.has(_player.mount) and _nearest_enemy(5).is_empty() else GRID_STEP
-	return delay * float(Lore.race(_player.avatar).get("move",1.0)) * (1.5 if _has_status(_player,"chill") else 1.0) * (1.25 if _player.injury.kind=="fracture" else 1.0) * (float(Evolution.form(_player).get("move",1.0)) if float(state.cooldowns.get("form",0))>0 else 1.0)
+	return delay * (0.88 if _player.avatar.classId=="scout" else 1.0) * float(Lore.race(_player.avatar).get("move",1.0)) * (1.5 if _has_status(_player,"chill") else 1.0) * (1.25 if _player.injury.kind=="fracture" else 1.0) * (float(Evolution.form(_player).get("move",1.0)) if float(state.cooldowns.get("form",0))>0 else 1.0)
 
 
 func _hurt(damage: int, periodic: bool = false, element: String = "") -> void:

@@ -629,7 +629,7 @@ func _build_menu() -> void:
 	_menu_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	title_block.add_child(_menu_title)
 	title_block.add_child(_wrap("CONTEÚDO "+Content.CONTENT_VERSION+" · CRÔNICAS DO VALE",12,GOLD))
-	title_block.add_child(_wrap("Escolha sua raça, arma inicial e traços. Cada raça tem cidade natal, dom e magias próprias.", 15, QUIET))
+	title_block.add_child(_wrap("Escolha sua raça, classe e traços. Cada raça tem cidade natal, dom e magias próprias.", 15, QUIET))
 	var page := PanelContainer.new()
 	page.add_theme_stylebox_override("panel", _box(Color("1a232aed"), BORDER, 1, 5, 14))
 	_editor_body.add_child(page)
@@ -682,7 +682,7 @@ func _build_menu() -> void:
 	var choices := _box_row(5)
 	form.add_child(choices)
 	for class_id in ["guardian", "scout", "mystic"]:
-		var option := _character_card(Lineages.WEAPON_NAMES[class_id],["Corpo a corpo","À distância","Canalizador"][["guardian","scout","mystic"].find(class_id)],_select_class.bind(class_id),_class_card_art,class_id,GOLD)
+		var option := _character_card(Content.CLASSES[class_id].name,["Corpo a corpo","À distância","Canalizador"][["guardian","scout","mystic"].find(class_id)],_select_class.bind(class_id),_class_card_art,class_id,GOLD)
 		_class_buttons[class_id] = option
 		choices.add_child(option)
 	_class_description = _wrap("", 13, QUIET)
@@ -945,7 +945,8 @@ func _update_creator() -> void:
 		_class_buttons[id].set_pressed_no_signal(id == _avatar.classId)
 	for swatch in _swatches:
 		swatch.button.set_pressed_no_signal(_avatar[swatch.key] == swatch.hex)
-	_class_description.text = "A arma define o ataque básico. Pode trocar de arma quando quiser; suas magias raciais não mudam."
+	var profile:Dictionary=Content.CLASSES[_avatar.classId]
+	_class_description.text = "%s | PV: %d · Mana: %d | %s" % [profile.name,profile.hp,profile.mana,profile.description]
 	for key in _custom_pickers:_custom_pickers[key].color=Color(_avatar[key])
 	_update_hero_preview()
 

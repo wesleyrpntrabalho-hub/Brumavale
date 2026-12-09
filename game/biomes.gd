@@ -148,7 +148,7 @@ static func attack_damage(map:Dictionary,spec:Dictionary,enemy:Dictionary,raw:in
 
 static func minion_reward(enemy:Dictionary,base:int,gold:bool=false)->int:
 	var hp:int=int(enemy.get("maxHp",100))
-	return clampi(roundi(float(base)*float(RANKS.minion.xp)),1,maxi(2,roundi(float(hp)/(50.0 if gold else 10.0))))
+	return clampi(roundi(float(base)*(float(RANKS.minion.xp) if gold else 0.45)),1,maxi(2,roundi(float(hp)/(50.0 if gold else 8.0))))
 
 static func control_factor(enemy: Dictionary) -> float:
 	return float({"general":0.45,"commander":0.25,"watch":0.25,"boss":0.15,"elite":0.05,"story":0.65}.get(enemy.get("rank","pawn"),1.0))

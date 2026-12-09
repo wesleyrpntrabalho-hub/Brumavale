@@ -1074,7 +1074,8 @@ func _draw_foreground() -> void:
 					_world_string(ThemeDB.fallback_font,foot+Vector2(-12,-46 if art_mode!="classic" else -28),str(appearance.get("name","Aliado")).left(12),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#87e2e2"))
 			"summon":
 				var pose:=_pose(actor.data,actor.motion_key,int(actor.frame))
-				if uses_new_art():
+				var summon_race:String=str(actor.data.avatar.get("race","undead"))
+				if uses_new_art() and summon_race=="undead":
 					pose.mirror=actor.data.facing=="left"
 					_draw_regional_enemy(foot,"wandering_skeleton",false,Color("#b2e3c9"),pose)
 				else:_draw_hero(foot,actor.data.avatar,str(actor.data.facing),int(pose.frame),1.0,pose)
@@ -1907,6 +1908,16 @@ func _draw_lamp_halos() -> void:
 
 func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 	var kind := str(effect.get("kind", ""))
+	# Exact affected cells from the authoritative local executor, not a second hit calculation.
+	var cells:Array=effect.get("vocationCells",[])
+	if not cells.is_empty():
+		var hue:Color=Color(Rules.ELEMENTS.get(str(effect.get("element","physical")),Rules.ELEMENTS.physical).color)
+		var fade:float=clampf(float(effect.get("ttl",0))/.5,0.0,1.0)
+		for cell in cells:
+			if not cell is Dictionary:continue
+			var tile:Vector2=Vector2(float(cell.x),float(cell.y))*TILE
+			_overlay.draw_rect(Rect2(tile+Vector2(1,1),Vector2(TILE-2,TILE-2)),Color(hue,.16*fade))
+			_overlay.draw_rect(Rect2(tile+Vector2(1,1),Vector2(TILE-2,TILE-2)),Color(hue,.60*fade),false,1.0)
 	if kind=="motion":
 		if effect.get("motionAction","")=="dodge" and effect.has("endX"):
 			var age:=1.0-clampf(float(effect.ttl)/.38,0,1)

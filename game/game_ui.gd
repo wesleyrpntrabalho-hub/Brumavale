@@ -3,6 +3,7 @@ extends Control
 signal playfield_changed(area: Rect2)
 signal action(name: String, payload: Variant)
 
+const VocationArt=preload("res://game/vocation_art.gd")
 const Content = preload("res://game/content.gd")
 const ArtDirection=preload("res://game/art_direction.gd")
 const Model = preload("res://game/model.gd")
@@ -1230,6 +1231,10 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 		button.visible=i<list.size()
 		if i>=list.size():continue
 		var spec:Dictionary=_class_spell_data(player,list[i])
+		if button.get_meta("vocation_icon","")!=str(spec.id):
+			button.set_meta("vocation_icon",str(spec.id))
+			var art:Texture2D=VocationArt.icon(str(spec.id))
+			button.icon=art if art!=null else ICONS.power
 		var locked:bool=player.level<spec.level
 		var cooldown:float=float(state.get("classCooldowns",{}).get(spec.id,0))
 		button.text="Nv.%d"%spec.level if locked else ("%s %.0fs"%[spec.short,ceilf(cooldown)] if cooldown>0 else spec.short)

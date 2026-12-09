@@ -1,5 +1,6 @@
 extends Node2D
 
+const VocationArt=preload("res://game/vocation_art.gd")
 const HeroArt=preload("res://game/hero_art.gd")
 const ArtDirection=preload("res://game/art_direction.gd")
 const RegionalArt=preload("res://game/regional_art.gd")
@@ -1932,6 +1933,8 @@ func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 			var tile:Vector2=Vector2(float(cell.x),float(cell.y))*TILE
 			_overlay.draw_rect(Rect2(tile+Vector2(1,1),Vector2(TILE-2,TILE-2)),Color(hue,.16*fade))
 			_overlay.draw_rect(Rect2(tile+Vector2(1,1),Vector2(TILE-2,TILE-2)),Color(hue,.60*fade),false,1.0)
+	if not cells.is_empty() and int(effect.get("area",0))>0:
+		VocationArt.draw_area(_overlay,foot,str(effect.get("visualSpellId","")),1.0-clampf(float(effect.ttl)/.5,0,1),float(32+int(effect.area)*16))
 	if str(effect.get("visualSpellId",""))=="vocation_dragonkin_mystic_4" and effect.has("originX"):
 		var source:Vector2=_foot(Vector2(float(effect.originX),float(effect.originY)))
 		var age:float=1.0-clampf(float(effect.ttl)/.5,0,1)

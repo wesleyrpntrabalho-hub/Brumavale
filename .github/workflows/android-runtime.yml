@@ -2,21 +2,6 @@ name: Android gameplay smoke
 on:
   push:
     branches: [main, dev/pacote-2]
-    paths:
-      - 'game/**'
-      - 'assets/**'
-      - 'tests/render_visual_audit.gd'
-      - 'tools/run_visual_audit.sh'
-      - 'tools/visual_audit.py'
-      - 'tools/run_regression.sh'
-      - '.github/workflows/build.yml'
-      - 'server/**'
-      - 'boot/**'
-      - 'project.godot'
-      - 'export_presets.cfg'
-      - 'tests/test_runtime.gd'
-      - 'tools/android_runtime_smoke.sh'
-      - '.github/workflows/android-runtime.yml'
   workflow_dispatch:
 permissions:
   contents: read

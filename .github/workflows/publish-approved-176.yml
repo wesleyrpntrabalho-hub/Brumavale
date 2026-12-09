@@ -1,0 +1,136 @@
+name: Publish tested owner-authorized Brumavale 1.76.0
+on:
+  push:
+    branches: [dev/pacote-2]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: brumavale-owner-release-176
+  cancel-in-progress: true
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/dev/pacote-2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Wait for successful exact-candidate validations
+        id: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHA="$GITHUB_SHA"
+          grep -Fx 'config/version="1.76.0"' project.godot
+          BASE="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          test "$BASE" = content-106 || { echo "Latest release changed; no publication." >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          for attempt in $(seq 1 70); do
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev/pacote-2" --jq .object.sha)" = "$SHA"
+            pending=0
+            for wf in build.yml android-runtime.yml vocation-catalog.yml; do
+              data="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?head_sha=$SHA&branch=dev%2Fpacote-2&event=push&per_page=50")"
+              run="$(jq -r '[.workflow_runs[] | select(.head_branch=="dev/pacote-2" and .event=="push")][0].id // empty' <<<"$data")"
+              status="$(jq -r '[.workflow_runs[] | select(.head_branch=="dev/pacote-2" and .event=="push")][0].status // empty' <<<"$data")"
+              result="$(jq -r '[.workflow_runs[] | select(.head_branch=="dev/pacote-2" and .event=="push")][0].conclusion // empty' <<<"$data")"
+              if [ "$status" = completed ] && [ "$result" != success ]; then
+                echo "$wf failed ($result), run $run; publication blocked." >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
+              if [ "$result" != success ]; then pending=1; continue; fi
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$SHA" '.head_sha==$sha and .head_branch=="dev/pacote-2" and .event=="push" and .conclusion=="success"' >/dev/null
+              case "$wf" in
+                build.yml) BUILD="$run";;
+                android-runtime.yml) ANDROID="$run";;
+                vocation-catalog.yml) CATALOG="$run";;
+              esac
+            done
+            if [ "$pending" = 0 ]; then break; fi
+            sleep 30
+          done
+          test "$pending" = 0
+          NUMBER="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" --jq .run_number)"
+          REV="$((NUMBER+2))"
+          test "$REV" -gt 106
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "android=$ANDROID" >> "$GITHUB_OUTPUT"
+          echo "catalog=$CATALOG" >> "$GITHUB_OUTPUT"
+          echo "revision=$REV" >> "$GITHUB_OUTPUT"
+          echo "eligible=true" >> "$GITHUB_OUTPUT"
+      - name: Verify signed export, manifest and graphical evidence
+        if: steps.candidate.outputs.eligible == 'true'
+        env:
+          BUILD: ${{ steps.candidate.outputs.build }}
+          ANDROID: ${{ steps.candidate.outputs.android }}
+          CATALOG: ${{ steps.candidate.outputs.catalog }}
+          REV: ${{ steps.candidate.outputs.revision }}
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD" --name "Brumavale-release-$REV" --dir package
+          gh run download "$BUILD" --name "visual-review-$BUILD" --dir reviewed
+          python -m pip install pillow
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,zipfile
+          from PIL import Image,ImageChops
+          root=pathlib.Path("package")
+          names=("Brumavale.apk","Brumavale-Windows.zip","brumavale.pck","brumavale-update.json")
+          for name in names:
+              assert (root/name).stat().st_size>0,name
+          for name in names[:2]:
+              with zipfile.ZipFile(root/name) as z:
+                  assert z.testzip() is None,name
+                  if name.endswith(".zip"): assert "Brumavale.exe" in z.namelist()
+          pack=(root/"brumavale.pck").read_bytes()
+          m=json.loads((root/"brumavale-update.json").read_text())
+          assert m["protocol"]==1 and m["revision"]==int(os.environ["REV"]) and m["size"]==len(pack) and 0<len(pack)<=64*1024*1024
+          assert m["sha256"]==hashlib.sha256(pack).hexdigest()
+          r=json.loads(pathlib.Path("reviewed/report.json").read_text())
+          assert r["candidate_sha"]==os.environ["GITHUB_SHA"] and r["baseline_tag"]=="content-106"
+          assert r["comparison"]["scenes"],"missing comparison"
+          gallery=pathlib.Path("reviewed/vocation-gallery")
+          image_names=("vocation-effects-early.png","vocation-effects-late.png","vocation-directional-avatars.png")
+          images=[]
+          for name in image_names:
+              with Image.open(gallery/name) as im:
+                  im.load()
+                  assert im.width>=600 and im.height>=400,name
+                  assert len(im.convert("RGB").getcolors(maxcolors=10000000))>64,name
+                  images.append(im.convert("RGB"))
+          assert images[0].size==images[1].size
+          assert ImageChops.difference(images[0],images[1]).getbbox() is not None,"animation frames identical"
+          approval={"approval_type":"explicit_owner_authorization","owner_decision":"Pode publicar — 09/12/2026","candidate_sha":os.environ["GITHUB_SHA"],"build_run":os.environ["BUILD"],"android_run":os.environ["ANDROID"],"vocation_run":os.environ["CATALOG"],"revision":int(os.environ["REV"]),"numeric_scores":None,"visual_review":"Automated render evidence validated for presence, dimensions and changing animation frames; no human quality rating. Directional class layers and procedural signature effects; not 36 wholly repainted atlases or 180 separately hand-painted animations."}
+          (root/"approval.json").write_text(json.dumps(approval,ensure_ascii=False,indent=2)+"\n")
+          PY
+          cp reviewed/report.json package/report.json
+          cp reviewed/vocation-gallery/*.png package/
+      - name: Publish exact candidate without another owner prompt
+        if: steps.candidate.outputs.eligible == 'true'
+        env:
+          REV: ${{ steps.candidate.outputs.revision }}
+        run: |
+          set -euo pipefail
+          SHA="$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev/pacote-2" --jq .object.sha)" = "$SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = content-106
+          git fetch origin main
+          git merge-base --is-ancestor origin/main "$SHA"
+          TAG="content-$REV"
+          files=(package/brumavale.pck package/brumavale-update.json package/Brumavale.apk package/Brumavale-Windows.zip package/approval.json package/report.json)
+          for preview in package/*.png; do
+            if [ -s "$preview" ]; then files+=("$preview"); fi
+          done
+          gh release create "$TAG" "${files[@]}" --target "$SHA" --title "Brumavale 1.76.0 • Raças e vocações • conteúdo $REV" --notes "12 raças, 36 combinações, 180 habilidades, varinhas, migração opcional de saves, retratos, vestimentas direcionais e efeitos animados por comportamento. Regressões, rede, Android e exportações aprovados no mesmo candidato; evidência visual automatizada incluída. Não são 180 animações desenhadas individualmente." --draft
+          mkdir -p verified
+          gh release download "$TAG" --pattern brumavale-update.json --pattern brumavale.pck --pattern Brumavale.apk --pattern Brumavale-Windows.zip --dir verified
+          for name in brumavale-update.json brumavale.pck Brumavale.apk Brumavale-Windows.zip; do cmp "package/$name" "verified/$name"; done
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev/pacote-2" --jq .object.sha)" = "$SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = content-106
+          git push origin "$SHA:refs/heads/main"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$SHA"
+          gh release edit "$TAG" --draft=false --latest
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          echo "Published and verified $TAG" >> "$GITHUB_STEP_SUMMARY"

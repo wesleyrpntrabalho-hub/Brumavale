@@ -141,7 +141,7 @@ func tick(seconds: float) -> void:
 	state.cooldowns.dodge = maxf(0,float(state.cooldowns.dodge)-dt)
 	state.cooldowns.guard = maxf(0,float(state.cooldowns.guard)-dt)
 	state.cooldowns.evade = maxf(0,float(state.cooldowns.evade)-dt)
-	for key in ["form","formReady","chargeReady"]:
+	for key in ["form","formReady","chargeReady","vocationRage"]:
 		state.cooldowns[key]=maxf(0,float(state.cooldowns.get(key,0))-dt)
 	_player.formLock=maxf(0,float(_player.formLock)-dt)
 	_player.injury.left=maxf(0,float(_player.injury.left)-dt)
@@ -440,15 +440,25 @@ func cast_vocation_skill(id:String)->bool:
 	if not Vocations.allows_weapon(class_id,_weapon_branch()) or float(state.classCooldowns.get(id,0))>0:return false
 	var behavior:String=str(spec.behavior)
 	# Do not silently replace a signature special move with generic damage.
-	if not behavior in ["damage","heavy","precise","burn","poison","slow","root","stun","shock","leech","chain","guard","evade","heal","execute"]:return false
+	if not behavior in ["damage","heavy","precise","burn","poison","slow","root","stun","shock","leech","chain","guard","evade","heal","execute","charged","pierce","rage","form","wall","elixir","sacrifice","summon_skeleton","summon_wood","summon_golem","summon_clone","summon_machine","summon_infernal","possess","knockback","pull","wave","dash","root_dash","dash_push","bleed","mark"]:return false
 	var mods:Dictionary=VocationCombat.modifiers(spec)
 	var origin:Vector2i=_point(_player)
 	var aim:Vector2i=origin
 	var hits:Array=[]
 	var shape:String=str(spec.shape)
+	var summon_spec:Dictionary=_vocation_summon_spec(behavior)
+	var dash_cell:Vector2i=NO_TILE
 	if shape=="self":
 		if mods.has("heal") and _player.hp>=_player.maxHp:return false
-		if not (mods.has("guard") or mods.has("evade") or mods.has("heal")):return false
+		if not summon_spec.is_empty():
+			if not _can_summon(_player,"host"):return false
+		elif behavior=="form":
+			if _town() or float(state.cooldowns.get("formReady",0))>0:return false
+		elif behavior=="sacrifice":
+			if _town() or _player.hp<=ceili(_player.maxHp*.12):return false
+		elif behavior in ["rage","wall","elixir"]:
+			if _town():return false
+		elif not (mods.has("guard") or mods.has("evade") or mods.has("heal")):return false
 	else:
 		if _town():return false
 		var selected:Dictionary=_find_id(state.enemies,state.targetId)
@@ -459,11 +469,31 @@ func cast_vocation_skill(id:String)->bool:
 			primary=str(selected.id)
 		hits=VocationCombat.targets(spec,origin,aim,state.enemies,Callable(self,"_racial_target"),Callable(self,"_line_of_sight"),primary)
 		if hits.is_empty():return false
+		if behavior=="possess" and not _can_possess(hits[0],"host"):return false
+		if behavior in ["dash","root_dash","dash_push"]:
+			dash_cell=_vocation_dash_cell(origin,aim)
+			if dash_cell==NO_TILE:return false
 	cancel_charge()
 	_player.mana-=int(spec.cost)
 	state.classCooldowns[id]=float(spec.delay)
 	state.cooldowns.skill=1.0
 	if shape=="self":
+		if not summon_spec.is_empty():
+			_summon(_player,"host",summon_spec)
+			state.effects[-1].visualSpellId=id
+			return true
+		if behavior=="form":
+			state.cooldowns.form=8.0
+			state.cooldowns.formReady=65.0
+			_player.formLock=65.0
+		if behavior=="rage":state.cooldowns.vocationRage=6.0
+		if behavior=="sacrifice":
+			_player.hp-=ceili(_player.maxHp*.12)
+			state.cooldowns.vocationRage=8.0
+		if behavior=="wall":state.cooldowns.guard=maxf(state.cooldowns.guard,6.0)
+		if behavior=="elixir":
+			state.cooldowns.vocationRage=4.0
+			_player.hp=mini(_player.maxHp,_player.hp+roundi(_player.maxHp*.10))
 		if mods.has("guard"):state.cooldowns.guard=maxf(state.cooldowns.guard,float(mods.guard))
 		if mods.has("evade"):state.cooldowns.evade=maxf(state.cooldowns.evade,float(mods.evade))
 		if mods.has("heal"):_player.hp=mini(_player.maxHp,_player.hp+maxi(1,roundi(_player.maxHp*float(mods.heal))))
@@ -472,6 +502,17 @@ func cast_vocation_skill(id:String)->bool:
 		state.effects[-1].visualSpellId=id
 		return true
 	state.cooldowns.combat=maxf(state.cooldowns.combat,4.0)
+	if behavior=="possess":
+		_possess(hits[0],"host",6.0,_player.attack)
+		state.effects[-1].visualSpellId=id
+		_clear_combat_target()
+		return true
+	if dash_cell!=NO_TILE and dash_cell!=origin:
+		_clear_motion()
+		_player.x=dash_cell.x
+		_player.y=dash_cell.y
+		_discover()
+		_check_rescue_return()
 	if aim!=origin:_face(_player,aim)
 	var center:Vector2i=origin if shape=="self_circle" else aim
 	state.effects.append({"kind":"rune_burst","element":spec.element,"x":center.x,"y":center.y,"originX":origin.x,"originY":origin.y,"ttl":0.5,"area":int(spec.radius),"text":"","visualSpellId":id})
@@ -483,14 +524,71 @@ func cast_vocation_skill(id:String)->bool:
 		if not _racial_target(foe):continue
 		var fraction:float=float(foe.hp)/maxf(1.0,float(foe.maxHp))
 		var factor:float=VocationCombat.damage_factor(spec,i,fraction)
-		var raw:int=maxi(1,roundi(_player.attack*factor+4.0))
+		var raw:int=maxi(1,roundi((_player.attack*factor+4.0)*(1.12 if float(state.cooldowns.get("vocationRage",0))>0 else 1.0)))
+		if behavior=="charged" and _distance(origin,_point(foe))>=4:raw=roundi(raw*1.12)
+		if behavior=="pierce" and Biomes.control_factor(foe)<1.0:raw=roundi(raw*1.08)
+		if float(_vocation_marks.get(str(foe.id),0))>float(state.time):
+			raw=roundi(raw*1.10)
+			_vocation_marks.erase(str(foe.id))
 		if mods.has("slow"):foe.slow=maxf(float(foe.slow),float(mods.slow)*Biomes.control_factor(foe))
 		if mods.has("stun"):_stun_enemy(foe,float(mods.stun))
 		var dealt:int=_element_hit(foe,raw,"skill",str(spec.element),true,i==0)
+		if state.mapId==map_id and state.notice==null and _racial_target(foe):
+			if behavior=="mark":_vocation_marks[str(foe.id)]=float(state.time)+6.0
+			if behavior=="bleed":_apply_enemy_affliction(foe,"venom",3.0,maxi(1,roundi(raw*.08)))
+			if behavior=="root_dash":foe.slow=maxf(float(foe.slow),3.0*Biomes.control_factor(foe))
+			if behavior in ["knockback","wave","dash_push","pull"]:_vocation_displace(foe,behavior=="pull")
 		if i==0 and mods.has("leech") and dealt>0 and state.mapId==map_id and state.notice==null:
 			_player.hp=mini(_player.maxHp,_player.hp+roundi(dealt*float(mods.leech)))
 	return true
 
+
+# Transient encounter markers never enter the save payload.
+var _vocation_marks:Dictionary={}
+func _vocation_summon_spec(behavior:String)->Dictionary:
+	match behavior:
+		"summon_skeleton":return {"name":"Esqueleto invocado","duration":12.0,"factor":.45,"race":"undead","element":"shadow"}
+		"summon_wood":return {"name":"Guardião da floresta","duration":12.0,"factor":.48,"race":"sylvan","element":"earth"}
+		"summon_golem":return {"name":"Golem de granito","duration":14.0,"factor":.52,"race":"forgekin","element":"earth"}
+		"summon_clone":return {"name":"Clone da penumbra","duration":8.0,"factor":.38,"race":"veiled","element":"shadow"}
+		"summon_machine":return {"name":"Autômato","duration":12.0,"factor":.45,"race":"goblin","element":"physical"}
+		"summon_infernal":return {"name":"Lacaio infernal","duration":12.0,"factor":.48,"race":"demon","element":"fire"}
+		_:return {}
+
+func _vocation_safe_cell(cell:Vector2i,ignore:String="")->bool:
+	if not _walkable(cell) or _occupied(cell,ignore):return false
+	for exit in _terrain.exits:
+		if _point(exit)==cell:return false
+	for feature in _terrain.get("features",[]):
+		if _point(feature)==cell:return false
+	for summon in state.summons.values():
+		if _point(summon)==cell:return false
+	for guest in state.get("party",[]):
+		if _point(guest)==cell:return false
+	return true
+
+func _vocation_dash_cell(origin:Vector2i,aim:Vector2i)->Vector2i:
+	if _distance(origin,aim)==1:return origin
+	var current:Vector2i=origin
+	for step in 2:
+		var best:Vector2i=current
+		for d in DIRECTIONS:
+			var cell:Vector2i=current+d
+			if _vocation_safe_cell(cell) and _distance(cell,aim)<_distance(best,aim):best=cell
+		if best==current:break
+		current=best
+		if _distance(current,aim)==1:return current
+	return NO_TILE
+
+func _vocation_displace(foe:Dictionary,pull:bool)->void:
+	if Biomes.control_factor(foe)<.99 or foe.get("elite",false) or foe.get("rare",false) or foe.get("rank","") not in ["pawn","minion"]:return
+	var origin:Vector2i=_point(foe)
+	var player_pos:Vector2i=_point(_player)
+	var direction:Vector2i=Vocations.direction(player_pos,origin)
+	var cell:Vector2i=origin-direction if pull else origin+direction
+	if cell==player_pos or not _vocation_safe_cell(cell,str(foe.id)):return
+	foe.x=cell.x
+	foe.y=cell.y
 
 func skill() -> bool:
 	return cast_skill(_player.get("selectedSkill","basic")) if not state.is_empty() else false
@@ -924,6 +1022,7 @@ func _migrate_city_layout(saved:Dictionary)->void:
 
 
 func _load_state(saved: Dictionary) -> void:
+	_vocation_marks.clear()
 	_trap_times.clear()
 	_siege_units=[]
 	_siege_key=""
@@ -1355,6 +1454,8 @@ func _destination(id: String, spawn: Dictionary) -> void:
 		_trial_enemy={}
 	state.summons.clear()
 	state.possessions.clear()
+	_vocation_marks.clear()
+	state.cooldowns.vocationRage=0.0
 	state.mapId = id
 	_legendary_enemy={}
 	if _player.get("trackedQuest","")=="travel:"+id: _player.trackedQuest=""
@@ -1967,6 +2068,7 @@ func _basic_attack(enemy: Dictionary) -> void:
 		_tag_motion(state.effects[-1],"hero","cast",_player,enemy)
 	else:_strike_effect(enemy,"strike")
 	var damage: int = _player.attack + randi_range(0, 3)
+	if float(state.cooldowns.get("vocationRage",0))>0:damage=roundi(damage*1.12)
 	if randf() < minf(0.50,0.05 + int(_player.passives.get("precision",0)) * 0.03 + float(_player.get("critBonus",0.0))):
 		damage *= 2
 		_effect("skill",enemy,"Crítico")
@@ -5148,8 +5250,16 @@ func _can_summon(hero:Dictionary,owner:String)->bool:
 func _summon(hero:Dictionary,owner:String,spec:Dictionary)->void:
 	var pos:Vector2i=_summon_spot(hero)
 	state.summons[owner]={"id":"summon:"+owner,"owner":owner,"x":pos.x,"y":pos.y,"facing":"down","left":spec.duration,"wait":0.0,"move":0.0,"damage":maxi(2,roundi(hero.attack*float(spec.factor))+3),"avatar":{"name":spec.name,"race":"undead","classId":"guardian","skin":"#c5c5b9","hair":"#58515e","tunic":"#51485a","eyes":"#a8cfff","heritage":"0","bodyType":"0"}}
+	var summoned_race:String=str(spec.get("race","undead"))
+	state.summons[owner].avatar.race=summoned_race
+	state.summons[owner].element=str(spec.get("element","shadow"))
+	if summoned_race!="undead":
+		var look:Array=Ancestry.look(summoned_race)
+		state.summons[owner].avatar.skin=look[1][0]
+		state.summons[owner].avatar.hair=look[3]
+		state.summons[owner].avatar.eyes=look[4]
 	_effect("heal",state.summons[owner],"Invocado")
-	state.effects[-1].visualSpell="necromancy"
+	state.effects[-1].visualSpell="necromancy" if summoned_race=="undead" else state.summons[owner].element
 	_record(str(spec.name)+" por %ds."%spec.duration,"combat")
 
 func _racial_owner(owner:String)->Dictionary:
@@ -5199,7 +5309,7 @@ func _tick_racial_companions(dt:float)->void:
 				_face(summon,_point(enemy))
 				state.effects.append({"kind":"strike","x":enemy.x,"y":enemy.y,"originX":summon.x,"originY":summon.y,"classId":"guardian","ttl":0.25,"text":""})
 				_tag_motion(state.effects[-1],str(summon.id),"strike",summon,enemy)
-				_element_hit(enemy,summon.damage,"skill","shadow",false)
+				_element_hit(enemy,summon.damage,"skill",str(summon.get("element","shadow")),false)
 			if state.mapId!=map_id or state.notice!=null:return
 			continue
 		var goal:Vector2i=_point(enemy) if chasing else _point(hero)

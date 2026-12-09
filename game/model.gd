@@ -2104,7 +2104,7 @@ func _lose_fight() -> void:
 	_player.rescueReturn={"map":death_map,"x":death_point.x,"y":death_point.y,"city":city,"complete":false}
 	_player.trackedQuest="rescue_return"
 	_record("Você foi resgatado e levado aos curandeiros de "+Content.MAPS[city].name+".","quest")
-	var message:="Você foi resgatado e levado aos curandeiros da cidade mais próxima: "+Content.MAPS[city].name+"."
+	var message: String = "Você foi resgatado e levado aos curandeiros da cidade mais próxima: " + str(Content.MAPS[city].name) + "."
 	if loss>0:message+=" Você perdeu %d moedas."%loss
 	_open_notice("rescue","Resgatado",message)
 	state.notice.city=Content.MAPS[city].name

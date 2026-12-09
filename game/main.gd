@@ -453,6 +453,10 @@ func handle_action(name: String, payload: Variant = null) -> void:
 		"skill": _run_action(model.skill, "A habilidade ainda está recarregando.")
 		"class_skill":
 			if _playing and not _blocking_input() and not ui.is_inventory_open():model.cast_class_skill(str(payload))
+		"adopt_vocation":
+			if _playing and network.mode not in ["host","client","joining"]:
+				if model.adopt_vocation():_save_game()
+				else:ui.show_toast("Adote a vocação na cidade, sem combate, ferimentos ou recargas.")
 		"cast_skill":
 			if not ui.is_inventory_open(): model.cast_skill(str(payload))
 		"cast_advanced":

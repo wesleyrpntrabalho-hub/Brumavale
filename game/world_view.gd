@@ -2306,7 +2306,8 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0,pos
 	if refinement>0 or item.has("element") or legendary:
 		var aura:=Color(color,.14+.035*minf(5,refinement))
 		_overlay.draw_circle(base-Vector2(0,6),5+sin(_time*4),aura)
-	var length:float=float({"staff":22,"greatsword":23,"spear":24,"bow":21,"crossbow":18,"axe":19,"dagger":12}.get(branch,17))
+	var wand:bool=item.get("weapon_form","")=="wand"
+	var length:float=11.0 if wand else float({"staff":22,"greatsword":23,"spear":24,"bow":21,"crossbow":18,"axe":19,"dagger":12}.get(branch,17))
 	if modern:length*=1.18*scale.y*ACTOR_SCALE
 	var angle:=weapon_angle
 	if branch=="spear":angle=weapon_angle*.65
@@ -2314,7 +2315,14 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0,pos
 	elif branch in ["bow","crossbow"]:angle=weapon_angle*.65-0.22*side
 	_overlay.draw_set_transform(base,angle)
 	var pivot:=HeroArt.weapon_pivot(branch) if modern else Vector2(.5,.89)
-	_draw_gear_sprite(weapon_id,Rect2(-pivot*length,Vector2.ONE*length))
+	if wand:
+		var tip:=Vector2(2,-length*.70)
+		var grip:=Vector2(-1,length*.18)
+		_overlay.draw_line(grip,tip,Color("#242129"),3.0)
+		_overlay.draw_line(grip,tip,Color("#bda078"),1.4)
+		_overlay.draw_circle(tip,2.2,color.darkened(.40))
+		_overlay.draw_circle(tip,1.2,color.lightened(.35))
+	else:_draw_gear_sprite(weapon_id,Rect2(-pivot*length,Vector2.ONE*length))
 	if legendary:
 		var tip:=Vector2((.5-pivot.x)*length,(.10-pivot.y)*length)
 		_overlay.draw_rect(Rect2((tip+Vector2(sin(_time*5),-2)).round(),Vector2.ONE),Color(color,.8))

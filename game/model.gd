@@ -86,12 +86,14 @@ func start(avatar: Dictionary) -> void:
 		var ratings:Dictionary=Vocations.attributes(hero.race)
 		hp=roundi(hp*(1.0+(int(ratings.vida)-3)*.10))
 		mana=roundi(mana*(1.0+(int(ratings.magia)-3)*.08))
+	var starter_weapon:String=str(spec.weapon)
+	if hero.classId=="mystic" and hero.get("vocationMode",false) and str(avatar.get("starterWeapon",""))=="wand_starter":starter_weapon="wand_starter"
 	var player: Dictionary = {
 		"avatar": hero, "raceChosen": true, "birthplace":birthplace, "x": spawn.x, "y": spawn.y, "facing": "down",
 		"hp": hp, "maxHp": hp, "mana": mana, "maxMana": mana, "baseArmor":spec.armor,
 		"level": 1, "xp": 0, "nextXp": _level_threshold(1), "gold": 14,
-		"inventory": {spec.weapon: 1, "vest": 1, "health": 3, "mana": 1},
-		"equipment": {"weapon": spec.weapon, "armor": "vest"},
+		"inventory": {starter_weapon: 1, "vest": 1, "health": 3, "mana": 1},
+		"equipment": {"weapon": starter_weapon, "armor": "vest"},
 		"mastery": {"sword": 0, "bow": 0, "staff": 0, "shield": 0}, "skills": {}, "selectedSkill": "basic",
 	}
 	if hero.classId=="guardian":
@@ -891,6 +893,48 @@ func _skill_compatible(branch: String) -> bool:
 func _can_equip(item: Dictionary) -> bool:
 	if _player.avatar.get("vocationMode",false) and item.get("slot","")=="weapon" and not Vocations.allows_weapon(str(_player.avatar.classId),str(item.get("branch",""))):return false
 	return _player.level >= item.get("level", 1) and int(_player.mastery.get(item.get("branch", ""), 0)) >= item.get("mastery", 0)
+
+
+# One-way explicit conversion at a safe town. Preserve all historical items,
+# mastery, quest progress and level; recompute only racial resource multipliers.
+func can_adopt_vocation()->bool:
+	if state.is_empty() or state.notice!=null or not _town() or bool(_player.avatar.get("vocationMode",false)):return false
+	if float(state.cooldowns.get("combat",0))>0 or float(state.cooldowns.get("form",0))>0 or _player.injury.left>0:return false
+	if not state.summons.is_empty() or not state.possessions.is_empty():return false
+	if state.get("party",[]).size()>0:return false
+	return not state.classCooldowns.values().any(func(cd):return float(cd)>0)
+
+func adopt_vocation()->bool:
+	if not can_adopt_vocation():return false
+	var class_id:String=str(_player.avatar.classId)
+	var ratings:Dictionary=Vocations.attributes(str(_player.avatar.race))
+	var old_hp:int=maxi(1,int(_player.maxHp))
+	var old_mana:int=maxi(1,int(_player.maxMana))
+	var new_hp:int=maxi(1,roundi(old_hp*(1.0+(int(ratings.vida)-3)*.10)))
+	var new_mana:int=maxi(1,roundi(old_mana*(1.0+(int(ratings.magia)-3)*.08)))
+	var current_weapon:String=str(_player.equipment.weapon)
+	if not Vocations.allows_weapon(class_id,str(Content.ITEMS[current_weapon].get("branch",""))):
+		# Re-equip an owned compatible weapon, or provide a starter. Never sell
+		# or delete a legacy item, including shields and other excluded weapons.
+		var replacement:String=""
+		for item_id in _player.inventory:
+			var item:Dictionary=Content.ITEMS.get(item_id,{})
+			if item.get("slot","")=="weapon" and Vocations.allows_weapon(class_id,str(item.get("branch",""))) and _can_equip(item):
+				replacement=str(item_id)
+				break
+		if replacement.is_empty():
+			replacement=str(Content.CLASSES[class_id].weapon)
+			if not _player.inventory.has(replacement):_add_item(replacement,1)
+		_player.equipment.weapon=replacement
+	_player.hp=clampi(roundi(float(_player.hp)/old_hp*new_hp),1,new_hp)
+	_player.mana=clampi(roundi(float(_player.mana)/old_mana*new_mana),0,new_mana)
+	_player.maxHp=new_hp
+	_player.maxMana=new_mana
+	_player.avatar.vocationMode=true
+	_clear_action()
+	_update_stats()
+	_record("Sua vocação foi adotada. Inventário, nível e maestrias preservados.","reward")
+	return true
 
 
 func use_item(id: String) -> bool:

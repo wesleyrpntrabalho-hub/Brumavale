@@ -7438,6 +7438,9 @@ const CLASSES = {
 }
 
 const ITEMS = {
+	"wand_starter":{"name":"Varinha de aprendiz","kind":"equipment","slot":"weapon","branch":"staff","weapon_form":"wand","attack":2,"buy":18,"sell":4,"icon":"staff","rarity":"Comum","description":"Canalização rápida de curto alcance. Compartilha maestria arcana com cajados."},
+	"wand_crystal":{"name":"Varinha de cristal","kind":"equipment","slot":"weapon","branch":"staff","weapon_form":"wand","attack":7,"buy":52,"sell":25,"icon":"staff","rarity":"Incomum","description":"Canalizador leve e rápido, com alcance menor que um cajado."},
+	"wand_ember":{"name":"Varinha de brasas","kind":"equipment","slot":"weapon","branch":"staff","weapon_form":"wand","attack":24,"buy":240,"sell":90,"level":12,"mastery":5,"icon":"staff","element":"fire","rarity":"Raro","description":"Canaliza brasas em disparos rápidos de curto alcance."},
 	"reg_capital_material":{"name":"Aço de Aurora","kind":"material","icon":"material","sell":9,"rarity":"Incomum","description":"Recurso típico da região. Usado nas oficinas de Mercado dos Estandartes.","regional_origin":"capital","regional_tint":"#bd9a68"},
 	"reg_capital_weapon":{"name":"Espada das Torres","kind":"equipment","slot":"weapon","buy":104,"sell":42,"level":7,"icon":"sword","branch":"sword","mastery":3,"attack":17,"rarity":"Incomum","description":"Arma de tradição local, fabricada com aço de aurora.","regional_origin":"capital","regional_tint":"#bd9a68"},
 	"reg_capital_armor":{"name":"Cota dos Estandartes","kind":"equipment","slot":"armor","buy":100,"sell":39,"level":7,"icon":"armor","defense":7,"rarity":"Incomum","resists":{"shadow":0.07},"description":"Vestimenta de proteção tradicional, preparada com aço de aurora.","regional_origin":"capital","regional_tint":"#bd9a68"},
@@ -10530,6 +10533,7 @@ const GEAR_SLOTS = {
 }
 
 const SHOP_ITEMS = [
+	"wand_starter", "wand_crystal", "wand_ember",
 	"helm_1", "legs_1", "boots_1", "ring_1",
 	"health",
 	"mana",

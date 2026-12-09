@@ -710,6 +710,10 @@ func _build_menu() -> void:
 	_class_description = _wrap("", 13, QUIET)
 	_class_description.custom_minimum_size.y = 22
 	form.add_child(_class_description)
+	var arcane_weapons:=_box_row(4)
+	form.add_child(arcane_weapons)
+	arcane_weapons.add_child(_button("Mago · Cajado",_select_arcane_weapon.bind("staff"),32))
+	arcane_weapons.add_child(_button("Mago · Varinha",_select_arcane_weapon.bind("wand_starter"),32))
 	form.add_child(_wrap("3 · PERSONALIZE SUA APARÊNCIA",13,GOLD))
 	form.add_child(_wrap("Porte, traços e vestes não alteram os atributos.",12,QUIET))
 	var live:=_box_row(8)
@@ -913,6 +917,11 @@ func _select_class(id: String) -> void:
 	_update_creator()
 
 
+func _select_arcane_weapon(id:String)->void:
+	_avatar.classId="mystic"
+	_avatar.starterWeapon=id
+	_update_creator()
+
 func _select_color(key: String, hex: String) -> void:
 	_avatar[key] = hex
 	_update_creator()
@@ -986,7 +995,7 @@ func _update_creator() -> void:
 	var names:PackedStringArray=[]
 	for spell in Model.Vocations.skills(_avatar.race,_avatar.classId):
 		names.append("Nv.%d · %s%s"%[spell.level,spell.name,"" if Model.VocationCombat.supports(spell) else " (em desenvolvimento)"])
-	_class_description.text = "%s | PV: %d · Mana: %d | %s\n%s" % [profile.name,preview_hp,preview_mana,profile.description,"\n".join(names)]
+	_class_description.text = "%s | PV: %d · Mana: %d | %s\n%s" % [profile.name,preview_hp,preview_mana,profile.description+(" · Varinha inicial" if _avatar.starterWeapon=="wand_starter" else ""), "\n".join(names)]
 	for key in _custom_pickers:_custom_pickers[key].color=Color(_avatar[key])
 	_update_hero_preview()
 
@@ -1728,7 +1737,12 @@ func _render_skills(player: Dictionary) -> void:
 	magic.add_child(_wrap("Cura universal · nível 1",16,GOLD))
 	magic.add_child(_wrap("Restaura %d PV (%d%% da vida) · %d mana · %.0fs de recarga. Arcanismo: %d · Maestria de cajado: %d. Canalização: +%d%% de potência mágica com a arma atual."%[roundi(player.maxHp*float(heal.heal)),roundi(heal.heal*100),heal.cost,heal.delay,player.passives.get("arcane",0),mastery.get("staff",0),roundi((Evolution.magic_multiplier(player)-1.0)*100)],13,QUIET))
 	magic.add_child(_wrap("Cajado e arcanismo fortalecem a cura e magias elementais. A prática efetiva durante combate desenvolve a aptidão.",12,QUIET))
-	_render_lineage_evolution(player)
+	if not _vocation_mode(player):
+		_render_lineage_evolution(player)
+		_panel_body.add_child(_wrap("Adotar a nova vocação é opcional e permanente. Seus equipamentos antigos continuam na mochila; a classe escolhida limita o que pode equipar.",13,QUIET))
+		var adopt:=_button("Adotar nova vocação",_command.bind("adopt_vocation",null),42)
+		adopt.disabled=not _town_here() or float(_state.get("cooldowns",{}).get("combat",0))>0 or _state.get("network",{}).get("mode") in ["host","client","joining"]
+		_panel_body.add_child(adopt)
 	_panel_body.add_child(_label("Habilidades da classe" if _vocation_mode(player) else "Magias da raça",18,GOLD,true))
 	for base in _class_spell_list(player):
 		var spec:Dictionary=_class_spell_data(player,base)

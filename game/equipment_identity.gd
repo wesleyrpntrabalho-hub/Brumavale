@@ -64,6 +64,10 @@ static func profile(id:String,item:Dictionary)->Dictionary:
 		var code:String=row[0]
 		result.merge({"trait":code,"name":row[1],"text":TRAITS[code].text,"cd":TRAITS[code].cd,"traitElement":TRAITS[code].element,"delay":float(row[2]),"reach":int(row[3])},true)
 		if int(row[3])>0:result.power=.94
+	if item.get("weapon_form","")=="wand":
+		result.delay=float(result.delay)*.82
+		result.power=float(result.power)*.85
+		result.reach=int(result.reach)-1
 	return result
 
 static func hue(item:Dictionary)->Color:

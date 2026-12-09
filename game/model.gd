@@ -27,6 +27,7 @@ const Lore = preload("res://game/living_rules.gd")
 const Living = preload("res://game/living_world.gd")
 const Adventure = preload("res://game/adventure_director.gd")
 const Tracker = preload("res://game/quest_tracker.gd")
+const Rescue = preload("res://game/rescue_rules.gd")
 const DIRECTIONS = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT]
 const NO_TILE = Vector2i(-1, -1)
 const Biomes = preload("res://game/biomes.gd")
@@ -48,6 +49,7 @@ var _action: Dictionary = {}
 var _movement_wait: float
 var _route_wait: float
 var _ambient_time: float
+var _remote_respawn_wait:float=0.0
 var _next_loot_id: int
 var _blood_sequence: int = 0
 var _trap_times: Dictionary = {}
@@ -149,6 +151,14 @@ func tick(seconds: float) -> void:
 	if state.notice != null:
 		cancel_charge()
 		return
+	_remote_respawn_wait+=dt
+	if _remote_respawn_wait>=1.0:
+		var elapsed:=_remote_respawn_wait
+		_remote_respawn_wait=0.0
+		for map_id in _worlds:
+			if map_id==state.mapId:continue
+			for enemy in _worlds[map_id].enemies:
+				if not enemy.alive and Rescue.can_respawn(enemy,Content.ENEMY_TYPES[enemy.type]):enemy.respawn=maxf(0.0,float(enemy.respawn)-elapsed)
 	_tick_civilians(dt)
 	_tick_charge(dt)
 	_tick_trial(dt)
@@ -234,6 +244,11 @@ func follow_tracked_quest() -> bool:
 		return false
 	var point:Vector2i=next.point
 	if next.kind=="gate": return go_to(point)
+	if next.kind=="death":
+		if _point(_player)==point:
+			_check_rescue_return()
+			return true
+		return go_to(point)
 	# Walking to a marker never attacks, opens a conversation, consumes a
 	# resource or activates a passage. Those are explicit player actions.
 	if _distance(_point(_player),point)<=1:
@@ -880,6 +895,7 @@ func _load_state(saved: Dictionary) -> void:
 	_recover_earned_artifacts()
 	_movement_wait = 0
 	_ambient_time = 0
+	_remote_respawn_wait=0.0
 	_clear_action()
 	_repair_quests()
 	_sync_unlocks(true)
@@ -1291,6 +1307,7 @@ func _destination(id: String, spawn: Dictionary) -> void:
 	_clear_action()
 	_update_quest()
 	_record("Você chegou a %s." % _terrain.name)
+	_check_rescue_return()
 
 
 func _open_notice(kind: String, title: String, message: String) -> void:
@@ -1591,6 +1608,7 @@ func _take_step(point: Vector2i) -> bool:
 	_player.x = point.x
 	_player.y = point.y
 	_discover()
+	_check_rescue_return()
 	var original_map: String = state.mapId
 	for feature in _terrain.get("features", []):
 		if feature.kind == "trap" and _point(feature)==point:
@@ -1720,7 +1738,7 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 	if enemy.get("elite",false) or (_terrain.has("root_region") and spec.get("boss",false)):
 		_player.exploration.flags["defeat:"+str(enemy.id)] = true
 	var rare: bool=bool(enemy.get("rare",false)) and Living.RARE.has(enemy.id)
-	enemy.respawn = {"general":120.0,"commander":210.0,"boss":330.0,"elite":600.0}[rank] if challenge else (90.0 if rare else (150.0 if enemy.get("elite",false) else spec.respawn))
+	enemy.respawn=Rescue.respawn_seconds(enemy,spec,_terrain)
 	var items: Dictionary = {}
 	var base_drop:String=str(spec.get("drop",""))
 	if Content.ITEMS.has(base_drop):items[base_drop]=1
@@ -2050,7 +2068,19 @@ func _follow_action() -> void:
 	state.path = [] if path == null else path
 
 
+func _check_rescue_return()->void:
+	var recovery:Dictionary=_player.get("rescueReturn",{})
+	if recovery.is_empty() or recovery.get("complete",false):return
+	if str(recovery.get("map",""))!=state.mapId:return
+	if _point(_player)!=_point(recovery):return
+	recovery.complete=true
+	if _player.trackedQuest=="rescue_return":_player.trackedQuest=""
+	_record("Jornada concluída: você retornou ao local da queda.","quest")
+
 func _lose_fight() -> void:
+	var death_map:String=state.mapId
+	var death_point:=_point(_player)
+	var city:=Rescue.rescue_city(death_map,death_point,_player)
 	var loss: int = mini(_player.gold, ceili(_player.gold * 0.15))
 	_player.gold -= loss
 	if _player.huntReport.active: _player.huntReport.loss+=loss
@@ -2068,11 +2098,17 @@ func _lose_fight() -> void:
 	_player.stamina = 100.0
 	_player.afflictions.clear()
 	_player.wardTime = 0.0
-	var birthplace: String=_player.get("birthplace","village")
-	_destination(birthplace, Content.MAPS[birthplace].start)
-	_record("Você desmaiou e perdeu %d moedas." % loss if loss > 0 else "Você desmaiou e voltou à cidade natal.")
-	var message = "Você recuperou vida e mana. Perdeu %d moedas na fuga." % loss if loss > 0 else "Você recuperou vida e mana ao voltar à cidade natal."
-	_open_notice("dialog", "De volta a "+Content.MAPS[birthplace].name, message)
+	# A new defeat replaces the previous unfinished return marker, not inventory.
+	_player.rescueReturn={}
+	_destination(city, Content.MAPS[city].start)
+	_player.rescueReturn={"map":death_map,"x":death_point.x,"y":death_point.y,"city":city,"complete":false}
+	_player.trackedQuest="rescue_return"
+	_record("Você foi resgatado e levado aos curandeiros de "+Content.MAPS[city].name+".","quest")
+	var message:="Você foi resgatado e levado aos curandeiros da cidade mais próxima: "+Content.MAPS[city].name+"."
+	if loss>0:message+=" Você perdeu %d moedas."%loss
+	_open_notice("rescue","Resgatado",message)
+	state.notice.city=Content.MAPS[city].name
+	state.notice.loss=loss
 
 
 func _enemy_cell_free(point:Vector2i,enemy:Dictionary,home:Vector2i,leash:int)->bool:
@@ -2335,7 +2371,7 @@ func _update_enemy(enemy: Dictionary, dt: float) -> void:
 	if enemy.alive and distance>maxi(12,int(spec.radius)+4) and home_distance<2 and enemy.hp==enemy.maxHp and enemy.get("afflictions",{}).is_empty() and float(enemy.get("warning",0))<=0 and float(enemy.get("shotTimer",0))<=0 and float(enemy.get("dot",0))<=0 and float(enemy.get("aiMemory",0))<=0 and float(enemy.get("counterWindow",0))<=0:
 		return
 	if not enemy.alive:
-		if enemy.get("aiSummoned",false) or enemy.has("siegeFront") or enemy.get("eventEnemy",false) or (spec.respawn<=0 and not Biomes.challenge(enemy)): return
+		if not Rescue.can_respawn(enemy,spec):return
 		enemy.respawn-=dt
 		if enemy.respawn<=0 and _distance(player_pos,home)>2 and home!=player_pos and not _occupied(home,enemy.id):
 			enemy.x=home.x
@@ -2637,9 +2673,14 @@ func _prepare_player(player: Dictionary) -> void:
 	player.baseArmor=int(_finite_bounded(player.get("baseArmor",Content.CLASSES[player.avatar.classId].armor),0,10))
 	var origin: String=str(player.get("birthplace","village"))
 	player.birthplace=origin if origin=="village" or origin in Content.HOMELANDS.BIRTHPLACES.values() else "village"
+	var old_rescue:Variant=player.get("rescueReturn",{})
+	player.rescueReturn={}
+	if old_rescue is Dictionary and Content.MAPS.has(old_rescue.get("map","")) and Rescue.town(str(old_rescue.get("city",""))) and _valid_position(Content.MAPS[old_rescue.map],old_rescue):
+		player.rescueReturn={"map":str(old_rescue.map),"x":int(old_rescue.x),"y":int(old_rescue.y),"city":str(old_rescue.city),"complete":bool(old_rescue.get("complete",false))}
 	var tracked:Variant=player.get("trackedQuest","")
 	player.trackedQuest=tracked if tracked is String and Tracker.valid_id(tracked) else ""
 	if player.trackedQuest=="resident" and player.residentRequests.active.is_empty():player.trackedQuest=""
+	if player.trackedQuest=="rescue_return" and (player.rescueReturn.is_empty() or player.rescueReturn.get("complete",false)):player.trackedQuest=""
 	_prepare_living_player(player)
 	_prepare_city_quests(player)
 	var raw_trade:Variant=player.get("regionalTrade",{})

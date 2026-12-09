@@ -11,6 +11,9 @@ const Residents=preload("res://game/resident_life.gd")
 const Motion=preload("res://game/actor_motion.gd")
 const Evolution=preload("res://game/lineage_advancement.gd")
 const TILE := 16
+# Ground tiles and collision geometry stay unchanged. Actor presentation only.
+const ACTOR_SCALE:=0.80
+const CREATURE_SCALE:=0.76
 const TORCH_RADIUS := 7.0 * TILE
 const TORCH_OFFSET := Vector2(-8, -20)
 const CHUNK := 24
@@ -1356,7 +1359,7 @@ func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: in
 	var texture:=_art_frame(appearance,facing,clampi(frame,0,2),worn) if modern else _avatar_frame(appearance,facing,clampi(frame,0,2))
 	var stretch:Vector2=pose.get("scale",Vector2.ONE)*form_scale
 	var body_foot:Vector2=foot+Vector2(pose.get("offset",Vector2.ZERO))
-	var size:=Vector2(46,46)*HeroArt.height_factor(str(appearance.get("race","human"))) if modern else Vector2(24,28)
+	var size:=Vector2(46,46)*ACTOR_SCALE*HeroArt.height_factor(str(appearance.get("race","human"))) if modern else Vector2(24,28)
 	size*=stretch
 	var destination:=Rect2(body_foot-Vector2(size.x*.5,size.y*.965),size)
 	for outline in ([Vector2(0,.75)] if _safe_rendering else [Vector2(-0.75,0),Vector2(0.75,0),Vector2(0,0.75)]):
@@ -1388,6 +1391,7 @@ func _draw_regional_enemy(foot:Vector2,kind:String,boss:bool,tint:Color,pose:Dic
 	if mine_index>=0:
 		var limit:Vector2=ArtDirection.CREATURE_SIZES[mine_index]
 		base_size=Vector2.ONE*maxf(limit.x,limit.y)
+	base_size*=CREATURE_SCALE if not boss else 0.88
 	var size:=base_size*stretch
 	var body:=foot+Vector2(pose.get("offset",Vector2.ZERO))
 	var rect:=Rect2(body-Vector2(size.x*.5,size.y*.96),size)
@@ -1462,7 +1466,7 @@ func _draw_detailed_npc(foot:Vector2,npc:Dictionary,appearance:Dictionary,pose:D
 	var index:=RegionalArt.npc_index(CONTENT.MAPS[_map_id],npc,appearance)
 	var race:String=appearance.get("race","human")
 	var stretch:Vector2=pose.get("scale",Vector2.ONE)
-	var size:=Vector2(43,43)*stretch
+	var size:=Vector2(43,43)*stretch*ACTOR_SCALE
 	if race=="forgekin" or race=="goblin":size*=.88
 	elif race=="troll":size*=1.12
 	var body_type:String=str(appearance.get("bodyType","1"))
@@ -2251,7 +2255,7 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0,pos
 		hand=_hero_hand_offset(appearance,facing,frame,false,scale,pose,form_scale)
 		off_hand=_hero_hand_offset(appearance,facing,frame,true,scale,pose,form_scale)
 	if worn.has("shield") and branch=="sword":
-		var shield_size:Vector2=(Vector2(16,19)*scale) if modern else Vector2(12,14)
+		var shield_size:Vector2=(Vector2(16,19)*scale*ACTOR_SCALE) if modern else Vector2(12,14)
 		var shield_hand:Vector2=off_hand if modern else Vector2(-6*side,-9)
 		_draw_gear_sprite(worn.shield,Rect2(foot+shield_hand-shield_size*.5,shield_size))
 	var color:=GearIdentity.hue(item)
@@ -2263,7 +2267,7 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0,pos
 		var aura:=Color(color,.14+.035*minf(5,refinement))
 		_overlay.draw_circle(base-Vector2(0,6),5+sin(_time*4),aura)
 	var length:float=float({"staff":22,"greatsword":23,"spear":24,"bow":21,"crossbow":18,"axe":19,"dagger":12}.get(branch,17))
-	if modern:length*=1.18*scale.y
+	if modern:length*=1.18*scale.y*ACTOR_SCALE
 	var angle:=weapon_angle
 	if branch=="spear":angle=weapon_angle*.65
 	elif branch=="dagger":angle=weapon_angle*1.3
@@ -2285,7 +2289,7 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0,pos
 # The grip stays attached to the painted hand even during an attack.
 func _hero_hand_offset(appearance:Dictionary,facing:String,frame:int,offhand:bool,scale:Vector2,pose:Dictionary,form_scale:float)->Vector2:
 	var cell:=HeroArt.hand_pixel(appearance,facing,frame,offhand)/112.0
-	var size:=Vector2(46,46)*scale
+	var size:=Vector2(46,46)*ACTOR_SCALE*scale
 	return (cell-Vector2(.5,.965))*size+HeroArt.articulated_offset(appearance,facing,frame,cell,pose)*form_scale
 
 func _draw_new_monster(foot: Vector2, spec: Dictionary, boss: bool, frame: int) -> void:

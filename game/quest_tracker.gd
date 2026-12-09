@@ -13,7 +13,7 @@ const DIRECTIONS=["leste próximo","leste distante","sul","sudeste próximo","su
 const STATUS={"active":"Em curso","available":"Disponível","locked":"Bloqueada","complete":"Concluída"}
 
 static func valid_id(id: String)->bool:
-	if id in ["campaign","adventure","resident"]: return true
+	if id in ["campaign","adventure","resident","rescue_return"]: return true
 	var parts:=id.split(":",false,1)
 	if parts.size()!=2: return false
 	match parts[0]:
@@ -234,6 +234,13 @@ static func _travel(state:Dictionary,map_id:String)->Dictionary:
 static func entry(state:Dictionary,id:String)->Dictionary:
 	if state.is_empty() or not valid_id(id): return {}
 	if id=="campaign": return _campaign(state)
+	if id=="rescue_return":
+		var recovery:Dictionary=state.player.get("rescueReturn",{})
+		if recovery.is_empty() or not C.MAPS.has(recovery.get("map","")):return {}
+		var complete:bool=bool(recovery.get("complete",false))
+		var result:=_entry(id,"Retornar ao local da queda","Resgate",str(recovery.map),"complete" if complete else "active","Você retornou ao local da queda." if complete else "Percorra o mapa até onde foi resgatado.")
+		result.detail="Resgatado pelos curandeiros de "+str(C.MAPS[recovery.city].name)+". Seus itens continuam na mochila."
+		return result if complete else _at(result,recovery,"death")
 	if id=="resident":
 		var request:=Residents.active(state.player,C.MAPS)
 		if request.is_empty():return {}
@@ -282,7 +289,7 @@ static func _local_quest(state:Dictionary,id:String)->Dictionary:
 static func catalog(state:Dictionary)->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
 	if state.is_empty(): return result
-	for id in ["campaign","adventure","resident"]:
+	for id in ["rescue_return","campaign","adventure","resident"]:
 		var e:=entry(state,id)
 		if not e.is_empty(): result.append(e)
 	for id in C.QUESTS: result.append(_expedition(state,id))
@@ -370,7 +377,7 @@ static func plan(state:Dictionary,e:Dictionary)->Dictionary:
 	if e.map==state.mapId:
 		if e.point!=NONE:
 			result.next={"point":e.point,"kind":e.kind,"name":e.name,"block":""}
-			result.note="Objetivo nesta região. Aproxime-se e interaja manualmente."
+			result.note="Caminhe até o ponto da queda." if e.kind=="death" else "Objetivo nesta região. Aproxime-se e interaja manualmente."
 		else: result.note="Objetivo nesta região. Explore os setores ainda ocultos."
 		return result
 	var steps:=route(state.mapId,e.map,state.player)

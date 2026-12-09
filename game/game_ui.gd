@@ -120,6 +120,12 @@ var _shop_signature := ""
 var _city_shop_tab := "buy"
 var _player_portrait_key := ""
 var _notice: Dictionary = {}
+var _rescue_screen:Control
+var _rescue_image:TextureRect
+var _rescue_status:Label
+var _rescue_progress:ProgressBar
+var _rescue_elapsed:float=0.0
+var _rescue_has_art:bool=false
 var _toast_time := 0.0
 var _title_face: Font
 var _menu: Control
@@ -185,6 +191,7 @@ func _ready() -> void:
 	_build_menu()
 	_build_play()
 	_build_dialog()
+	_build_rescue_screen()
 	resized.connect(_layout)
 	_panel.minimum_size_changed.connect(_relayout_inventory)
 	_layout()
@@ -192,6 +199,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if is_instance_valid(_rescue_screen) and _rescue_screen.visible:
+		_rescue_elapsed+=minf(delta,.1)
+		_rescue_progress.value=minf(100.0,_rescue_elapsed/2.8*100.0)
+		if _rescue_elapsed>=2.8:_close_notice()
 	if _menu_stage=="title" and _menu.visible:
 		_title_time+=delta
 		_prompt.modulate.a=0.72+sin(_title_time*2.4)*0.24
@@ -254,7 +265,7 @@ func show_play() -> void:
 
 
 func is_modal_open() -> bool:
-	return is_instance_valid(_modal) and _modal.visible
+	return (is_instance_valid(_modal) and _modal.visible) or (is_instance_valid(_rescue_screen) and _rescue_screen.visible)
 
 
 func is_interaction_blocked() -> bool:
@@ -316,6 +327,16 @@ func toggle_panel(panel_name: String) -> void:
 
 
 func show_notice(notice: Dictionary) -> void:
+	if is_instance_valid(_rescue_screen):_rescue_screen.hide()
+	if notice.get("kind","")=="rescue":
+		_notice=notice.duplicate()
+		_modal.hide()
+		_close_panel()
+		_rescue_elapsed=0.0
+		_rescue_progress.value=0.0
+		_rescue_status.text=str(notice.get("city",""))+" · Recuperando..."
+		_rescue_screen.show()
+		return
 	if notice.is_empty():
 		_notice = {}
 		_modal.hide()
@@ -1319,6 +1340,11 @@ func _close_panel() -> void:
 
 
 func _close_notice() -> void:
+	if is_instance_valid(_rescue_screen) and _rescue_screen.visible:
+		_rescue_screen.hide()
+		_notice={}
+		_command("close_notice")
+		return
 	if is_modal_open():
 		_notice = {}
 		_modal.hide()
@@ -2270,6 +2296,7 @@ func _refresh_dialog() -> void:
 		_dialog_body.add_child(_button("Continuar", _close_notice, 43, "GoldButton"))
 	_dialog_scroll.set_deferred("scroll_vertical", scroll)
 	_layout_dialog()
+	_layout_rescue_screen()
 
 
 func _select_city_shop_tab(tab: String) -> void:
@@ -3332,3 +3359,50 @@ func _render_lineage_evolution(player:Dictionary)->void:
 func _activate_form()->void:
 	_command("activate_form")
 	_close_panel()
+
+func _build_rescue_screen()->void:
+	_rescue_screen=ColorRect.new()
+	_rescue_screen.color=Color("#111319")
+	_rescue_screen.mouse_filter=Control.MOUSE_FILTER_STOP
+	add_child(_rescue_screen)
+	_rescue_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_rescue_image=TextureRect.new()
+	_rescue_image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	_rescue_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_rescue_image.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_rescue_screen.add_child(_rescue_image)
+	var path:="res://assets/ui/rescue_vertical.jpg"
+	if ResourceLoader.exists(path):
+		_rescue_image.texture=load(path) as Texture2D
+		_rescue_has_art=_rescue_image.texture!=null
+	if not _rescue_has_art:
+		_rescue_image.texture=preload("res://assets/ui/title_vale_vertical.png")
+		_rescue_image.modulate=Color(.45,.43,.40)
+		var message:=_wrap("Resgatado\nVocê foi resgatado e levado aos curandeiros da cidade mais próxima.",21,GOLD)
+		message.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		_rescue_screen.add_child(message)
+		message.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		message.offset_left=-155;message.offset_right=155
+		message.offset_top=-100;message.offset_bottom=100
+	_rescue_status=_label("Recuperando...",18,PAPER,true)
+	_rescue_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_rescue_screen.add_child(_rescue_status)
+	_rescue_progress=ProgressBar.new()
+	_rescue_progress.show_percentage=false
+	_rescue_progress.max_value=100
+	_rescue_progress.add_theme_stylebox_override("background",_box(Color("#171b23"),GOLD,1,5,0))
+	_rescue_progress.add_theme_stylebox_override("fill",_box(Color("#cfa65d"),Color("#f6db96"),1,5,0))
+	_rescue_screen.add_child(_rescue_progress)
+	_rescue_screen.hide()
+
+func _layout_rescue_screen()->void:
+	if not is_instance_valid(_rescue_screen):return
+	var image_height:=minf(size.y,size.x*854.0/480.0)
+	var image_width:=image_height*480.0/854.0
+	var origin:=(size-Vector2(image_width,image_height))*.5
+	_place(_rescue_image,origin,Vector2(image_width,image_height))
+	var bar_width:=image_width*.72
+	var bar_top:=origin.y+image_height*.86
+	var bar_left:=origin.x+(image_width-bar_width)*.5
+	_place(_rescue_status,Vector2(origin.x,bar_top-38),Vector2(image_width,35))
+	_place(_rescue_progress,Vector2(bar_left,bar_top),Vector2(bar_width,maxf(14.0,image_height*.028)))

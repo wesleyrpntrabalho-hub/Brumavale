@@ -82,6 +82,10 @@ func start(avatar: Dictionary) -> void:
 	var spawn: Dictionary = Content.MAPS[birthplace].start
 	var hp:int=spec.hp
 	var mana:int=spec.mana
+	if hero.get("vocationMode",false):
+		var ratings:Dictionary=Vocations.attributes(hero.race)
+		hp=roundi(hp*(1.0+(int(ratings.vida)-3)*.10))
+		mana=roundi(mana*(1.0+(int(ratings.magia)-3)*.08))
 	var player: Dictionary = {
 		"avatar": hero, "raceChosen": true, "birthplace":birthplace, "x": spawn.x, "y": spawn.y, "facing": "down",
 		"hp": hp, "maxHp": hp, "mana": mana, "maxMana": mana, "baseArmor":spec.armor,
@@ -330,6 +334,7 @@ func attack() -> bool:
 
 func cast_class_skill(id:String)->bool:
 	if id.begins_with("vocation_"):return cast_vocation_skill(id)
+	if not state.is_empty() and _player.avatar.get("vocationMode",false) and id!=Evolution.HEAL_ID:return false
 	cancel_charge()
 	if state.is_empty() or state.notice!=null or state.cooldowns.skill>0 or _has_status(_player,"shock"):return false
 	var spec:Dictionary=Evolution.ability(_player,id)
@@ -441,7 +446,7 @@ func cast_vocation_skill(id:String)->bool:
 	if not Vocations.allows_weapon(class_id,_weapon_branch()) or float(state.classCooldowns.get(id,0))>0:return false
 	var behavior:String=str(spec.behavior)
 	# Do not silently replace a signature special move with generic damage.
-	if not behavior in ["damage","heavy","precise","burn","poison","slow","root","stun","shock","leech","chain","guard","evade","heal","execute","charged","pierce","rage","form","elixir","sacrifice","summon_skeleton","summon_wood","summon_golem","summon_clone","summon_machine","summon_infernal","possess","knockback","pull","wave","dash","root_dash","dash_push","bleed","mark","zone","gravity_zone","storm"]:return false
+	if not VocationCombat.supports(spec):return false
 	var mods:Dictionary=VocationCombat.modifiers(spec)
 	var origin:Vector2i=_point(_player)
 	var aim:Vector2i=origin
@@ -821,6 +826,7 @@ func _skill_compatible(branch: String) -> bool:
 
 
 func _can_equip(item: Dictionary) -> bool:
+	if _player.avatar.get("vocationMode",false) and item.get("slot","")=="weapon" and not Vocations.allows_weapon(str(_player.avatar.classId),str(item.get("branch",""))):return false
 	return _player.level >= item.get("level", 1) and int(_player.mastery.get(item.get("branch", ""), 0)) >= item.get("mastery", 0)
 
 
@@ -1112,6 +1118,7 @@ func _normalize_avatar(avatar: Dictionary) -> Dictionary:
 		"name": "Andarilho" if hero_name.is_empty() else hero_name,
 		"classId": class_id if Content.CLASSES.has(class_id) else "guardian",
 		"race": Lore.race_id(avatar),
+		"vocationMode":avatar.get("vocationMode",false)==true,
 		"heritage":Ancestry.variant(avatar.get("heritage","0")),
 		"silhouette":str(avatar.get("silhouette","rugged")) if str(avatar.get("silhouette","rugged")) in ["rugged","graceful"] else "rugged",
 		"trimStyle":str(avatar.get("trimStyle","plain")) if str(avatar.get("trimStyle","plain")) in ["plain","embroidered","contrast"] else "plain",
@@ -1332,6 +1339,11 @@ func _update_stats() -> void:
 	var handling:=GearIdentity.profile(str(_player.equipment.weapon),weapon)
 	_player.range = int(branch_spec.get("range",combat.range))+int(handling.reach)
 	_player.attackDelay = float(branch_spec.get("attackDelay", combat.attackDelay))*float(handling.delay)
+	if _player.avatar.get("vocationMode",false):
+		var ratings:Dictionary=Vocations.attributes(str(_player.avatar.race))
+		_player.attackDelay*=1.0-(int(ratings.agilidade)-3)*.035
+		_player.attack=maxi(1,roundi(_player.attack*(1.0+(int(ratings.magia if combat_class=="mystic" else ratings.forca)-3)*.045)))
+		_player.defense=maxi(0,_player.defense+int(ratings.resistencia)-3)
 	_player.element = weapon.get("element", "")
 	_player.combatClass = combat_class
 	var advanced_branch: String = _player.advancedBranch
@@ -1442,6 +1454,10 @@ func _award_xp(amount: int) -> void:
 		_player.nextXp = _level_threshold(_player.level)
 		var growth:Dictionary={"guardian":Vector2i(16,5),"scout":Vector2i(12,7),"mystic":Vector2i(10,11)}
 		var gain:Vector2i=growth.get(_player.avatar.classId,Vector2i(13,7))
+		if _player.avatar.get("vocationMode",false):
+			var ratings:Dictionary=Vocations.attributes(str(_player.avatar.race))
+			gain.x=maxi(1,roundi(gain.x*(1.0+(int(ratings.vida)-3)*.10)))
+			gain.y=maxi(1,roundi(gain.y*(1.0+(int(ratings.magia)-3)*.08)))
 		_player.maxHp += gain.x
 		_player.maxMana += gain.y
 		_player.hp = mini(_player.maxHp,_player.hp+maxi(13,ceili(_player.maxHp*0.12)))

@@ -19,7 +19,10 @@ const DIRECTIONS := {
 	KEY_D: Vector2i.RIGHT, KEY_RIGHT: Vector2i.RIGHT,
 }
 
+const SLOT_PATHS=["user://brumavale-save.json","user://brumavale-save-2.json"]
 var save_path := "user://brumavale-save.json"
+var _active_slot:int=0
+var _slot_root:String=""
 const GRAPHICS_PREFS="user://brumavale-graphics.cfg"
 var model = Model.new()
 var world = WorldView.new()
@@ -93,7 +96,7 @@ func _ready() -> void:
 		_fit_android_ui.call_deferred()
 	_build_dialogs()
 	_has_save = _has_valid_save()
-	ui.show_menu(_has_save,"Sessão interrompida. Áudio temporariamente desligado." if _recovered_session else "")
+	_show_save_menu("Sessão interrompida. Áudio temporariamente desligado." if _recovered_session else "")
 	ui.show_title()
 	_boot_pending = not OS.has_feature("editor") and FileAccess.file_exists(BOOT_PENDING)
 
@@ -435,10 +438,12 @@ func handle_action(name: String, payload: Variant = null) -> void:
 			_: ui.show_toast("No modo visitante, a campanha pertence ao anfitrião.")
 		return
 	match name:
+		"select_save_slot":
+			if payload is int:select_save_slot(payload)
 		"start":
-			if _has_save:
+			if _slot_has_files(save_path):
 				_pending_avatar = payload
-				_confirm.dialog_text = "Uma nova aventura substitui o progresso salvo."
+				_confirm.dialog_text = "Substituir somente a aventura do espaço %d? O outro save permanece intacto."%(_active_slot+1)
 				_confirm.popup_centered()
 			else:
 				_start_game(payload)
@@ -661,7 +666,7 @@ func _continue_game() -> void:
 			_enter_game()
 			return
 	_finish_boot()
-	ui.show_menu(false, "Não foi possível abrir o progresso salvo.")
+	_show_save_menu("Não foi possível abrir o progresso salvo.")
 
 
 func _enter_game() -> void:
@@ -689,7 +694,7 @@ func _return_menu() -> void:
 	_playing = false
 	_directions.clear()
 	_notice.clear()
-	ui.show_menu(_has_save)
+	_show_save_menu()
 
 
 func _build_dialogs() -> void:
@@ -741,11 +746,11 @@ func _file_selected(path: String) -> void:
 		var candidate = Model.new()
 		candidate.terrain_override = world.is_walkable
 		if data == null or not candidate.restore(data):
-			ui.show_menu(_has_save, "Arquivo de progresso inválido.")
+			_show_save_menu("Arquivo de progresso inválido.")
 			return
-		if _has_save:
+		if _slot_has_files(save_path):
 			_pending_import = data
-			_confirm.dialog_text = "O progresso importado substitui a aventura salva."
+			_confirm.dialog_text = "Importar e substituir somente o espaço %d? O outro save permanece intacto."%(_active_slot+1)
 			_confirm.popup_centered()
 		else:
 			_apply_import(data)
@@ -755,7 +760,7 @@ func _apply_import(data: Dictionary) -> void:
 	if model.restore(data):
 		_enter_game()
 	else:
-		ui.show_menu(_has_save, "Arquivo de progresso inválido.")
+		_show_save_menu("Arquivo de progresso inválido.")
 
 
 func _confirm_replace() -> void:
@@ -770,6 +775,47 @@ func _clear_pending() -> void:
 	_pending_import = {}
 	_pending_avatar = {}
 
+
+# Keep the legacy filename and all recovery copies in slot 1.
+func _slot_paths()->Array[String]:
+	var first:String=_slot_root if not _slot_root.is_empty() else save_path
+	var paths:Array[String]=[]
+	if first in SLOT_PATHS:paths.assign(SLOT_PATHS)
+	else:paths.assign([first,first.get_basename()+"-2.json"])
+	return paths
+
+func _slot_has_files(path:String)->bool:
+	for suffix in ["",".tmp",".bak",".write"]:
+		if FileAccess.file_exists(path+suffix):return true
+	return false
+
+func _slot_info(path:String)->Dictionary:
+	var validator=Model.new()
+	validator.terrain_override=world.is_walkable
+	for suffix in ["",".tmp",".bak"]:
+		var data:Variant=_read_save(path+suffix)
+		if data!=null and validator.restore(data):
+			var p:Dictionary=validator.state.player
+			return {"occupied":true,"valid":true,"name":str(p.avatar.name),"race":str(p.avatar.race),"classId":str(p.avatar.classId),"level":int(p.level)}
+	return {"occupied":_slot_has_files(path),"valid":false}
+
+func _show_save_menu(message:String="")->void:
+	_has_save=_has_valid_save()
+	var slots:Array=[]
+	for path in _slot_paths():slots.append(_slot_info(path))
+	ui.set_save_slots(slots,_active_slot)
+	ui.show_menu(_has_save,message)
+
+func select_save_slot(index:int)->bool:
+	if _playing or index<0 or index>1 or _file_operation!="" or _confirm.visible:return false
+	if _slot_root.is_empty():_slot_root=save_path if save_path not in SLOT_PATHS else SLOT_PATHS[0]
+	var paths:Array[String]=_slot_paths()
+	_clear_pending()
+	_active_slot=index
+	save_path=paths[index]
+	_primary_trusted=false
+	_show_save_menu()
+	return true
 
 func _save_candidates()->Array[String]:
 	# Primary wins. A newly written temporary can rescue an interrupted
@@ -846,6 +892,7 @@ func _read_save(path: String) -> Variant:
 
 
 func _has_valid_save() -> bool:
+	_primary_trusted=false
 	var validator = Model.new()
 	validator.terrain_override = world.is_walkable
 	for path in _save_candidates():

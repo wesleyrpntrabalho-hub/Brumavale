@@ -165,7 +165,7 @@ func _run()->void:
 			check(enemy.maxHp>int(C.ENEMY_TYPES[enemy.type].hp),"elite stronger "+id)
 			model._damage_enemy(enemy,enemy.hp,"skill")
 			check(model._explored_flag("defeat:"+enemy.id),"elite defeated flag "+id)
-			check(is_equal_approx(enemy.respawn,150.0),"elite rare respawn "+id)
+			check(is_equal_approx(enemy.respawn,75.0 if enemy.get("rare",false) else 120.0),"ranked elite respawn "+id)
 		touch(model,chest)
 		check(model._explored_flag(chest.id),"reward unlocked "+id)
 		model.dismiss_notice()

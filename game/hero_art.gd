@@ -182,6 +182,7 @@ static func avatar(a:Dictionary,facing:String,phase:int)->Image:
 			_put(im,mark,accent.lightened(.45));_put(im,mark+Vector2i(0,1),accent)
 		else:
 			for offset in [Vector2i.ZERO,Vector2i(1,1),Vector2i(-1,1),Vector2i(0,2)]:_put(im,mark+offset,accent.lightened(.23))
+	if a.get("vocationMode",false):_vocation_clothing(im,a,box,facing)
 	var scale:float=.88 if str(a.get("bodyType","1"))=="0" else (1.13 if str(a.get("bodyType","1"))=="2" else 1.0)
 	if scale!=1.0:
 		var size:=roundi(CELL*scale)
@@ -191,6 +192,69 @@ static func avatar(a:Dictionary,facing:String,phase:int)->Image:
 		frame.blit_rect(im,Rect2i(maxi(0,(size-CELL)/2),0,span,CELL),Vector2i(maxi(0,(CELL-size)/2),0))
 		im=frame
 	return im
+
+# Class-specific garment patterns are composed onto the painted directional
+# racial frames before body scaling; face, hand anchors and customization stay.
+static func _vocation_clothing(im:Image,a:Dictionary,box:Rect2i,facing:String)->void:
+	var class_id:String=str(a.get("classId","guardian"))
+	var race:String=str(a.get("race","human"))
+	var width:float=float(box.size.x)
+	var height:float=float(box.size.y)
+	var side:bool=facing in ["left","right"]
+	var back:bool=facing=="up"
+	var accent:Color=_color(a,"accent","#c69a62")
+	var cloth:Color=_color(a,"tunic","#4c8a77")
+	var palette:Dictionary={"human":"#b9c7de","sylvan":"#a4b67b","forgekin":"#c99b62","veiled":"#a897c3","tideborn":"#71c0d7","astral":"#d5c6f5","orc":"#ad9967","goblin":"#a9af7c","troll":"#9bafba","undead":"#d0c9b6","dragonkin":"#e0a663","demon":"#c57968"}
+	var metal:Color=Color(palette.get(race,"#b9c7de")).lerp(accent,.2)
+	for y in range(box.position.y,box.end.y):
+		var fy:float=float(y-box.position.y)/height
+		if fy<.29 or fy>.86:continue
+		for x in range(box.position.x,box.end.x):
+			var source:Color=im.get_pixel(x,y)
+			if source.a<.75:continue
+			var fx:float=float(x-box.position.x)/width
+			var center:float=absf(fx-.5)
+			# Avoid arms and face: existing hand-pixel anchors remain intact.
+			if center>(.29 if side else .31):continue
+			var target:Color=source
+			var blend:float=0.0
+			match class_id:
+				"guardian":
+					# Segmented breastplate, shoulder plates and embossed rims.
+					var plate:bool=fy>.31 and fy<.61 and (center<.25 or fy<.40)
+					if plate:
+						target=metal.darkened(.18 if back else .08)
+						blend=.64
+						if posmod(y,7)==0 or center>.21:target=metal.darkened(.38)
+						elif posmod(y,7)==1:target=metal.lightened(.22)
+					elif fy>.62 and fy<.78 and center<.22 and posmod(x,6)<2:
+						target=metal.darkened(.25)
+						blend=.54
+				"scout":
+					# Leather harness and diagonal strap on the cloak.
+					var strap:float=.38+(fy-.30)*(.42 if facing!="left" else -.30)
+					if absf(fx-strap)<.035 or (fy>.59 and fy<.64):
+						target=accent.darkened(.38)
+						blend=.76
+					elif fy<.47 and center>.13:
+						target=cloth.darkened(.38)
+						blend=.48
+					if back and fy>.32 and fy<.68 and absf(fx-.60)<.07:
+						target=Color("#76543a").lerp(accent,.3)
+						blend=.73
+				"mystic":
+					# Long embroidered robe with clasp and double vertical piping.
+					if fy>.42 and center<.26:
+						target=cloth.darkened(.17)
+						blend=.39
+					if absf(center-.18)<.025 or (fy>.76 and fy<.81):
+						target=metal.lightened(.18)
+						blend=.78
+					if not back and fy>.32 and fy<.38 and center<.07:
+						target=metal.lightened(.36)
+						blend=.85
+			if blend>0:
+				im.set_pixel(x,y,Color(source.lerp(_pigment(target,source,.9),blend),source.a))
 
 static func height_factor(race:String)->float:
 	return float({"goblin":.76,"forgekin":.82,"troll":1.12,"orc":1.06,"dragonkin":1.08,"sylvan":1.02}.get(race,1.0))

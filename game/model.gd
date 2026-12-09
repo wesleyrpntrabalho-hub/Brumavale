@@ -1676,6 +1676,16 @@ func _face(actor: Dictionary, to: Vector2i) -> void:
 		actor.facing = "down" if delta.y > 0 else "up"
 
 
+# Event enemies have their own completion payouts. Give each actual defeat
+# one ordinary torch through the same corpse/auto-loot flow; never reroll
+# rare gear, grant extra XP or create loot when summons merely expire.
+func _basic_enemy_spoil(enemy:Dictionary)->void:
+	var loot:Dictionary={"id":"loot-%d"%_next_loot_id,"x":enemy.x,"y":enemy.y,"items":{"torch":1},"rolls":{},"affixes":{},"corpseType":enemy.type,"gold":0}
+	_next_loot_id+=1
+	state.loot.append(loot)
+	if _player.autoLoot:_pickup(loot,true)
+
+
 func _defeat_enemy(enemy: Dictionary) -> void:
 	if not enemy.get("alive",false): return
 	AI.clear_warning(enemy)
@@ -1686,6 +1696,7 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		enemy.alive=false
 		if state.targetId==enemy.id:_clear_combat_target()
 		_effect("skill",enemy,"Desfeito")
+		_basic_enemy_spoil(enemy)
 		return
 	if enemy.has("trialEvent"):
 		_trial_defeat(enemy)
@@ -1710,7 +1721,9 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		_player.exploration.flags["defeat:"+str(enemy.id)] = true
 	var rare: bool=bool(enemy.get("rare",false)) and Living.RARE.has(enemy.id)
 	enemy.respawn = {"general":120.0,"commander":210.0,"boss":330.0,"elite":600.0}[rank] if challenge else (90.0 if rare else (150.0 if enemy.get("elite",false) else spec.respawn))
-	var items: Dictionary = {spec.drop: 1}
+	var items: Dictionary = {}
+	var base_drop:String=str(spec.get("drop",""))
+	if Content.ITEMS.has(base_drop):items[base_drop]=1
 	if enemy.type == "sentinel" or randf() < 0.18:
 		items.health = 1
 	if enemy.type == "warden":
@@ -1756,7 +1769,10 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 		items[extra_id]=1
 	var rolls: Dictionary = {}
 	var affixes: Dictionary={}
-	for id in items:
+	for id in items.keys():
+		if not Content.ITEMS.has(id) or int(items[id])<=0:
+			items.erase(id)
+			continue
 		if Content.ITEMS[id].kind == "equipment" and not Content.ITEMS[id].get("unique",false):
 			var roll := randf()
 			rolls[id] = 3 if (challenge and rank=="elite") or roll < 0.07 else (2 if (challenge and rank in ["commander","boss"]) or roll < 0.25 else (1 if roll < 0.65 or boss else 0))
@@ -1779,6 +1795,7 @@ func _defeat_enemy(enemy: Dictionary) -> void:
 	_faction_hunt(enemy,challenge)
 	var loot: Dictionary = {"id": "loot-%d" % _next_loot_id, "x": enemy.x, "y": enemy.y, "items": items, "rolls":rolls, "affixes":affixes,"rareCorpse":rare, "corpseType":enemy.type,"gold": roundi(float(spec.gold)*(float(Biomes.RANKS[rank].xp) if challenge else 1.0)*(1.15 if _player.faction=="traders" and _player.reputation>=100 else 1.0))}
 	if minion:loot.gold=Biomes.minion_reward(enemy,int(spec.gold),true)
+	LootRules.ensure_nonempty(loot,Content.ITEMS)
 	state.loot.append(loot)
 	_next_loot_id += 1
 	var overlevel: int = maxi(0,int(_player.level)-int(_terrain.get("max_level",_player.level))-3)
@@ -4478,6 +4495,7 @@ func _legendary_defeat(enemy:Dictionary)->void:
 	var spec:Dictionary=Legends.EVENTS[id]
 	var record:Dictionary=_player.legendary.records[id]
 	if Legends.status(id,now)=="active" and not record.completed and record.clues.size()==spec.clues.size():
+		_basic_enemy_spoil(enemy)
 		_ally_victory(enemy)
 		record.completed=true
 		record.finished=now
@@ -4570,6 +4588,7 @@ func _trial_defeat(enemy:Dictionary)->void:
 		_fail_trial("limite da prova excedido")
 		return
 	if state.targetId==enemy.id:_clear_combat_target()
+	_basic_enemy_spoil(enemy)
 	if int(_trial.wave)+1<spec.waves.size():
 		_ally_participation.erase(enemy.id)
 		_trial.wave+=1
@@ -4882,6 +4901,7 @@ func _adventure_defeat(enemy: Dictionary) -> void:
 	var a: Dictionary=_player.adventure.active
 	if a.is_empty() or a.stage!="combat" or a.get("enemy",{}).get("id")!=enemy.id: return
 	enemy.alive=false
+	_basic_enemy_spoil(enemy)
 	a.erase("enemy")
 	if Adventure.flow(a.kind)=="hunt":
 		a.method="combat"
@@ -5375,6 +5395,7 @@ func _siege_defeat(enemy:Dictionary)->void:
 	enemy.alive=false
 	if state.targetId==enemy.id:_clear_combat_target()
 	if Politics.defeat(_player,enemy.siegeFront,int(enemy.siegeUnit)):
+		_basic_enemy_spoil(enemy)
 		var reward:int=60 if _player.era.ending=="guard" else 45
 		_player.gold+=reward
 		_award_xp(35)

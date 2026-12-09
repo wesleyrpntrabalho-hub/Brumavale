@@ -37,3 +37,13 @@ static func spoils_rarity(loot:Dictionary,items:Dictionary)->int:
 		var item:Dictionary=items.get(id,{})
 		if item.has("spoils"): highest=maxi(highest,rarity(item))
 	return highest
+
+# Guarantee a collectible reward even if a future catalog entry is missing.
+# Do not add gold when valid items or existing gold are already present.
+static func ensure_nonempty(loot:Dictionary,catalog:Dictionary)->void:
+	var entries:Dictionary=loot.get("items",{})
+	for id in entries.keys():
+		if not catalog.has(id) or int(entries[id])<=0:entries.erase(id)
+	loot.items=entries
+	loot.gold=maxi(0,int(loot.get("gold",0)))
+	if entries.is_empty() and loot.gold==0:loot.gold=1

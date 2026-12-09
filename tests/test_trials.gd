@@ -72,7 +72,9 @@ func _run()->void:
 		var p:Dictionary=m.state.player
 		var gold:int=p.gold
 		var xp:int=p.xp
+		m.set_auto_loot(true)
 		var loot:int=m.state.loot.size()
+		var torches:int=int(p.inventory.get("torch",0))
 		for i in spec.waves.size():
 			check(not m._trial_enemy.is_empty(),"wave spawned "+id)
 			if m._trial_enemy.is_empty(): break
@@ -82,7 +84,8 @@ func _run()->void:
 			check(m.state.enemies.filter(func(e):return e.has("trialEvent")).size()==1,"one active foe")
 			m._damage_enemy(foe,foe.hp,"skill")
 			if i<2:
-				check(p.gold==gold and p.xp==xp and m.state.loot.size()==loot and not p.trials[id].complete,"no partial reward")
+				check(p.gold==gold and p.xp==xp and m.state.loot.size()==loot and not p.trials[id].complete,"no premature completion gold or XP")
+			check(int(p.inventory.get("torch",0))==torches+i+1,"one basic drop per defeated trial enemy")
 		check(p.trials[id].complete and p.gold==gold+spec.gold and p.inventory.get(spec.trophy,0)==1,"one-time reward "+id)
 		check(m._trial.is_empty() and m.state.trialSites.is_empty(),"finished marker removed")
 		touch(m,id)

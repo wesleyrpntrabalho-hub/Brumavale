@@ -144,6 +144,9 @@ static func attack_damage(map:Dictionary,spec:Dictionary,enemy:Dictionary,raw:in
 	var scaled:int=roundi(regional_damage(map,spec,raw)*rank_damage(enemy))
 	if enemy.get("rank","")=="minion":
 		return clampi(scaled,1,roundi(2.0+float(enemy.get("maxHp",100))/50.0))
+	# Offset the increased guardian vitality without changing regional HP or loot.
+	if enemy.get("rank","")=="general" and challenge(enemy):
+		return ceili(float(scaled)*1.10)
 	return scaled
 
 static func minion_reward(enemy:Dictionary,base:int,gold:bool=false)->int:

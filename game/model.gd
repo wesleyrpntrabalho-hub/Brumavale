@@ -580,7 +580,7 @@ func cast_vocation_for(hero:Dictionary,cds:Dictionary,spell_cds:Dictionary,targe
 		var foe:Dictionary=hits[i]
 		if not _racial_target(foe):continue
 		var fraction:float=float(foe.hp)/maxf(1.0,float(foe.maxHp))
-		var factor:float=VocationCombat.damage_factor(spec,i,fraction)
+		var factor:float=VocationCombat.boss_factor(VocationCombat.damage_factor(spec,i,fraction),Biomes.control_factor(foe))
 		var raw:int=maxi(1,roundi((hero.attack*factor+4.0)*(1.12 if float(cds.get("vocationRage",0))>0 else 1.0)))
 		if not host and float(cds.get("form",0))>0 and str(spec.element) in Evolution.form(hero).get("elements",[]):raw=roundi(raw*float(Evolution.form(hero).get("power",1.0)))
 		if behavior=="charged" and _distance(origin,_point(foe))>=4:raw=roundi(raw*1.12)
@@ -598,7 +598,7 @@ func cast_vocation_for(hero:Dictionary,cds:Dictionary,spell_cds:Dictionary,targe
 			if behavior=="root_dash":foe.slow=maxf(float(foe.slow),3.0*Biomes.control_factor(foe))
 			if behavior in ["knockback","wave","dash_push","pull"]:_vocation_displace(foe,behavior=="pull",_point(hero))
 		if i==0 and mods.has("leech") and dealt>0 and state.mapId==map_id and state.notice==null:
-			hero.hp=mini(hero.maxHp,hero.hp+roundi(dealt*float(mods.leech)))
+			hero.hp=mini(hero.maxHp,hero.hp+mini(roundi(dealt*float(mods.leech)),ceili(hero.maxHp*.10)))
 	if state.mapId==map_id and state.notice==null and behavior in ["zone","gravity_zone","storm"]:
 		_vocation_zones=_vocation_zones.filter(func(z):return z.get("owner","host")!=owner)
 		_vocation_zones.append({"owner":owner,"map":map_id,"x":center.x,"y":center.y,"radius":int(spec.radius),"element":str(spec.element),"behavior":behavior,"damage":maxi(1,roundi(hero.attack*float(spec.factor)*.16)),"pulses":3,"wait":1.0,"id":id})
@@ -623,9 +623,9 @@ func _tick_vocation_zones(dt:float)->void:
 		state.effects.append({"kind":"rune_burst","element":zone.element,"x":center.x,"y":center.y,"originX":center.x,"originY":center.y,"ttl":.5,"area":int(zone.radius),"text":"","visualSpellId":zone.id})
 		var count:int=0
 		for foe in state.enemies.duplicate():
-			if not _racial_target(foe) or not _within_range(center,_point(foe),int(zone.radius)):continue
+			if not _racial_target(foe) or not _within_range(center,_point(foe),int(zone.radius)) or not _line_of_sight(center,_point(foe)):continue
 			if zone.behavior=="gravity_zone":foe.slow=maxf(float(foe.slow),1.5*Biomes.control_factor(foe))
-			_element_hit(foe,int(zone.damage),"skill",str(zone.element),false,false,zone.get("owner","host")=="host")
+			_element_hit(foe,maxi(1,roundi(VocationCombat.boss_factor(float(zone.damage),Biomes.control_factor(foe)))),"skill",str(zone.element),false,false,zone.get("owner","host")=="host")
 			if state.mapId!=zone.map or state.notice!=null:return
 			count+=1
 			if count>=VocationCombat.MAX_HITS:break

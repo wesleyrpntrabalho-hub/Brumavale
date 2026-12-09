@@ -1,7 +1,7 @@
 extends RefCounted
 ## Deterministic combat planning. World mutations are owned by the model.
 const V=preload("res://game/vocation_rules.gd")
-const MAX_HITS=8
+const MAX_HITS=5
 const MAX_CHAIN=3
 static func point(actor:Dictionary)->Vector2i:
 	return Vector2i(int(actor.get("x",0)),int(actor.get("y",0)))
@@ -60,8 +60,12 @@ static func damage_factor(spec:Dictionary,index:int,hp_fraction:float=1.0)->floa
 	var shape:String=str(spec.get("shape",""))
 	if behavior=="execute" and hp_fraction<=.25:base*=1.18
 	if shape=="chain":base*=pow(.70,index)
-	elif index>0 and shape!="target":base*=.65
+	elif index>0 and shape!="target":base*=.50
 	return base
+
+static func boss_factor(factor:float,control_factor:float)->float:
+	# Elite / boss encounters keep meaningful burst resistance, never nerf ordinary mobs.
+	return factor*lerpf(.78,1.0,clampf(control_factor,0.0,1.0))
 
 static func modifiers(spec:Dictionary)->Dictionary:
 	match str(spec.get("behavior","")):

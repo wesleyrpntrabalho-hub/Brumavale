@@ -25,5 +25,13 @@ func _initialize()->void:
 	check(R.damage_factor(chain,2)<R.damage_factor(chain,1),"chain falloff")
 	check(R.damage_factor(circle,1)<R.damage_factor(circle,0),"collateral falloff")
 	check(R.modifiers(V.skills("undead","guardian")[1]).has("leech"),"leech modifier")
+	check(R.MAX_HITS==5 and R.MAX_CHAIN==3,"bounded area and chain")
+	check(R.damage_factor(circle,1)<=R.damage_factor(circle,0)*.5,"collateral damage reduced")
+	check(R.boss_factor(2.0,.2)<2.0 and R.boss_factor(2.0,1.0)==2.0,"boss burst resistance")
+	check(V.skills("orc","mystic")[0].cost>V.skills("astral","mystic")[0].cost,"racial magical affinity affects mana")
+	for race in V.CATALOG:
+		for cls in V.CLASSES:
+			for spec in V.skills(race,cls):
+				if spec.behavior in ["guard","heal","evade"]:check(spec.delay>=12,"support cooldown "+spec.id)
 	print("VOCATION COMBAT: ",failures," failures")
 	quit(1 if failures else 0)

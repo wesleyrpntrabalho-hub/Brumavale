@@ -1750,7 +1750,13 @@ static func skills(race:String,class_id:String)->Array:
 		if str(row[6]).begins_with("summon_"):delay=30.0 if i<4 else 55.0
 		if row[6]=="possess":delay=35.0
 		if row[6]=="form":delay=65.0
-		result.append({"id":"vocation_%s_%s_%d"%[race,class_id,i+1],"race":race,"class":class_id,"name":row[0],"element":row[1],"shape":row[2],"reach":row[3],"radius":row[4],"factor":row[5],"behavior":row[6],"level":LEVELS[i],"cost":COSTS[i],"delay":delay})
+		if row[6] in ["guard","heal","evade","rage","elixir","sacrifice"]:delay=maxf(delay,12.0)
+		if row[6]=="wall":delay=maxf(delay,16.0)
+		if row[6]=="teleport":delay=maxf(delay,10.0)
+		if row[6]=="spectral_volley":delay=maxf(delay,28.0)
+		var cost:int=int(COSTS[i])
+		if class_id=="mystic":cost=maxi(1,ceili(float(cost)*(1.0+(3-int(RACE_ATTRIBUTES[race][2]))*.08)))
+		result.append({"id":"vocation_%s_%s_%d"%[race,class_id,i+1],"race":race,"class":class_id,"name":row[0],"element":row[1],"shape":row[2],"reach":row[3],"radius":row[4],"factor":row[5],"behavior":row[6],"level":LEVELS[i],"cost":cost,"delay":delay})
 	return result
 
 static func ability(race:String,class_id:String,id:String)->Dictionary:

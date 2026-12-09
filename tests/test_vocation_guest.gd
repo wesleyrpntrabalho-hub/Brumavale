@@ -15,6 +15,9 @@ func _run()->void:
 	m.start({"name":"Host","race":"human","classId":"guardian","vocationMode":true})
 	m._destination("cave",C.MAPS.cave.start)
 	m.dismiss_notice()
+	var payload:Dictionary=N._wire_avatar({"name":"Host","classId":"guardian","vocationMode":true})
+	check(payload.vocationMode=="true" and payload.values().all(func(v):return v is String),"relay-compatible vocation flag")
+	check(N._wire_avatar({"name":"Legacy","vocationMode":false}).vocationMode=="false","legacy wire flag")
 	var n:=N.new()
 	n._model=m
 	var hero:Dictionary=m.state.player.duplicate(true)

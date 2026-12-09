@@ -166,6 +166,7 @@ jobs:
           python -m pip install pillow
           bash tools/run_visual_audit.sh
           AUDIT_OUT="$PWD/audit/vocation-gallery" LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s "-screen 0 1280x900x24" godot --audio-driver Dummy --rendering-method gl_compatibility --script tests/render_vocation_gallery.gd
+          AUDIT_OUT="$PWD/audit/customization-gallery" LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s "-screen 0 1280x900x24" godot --audio-driver Dummy --rendering-method gl_compatibility --script tests/render_customization_gallery.gd
       - name: Preserve visual review evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -213,7 +214,7 @@ jobs:
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
           for attempt in 1 2 3; do
-            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.76.0 • Raças e vocações • conteúdo $REVISION" --notes "1.76.0: 12 raças, 36 vocações, habilidades específicas, varinhas, retratos, animações e compatibilidade de personagens existentes." --latest && exit 0
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.77.0 • Aventuras e aparência • conteúdo $REVISION" --notes "1.77.0: dois espaços de save, modelos de personagem por raça e classe, cores de roupa e cabelo ampliadas e compatibilidade de personagens existentes." --latest && exit 0
             echo "Release publishing attempt $attempt failed; retrying."
             sleep $((attempt * 5))
           done

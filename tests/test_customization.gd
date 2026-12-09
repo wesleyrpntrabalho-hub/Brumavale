@@ -52,6 +52,29 @@ func _run()->void:
 				var b:Dictionary=a.duplicate()
 				b.heritage=variant
 				check(digest(H.avatar(b,"down",0))!=baseline,"visible heritage "+race+"/"+gender+"/"+variant)
+	# New source cells must be independently present, not a legacy fallback.
+	check(H.CLASS_BODIES.get_size()==Vector2(1152,768),"master body atlas dimensions")
+	var source_ids:Dictionary={}
+	for race in V.CATALOG:
+		for cls in V.CLASSES:
+			for gender in ["male","female"]:
+				var a:Dictionary={"race":race,"classId":cls,"gender":gender,"vocationMode":true,"skin":"#bd8c75","hair":"#523127","tunic":"#4c8a77","accent":"#c69a62"}
+				for facing in ["down","up","left","right"]:
+					var source:Image=H.class_raw(a,facing,0)
+					check(source!=null and source.get_used_rect().has_area(),"painted source "+race+"/"+cls+"/"+gender+"/"+facing)
+					var key:String=digest(source)
+					check(not source_ids.has(key),"independent atlas cell "+race+"/"+cls+"/"+gender+"/"+facing)
+					source_ids[key]=true
+				for palette in Main.GameUI.PALETTES:
+					if palette[0] not in ["hair","tunic"]:continue
+					var variants:Dictionary={}
+					for swatch in palette[2]:
+						var b:Dictionary=a.duplicate()
+						b[palette[0]]=swatch[0]
+						var key:String=digest(H.avatar(b,"down",0))
+						check(not variants.has(key),"distinct palette "+race+"/"+cls+"/"+gender+"/"+str(palette[0])+"/"+str(swatch[0]))
+						variants[key]=true
+	check(source_ids.size()==288,"288 painted frames")
 	var main:=Main.new()
 	main.save_path="user://brumavale-customization-test.json"
 	root.add_child(main)

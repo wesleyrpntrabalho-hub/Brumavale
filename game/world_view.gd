@@ -150,7 +150,7 @@ func display_avatar_texture(appearance:Dictionary)->Texture2D:
 	return _art_frame(appearance,facing,0,{}) if art_mode!="classic" else _avatar_frame(appearance,facing,0)
 
 func _art_frame(appearance:Dictionary,facing:String,phase:int,worn:Dictionary)->Texture2D:
-	var key:="art167:"+JSON.stringify(appearance)+":"+facing+":"+str(phase)
+	var key:="art174:"+JSON.stringify(appearance)+":"+facing+":"+str(phase)
 	if _hero_textures.has(key):
 		_hero_texture_order.erase(key);_hero_texture_order.append(key)
 		return _hero_textures[key]
@@ -1376,11 +1376,12 @@ func _draw_regional_enemy(foot:Vector2,kind:String,boss:bool,tint:Color,pose:Dic
 		if fallen:
 			size=base_size
 			rect=Rect2((Vector2.ZERO if mirrored else body)-Vector2(size.x*.5,size.y*.96),size)
-		if fallen or _safe_rendering:
+		var active:=float(pose.get("progress",1))<.88 or float(pose.get("gesture",0))>.12
+		if fallen or (_safe_rendering and not active):
 			_overlay.draw_texture_rect_region(drawn_texture,Rect2(rect.position+Vector2(0,.9),rect.size),drawn,Color("#151b22"))
 			_overlay.draw_texture_rect_region(drawn_texture,rect,drawn,tint)
 		else:
-			AnimationArt.articulated(_overlay,drawn_texture,drawn,Rect2(rect.position+Vector2(0,.9),rect.size),Color("#151b22"),kind,pose,_time)
+			if not _safe_rendering:AnimationArt.articulated(_overlay,drawn_texture,drawn,Rect2(rect.position+Vector2(0,.9),rect.size),Color("#151b22"),kind,pose,_time)
 			AnimationArt.articulated(_overlay,drawn_texture,drawn,rect,tint,kind,pose,_time)
 	else:
 		AnimationArt.articulated(_overlay,art.texture,art.rect,rect,tint,kind,pose,_time)
@@ -1448,13 +1449,28 @@ func _draw_detailed_npc(foot:Vector2,npc:Dictionary,appearance:Dictionary,pose:D
 		_overlay.draw_set_transform(body,0,Vector2(-1,1))
 		rect.position-=body
 	var frame:=AnimationArt.npc_frame(npc,pose,_time)
-	var texture:=_npc_texture(index,appearance,frame,AnimationArt.resident_variant(str(npc.get("id",""))))
+	var variant:=AnimationArt.resident_variant(str(npc.get("id","")))
+	var texture:=_npc_texture(index,appearance,frame,variant)
+	# Generic residents can wear an alternate full racial silhouette, not merely a recolor.
+	# Specialists keep their painted profession tools, uniforms and gestures.
+	var casual:=npc.get("ambient_resident",false) and Residents.outfit(npc) in ["citizen","commoner","traveler"] and variant>=3
+	if casual:
+		var citizen:=appearance.duplicate()
+		citizen.silhouette="graceful" if variant%2==0 else "rugged"
+		citizen.hairStyle=["long","braid","cropped","classic","tied","crest","classic","long"][variant]
+		citizen.detail=["brooch","cloak","beard","earring","circlet","scar","cloak","mark"][variant]
+		citizen.trimStyle="embroidered" if variant%2==0 else "contrast"
+		citizen.bodyType=str(variant%3)
+		var direction:=str(npc.get("facing","down"))
+		texture=_art_frame(citizen,"right" if mirrored else direction,1 if float(pose.get("progress",1))<.88 else 0,{})
 	var npc_pose:=AnimationArt.resident_pose(npc,pose,_time)
 	var source:=Rect2(Vector2.ZERO,Vector2(texture.get_size()))
-	if _safe_rendering:
+	var hero:Dictionary=_state.get("player",{})
+	var near:=Residents.dist(Residents.point(hero),Residents.point(npc))<=4
+	if _safe_rendering and (not near or (float(npc_pose.get("work",0))<.12 and float(pose.get("progress",1))>=.88)):
 		_overlay.draw_texture_rect(texture,rect,false)
 	else:
-		AnimationArt.articulated(_overlay,texture,source,Rect2(rect.position+Vector2(0,.85),rect.size),Color("#1a2028"),"",npc_pose,_time)
+		if not _safe_rendering:AnimationArt.articulated(_overlay,texture,source,Rect2(rect.position+Vector2(0,.85),rect.size),Color("#1a2028"),"",npc_pose,_time)
 		AnimationArt.articulated(_overlay,texture,source,rect,Color.WHITE,"",npc_pose,_time)
 	if mirrored:_overlay.draw_set_transform(Vector2.ZERO)
 
@@ -2198,16 +2214,23 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0,pos
 	var modern:bool=art_mode!="classic"
 	var scale:Vector2=Vector2(pose.get("scale",Vector2.ONE))*form_scale
 	if modern:scale*=HeroArt.height_factor(str(actor.get("avatar",{}).get("race","human")))
-	var stride:float=float(int(pose.get("frame",0))%2)
+	var frame:=clampi(int(pose.get("frame",0)),0,2)
+	var stride:float=float(frame%2)
+	var appearance:Dictionary=actor.get("avatar",{})
 	var hand:Vector2=Vector2(8.0*side,-21.0+stride) if modern else Vector2(7*side,-9)
 	if modern and facing in ["left","right"]:hand=Vector2(6.5*side,-22.0+stride)
 	if modern and facing=="up":hand=Vector2(8.0,-23.0+stride)
+	var off_hand:=Vector2(-hand.x,hand.y)
+	if modern:
+		var shift:=Vector2(pose.get("torso",Vector2.ZERO))*form_scale
+		hand=_hero_hand_offset(appearance,facing,frame,false,scale,shift)
+		off_hand=_hero_hand_offset(appearance,facing,frame,true,scale,shift)
 	if worn.has("shield") and branch=="sword":
 		var shield_size:Vector2=(Vector2(16,19)*scale) if modern else Vector2(12,14)
-		var shield_hand:Vector2=Vector2(-7.0*side,-21.0+stride)*scale if modern else Vector2(-6*side,-9)
-		_draw_gear_sprite(worn.shield,Rect2(foot+shield_hand+(Vector2(pose.get("off_grip",Vector2.ZERO))*form_scale if modern else Vector2.ZERO)-shield_size*.5,shield_size))
+		var shield_hand:Vector2=off_hand if modern else Vector2(-6*side,-9)
+		_draw_gear_sprite(worn.shield,Rect2(foot+shield_hand-shield_size*.5,shield_size))
 	var color:=GearIdentity.hue(item)
-	var base:Vector2=foot+hand*scale+(Vector2(pose.get("grip",Vector2.ZERO))*form_scale if modern else Vector2.ZERO)
+	var base:Vector2=foot+(hand if modern else hand*scale)
 	var refinement:int=int(actor.get("refinements",{}).get(weapon_id,0))
 	var rarity:String=item.get("rarity","")
 	var legendary:bool=rarity in ["Lendário","Mítico"]
@@ -2221,16 +2244,25 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0,pos
 	elif branch=="dagger":angle=weapon_angle*1.3
 	elif branch in ["bow","crossbow"]:angle=weapon_angle*.65-0.22*side
 	_overlay.draw_set_transform(base,angle)
-	_draw_gear_sprite(weapon_id,Rect2(Vector2(-length*.5,-length*.89),Vector2.ONE*length))
+	var pivot:=HeroArt.weapon_pivot(branch) if modern else Vector2(.5,.89)
+	_draw_gear_sprite(weapon_id,Rect2(-pivot*length,Vector2.ONE*length))
 	if legendary:
-		var tip:=Vector2(0,-length*.76)
+		var tip:=Vector2((.5-pivot.x)*length,(.10-pivot.y)*length)
 		_overlay.draw_rect(Rect2((tip+Vector2(sin(_time*5),-2)).round(),Vector2.ONE),Color(color,.8))
 	_overlay.draw_set_transform(Vector2.ZERO)
 	if branch=="dagger":
-		_overlay.draw_set_transform(foot+Vector2(-hand.x,hand.y)*scale+(Vector2(pose.get("off_grip",Vector2.ZERO))*form_scale if modern else Vector2.ZERO),-angle*.84)
-		_draw_gear_sprite(weapon_id,Rect2(Vector2(-length*.5,-length*.89),Vector2.ONE*length))
+		_overlay.draw_set_transform(foot+(off_hand if modern else Vector2(-hand.x,hand.y)*scale),-angle*.84)
+		_draw_gear_sprite(weapon_id,Rect2(-pivot*length,Vector2.ONE*length))
 		_overlay.draw_set_transform(Vector2.ZERO)
 
+
+# Apply the same two-band torso deformation used by _draw_hero_layers.
+# The grip stays attached to the painted hand even during an attack.
+func _hero_hand_offset(appearance:Dictionary,facing:String,frame:int,offhand:bool,scale:Vector2,shift:Vector2)->Vector2:
+	var cell:=HeroArt.hand_pixel(appearance,facing,frame,offhand)/112.0
+	var size:=Vector2(46,46)*scale
+	var influence:=1.0 if cell.y<=.55 else clampf((1.0-cell.y)/.45,0,1)
+	return (cell-Vector2(.5,.965))*size+shift*influence
 
 func _draw_new_monster(foot: Vector2, spec: Dictionary, boss: bool, frame: int) -> void:
 	var scale_factor: float = 1.5 if boss else 1.0

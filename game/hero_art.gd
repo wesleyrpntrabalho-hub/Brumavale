@@ -194,3 +194,39 @@ static func avatar(a:Dictionary,facing:String,phase:int)->Image:
 
 static func height_factor(race:String)->float:
 	return float({"goblin":.76,"forgekin":.82,"troll":1.12,"orc":1.06,"dragonkin":1.08,"sylvan":1.02}.get(race,1.0))
+
+# Measured anchor candidates from the four painted v167 pages. These use the
+# original 112x112 cell coordinates (not the weapon image bounding box).
+static func hand_pixel(a:Dictionary,facing:String,phase:int,offhand:bool=false)->Vector2:
+	var race:String=str(a.get("race","human"))
+	var graceful:bool=a.get("silhouette","rugged")=="graceful"
+	var moving:=phase>0
+	var side:=facing in ["left","right"]
+	var p:=Vector2(76,65)
+	if graceful:p=Vector2(78,68)
+	if facing=="up":p=Vector2(76,68) if not graceful else Vector2(74,69)
+	if moving and facing in ["down","up"]:p+=Vector2(2,-2)
+	if race in ["forgekin","troll"]:
+		p.x+=7
+		p.y+=3
+	elif race in ["orc","dragonkin"]:p.x+=3
+	elif race in ["goblin","undead"]:p.x-=5
+	if offhand:p.x=112.0-p.x
+	if side:
+		p=Vector2(56,65) if not moving else Vector2(65,63)
+		if graceful:p=Vector2(61,69) if not moving else Vector2(65,65)
+		if race in ["forgekin","troll"]:p+=Vector2(3,6)
+		if offhand:p.x-=8
+	if facing=="left" or (phase==2 and facing in ["up","down"]):p.x=111.0-p.x
+	var body_scale:=.88 if str(a.get("bodyType","1"))=="0" else (1.13 if str(a.get("bodyType","1"))=="2" else 1.0)
+	p.x=56.0+(p.x-56.0)*body_scale
+	return p
+
+static func weapon_pivot(branch:String)->Vector2:
+	match branch:
+		"dagger":return Vector2(.75,.23)
+		"bow":return Vector2(.51,.51)
+		"crossbow":return Vector2(.5,.57)
+		"staff","spear":return Vector2(.50,.62)
+		"axe":return Vector2(.51,.73)
+		_:return Vector2(.50,.82)

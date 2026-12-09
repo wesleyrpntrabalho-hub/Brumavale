@@ -17,4 +17,6 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot
           sudo install -m755 /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
       - name: Verify isolated catalog and grid geometry
-        run: godot --headless --script tests/test_vocations.gd
+        run: |
+          godot --headless --script tests/test_vocations.gd
+          godot --headless --script tests/test_vocation_combat.gd

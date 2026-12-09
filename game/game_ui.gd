@@ -1242,7 +1242,7 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 		button.disabled=locked or cooldown>0 or float(cds.get("skill",0))>0 or player.mana<spec.cost or player.get("afflictions",{}).has("shock")
 		if spec.has("heal"):button.disabled=button.disabled or (player.hp>=player.maxHp and not (spec.get("cleanse",false) and (player.get("afflictions",{}).has("burn") or player.get("afflictions",{}).has("venom"))))
 		if spec.has("manaGain"):button.disabled=button.disabled or player.mana>=player.maxMana
-		if _vocation_mode(player):button.disabled=button.disabled or guest or not Model.VocationCombat.supports(spec)
+		if _vocation_mode(player):button.disabled=button.disabled or not Model.VocationCombat.supports(spec)
 	var racial:Dictionary=Evolution.ability(player,"racial_"+Evolution.race_of(player))
 	var racial_cd:float=float(state.get("classCooldowns",{}).get(racial.id,0))
 	var rb:Button=_hotbar.racial

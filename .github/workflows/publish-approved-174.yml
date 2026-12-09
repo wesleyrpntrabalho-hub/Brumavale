@@ -1,0 +1,90 @@
+name: Publish owner-approved 1.74.0 candidate
+on:
+  push:
+    branches: [main]
+    paths: ['docs/approved-release-174.json']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: brumavale-owner-release-174
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify owner approval and original candidate checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          A=docs/approved-release-174.json
+          SHA="$(jq -r .candidate_sha "$A")"
+          BUILD="$(jq -r .build_run "$A")"
+          ANDROID="$(jq -r .android_run "$A")"
+          REV="$(jq -r .revision "$A")"
+          BASE="$(jq -r .baseline_tag "$A")"
+          test "$SHA" = "238f0a1eb61cc99e3b21d02287deefa5bed1b3a7"
+          test "$BUILD" = "48317402361"
+          test "$ANDROID" = "48317402303"
+          test "$REV" = "97"
+          test "$(git rev-parse HEAD^)" = "$SHA"
+          test "$(git diff --name-only "$SHA" HEAD | sort)" = "$(printf '%s\n' .github/workflows/publish-approved-174.yml docs/approved-release-174.json)"
+          jq -e '.approval_type=="explicit_owner_acceptance" and .owner_decision=="Aprovado para publicar" and .numeric_scores==null' "$A"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$BASE"
+          for run in "$BUILD" "$ANDROID"; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$SHA" '.head_sha==$sha and .head_branch=="main" and .conclusion=="success"'
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" | jq -e '.path==".github/workflows/build.yml"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ANDROID" | jq -e '.path==".github/workflows/android-runtime.yml"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD/artifacts" | jq -e 'any(.artifacts[]; .id==16294355035 and .expired==false) and any(.artifacts[]; .id==16293321558 and .expired==false)'
+          gh run download "$BUILD" --name "Brumavale-release-$REV" --dir package
+          gh run download "$BUILD" --name "visual-review-$BUILD" --dir reviewed
+          python3 - <<'PY'
+          import hashlib,json,pathlib
+          a=json.loads(pathlib.Path("docs/approved-release-174.json").read_text())
+          p=pathlib.Path("reviewed/report.json")
+          assert hashlib.sha256(p.read_bytes()).hexdigest()==a["review_report_sha256"]
+          r=json.loads(p.read_text())
+          assert r["candidate_sha"]==a["candidate_sha"] and r["baseline_tag"]==a["baseline_tag"]
+          for scene in a["focus"]:
+              assert r["comparison"]["scenes"][scene]["material_change_candidate"],scene
+          root=pathlib.Path("package")
+          for name in ("Brumavale.apk","Brumavale-Windows.zip","brumavale.pck","brumavale-update.json"):
+              assert (root/name).stat().st_size>0,name
+          pack=(root/"brumavale.pck").read_bytes()
+          m=json.loads((root/"brumavale-update.json").read_text())
+          assert m["protocol"]==1 and m["revision"]==a["revision"] and m["size"]==len(pack) and 0<len(pack)<=64*1024*1024
+          assert m["sha256"]==hashlib.sha256(pack).hexdigest()
+          PY
+      - name: Publish exactly the tested assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          A=docs/approved-release-174.json
+          SHA="$(jq -r .candidate_sha "$A")"
+          TAG=content-97
+          cp "$A" package/approval.json
+          cp reviewed/report.json package/report.json
+          cat > release-notes.md <<'EOF'
+          Brumavale 1.74.0: 72 novos quadros de magia, 16 sprites em quatro espécies, poses de braços e encaixes de armas aprimorados, diversidade de NPCs e refinamento visual. Melhorias incrementais; não é um redesenho de todas as criaturas e heróis.
+          
+          Testes de jogabilidade, multiplayer, exportação e Android aprovados. Publicação explicitamente autorizada por Wesley. Relatório e registro da aprovação inclusos.
+          EOF
+          files=(package/brumavale.pck package/brumavale-update.json package/Brumavale.apk package/Brumavale-Windows.zip package/approval.json package/report.json)
+          for preview in package/*.png; do
+            if [ -s "$preview" ]; then files+=("$preview"); fi
+          done
+          gh release create "$TAG" "${files[@]}" --target "$SHA" --title "Brumavale 1.74.0 • Magias e criaturas • conteúdo 97" --notes-file release-notes.md --draft
+          gh release edit "$TAG" --draft=false --latest
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          mkdir -p verified
+          gh release download "$TAG" --pattern brumavale-update.json --pattern brumavale.pck --dir verified
+          cmp package/brumavale-update.json verified/brumavale-update.json
+          cmp package/brumavale.pck verified/brumavale.pck
+          echo "Published and verified content-97" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,23 @@
+{
+  "candidate_sha": "238f0a1eb61cc99e3b21d02287deefa5bed1b3a7",
+  "baseline_tag": "content-91",
+  "build_run": 48317402361,
+  "android_run": 48317402303,
+  "review_artifact": 16294355035,
+  "package_artifact": 16293321558,
+  "revision": 97,
+  "version": "1.74.0",
+  "approval_type": "explicit_owner_acceptance",
+  "owner": "Wesley",
+  "owner_decision": "Aprovado para publicar",
+  "numeric_scores": null,
+  "review_report_sha256": "b448bf3662bc8d21fd3bea2e7de80bfdedf918ca23cf2439cd54c528aebca7d8",
+  "focus": [
+    "mobile-magic-ice-1",
+    "mobile-magic-necromancy-1",
+    "mobile-npc",
+    "mobile-combat-1",
+    "mobile-creature-wolf-attack"
+  ],
+  "notes": "Owner approved publication after receiving comparative captures and new creature atlas. The final audit has also been inspected: ice has a materially larger crystal silhouette, creature and NPC scenes change, combat changes remain modest. Four species have new sprites; this is not a complete redraw of all actors. No numerical ratings were supplied by the owner. This specific acceptance authorizes the tested candidate, not future candidates."
+}

@@ -8,7 +8,7 @@ func check(ok:bool,message:String)->void:
 func _initialize()->void:
 	var ids:Dictionary={}
 	check(V.RACE_ATTRIBUTES.size()==12,"all existing races retained")
-	check(V.CATALOG.size()==4,"first sprint has four races")
+	check(V.CATALOG.size()==12,"all twelve race catalogs")
 	for race in V.CATALOG:
 		check(V.attributes(race).size()==5,"attribute ratings")
 		for class_id in V.CLASSES:
@@ -22,9 +22,11 @@ func _initialize()->void:
 				check(s.shape in V.SHAPES and s.cost>0 and s.delay>0,"valid skill schema")
 				check(V.ability(race,class_id,s.id)==s,"lookup")
 				check(V.ability(race,"scout" if class_id!="scout" else "guardian",s.id).is_empty(),"class isolation")
-				if str(s.behavior).begins_with("summon_"):check(race=="undead" and class_id=="mystic","necromancer exclusivity")
-	check(ids.size()==60,"60 distinct skills")
-	check(V.skills("sylvan","guardian").is_empty(),"other races not activated")
+				if s.behavior in ["summon_skeleton","summon_army"]:check(race=="undead" and class_id=="mystic","necromancer exclusivity")
+				if str(s.behavior).begins_with("summon_"):check(class_id=="mystic","summons are class-specific")
+				if s.behavior=="possess":check(race=="demon" and class_id=="mystic","possession exclusivity")
+	check(ids.size()==180,"180 distinct skills")
+	check(V.skills("invalid","guardian").is_empty(),"unknown race rejected")
 	check(V.allows_weapon("guardian","greatsword") and V.allows_weapon("guardian","axe") and not V.allows_weapon("guardian","bow"),"warrior arms")
 	check(V.allows_weapon("scout","crossbow") and not V.allows_weapon("scout","staff"),"archer arms")
 	check(V.allows_weapon("mystic","wand") and not V.allows_weapon("mystic","dagger"),"mage arms")

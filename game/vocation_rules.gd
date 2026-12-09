@@ -581,6 +581,1150 @@ const CATALOG={
         "storm"
       ]
     ]
+  },
+  "sylvan": {
+    "guardian": [
+      [
+        "Corte espinhoso",
+        "earth",
+        "target",
+        1,
+        0,
+        1.5,
+        "damage"
+      ],
+      [
+        "Lâmina venenosa",
+        "poison",
+        "target",
+        1,
+        0,
+        1.65,
+        "poison"
+      ],
+      [
+        "Armadura de casca",
+        "earth",
+        "self",
+        0,
+        0,
+        0,
+        "guard"
+      ],
+      [
+        "Investida das raízes",
+        "earth",
+        "target",
+        3,
+        0,
+        1.8,
+        "root_dash"
+      ],
+      [
+        "Fúria da floresta",
+        "earth",
+        "self_circle",
+        0,
+        2,
+        2.15,
+        "slow"
+      ]
+    ],
+    "scout": [
+      [
+        "Disparo veloz",
+        "physical",
+        "target",
+        5,
+        0,
+        1.4,
+        "precise"
+      ],
+      [
+        "Flecha tóxica",
+        "poison",
+        "target",
+        5,
+        0,
+        1.6,
+        "poison"
+      ],
+      [
+        "Flecha enraizadora",
+        "earth",
+        "target",
+        5,
+        0,
+        1.65,
+        "root"
+      ],
+      [
+        "Disparo ricocheteante",
+        "physical",
+        "chain",
+        5,
+        2,
+        1.7,
+        "chain"
+      ],
+      [
+        "Chuva de espinhos",
+        "earth",
+        "target_circle",
+        5,
+        2,
+        2.15,
+        "damage"
+      ]
+    ],
+    "mystic": [
+      [
+        "Chicote de raízes",
+        "earth",
+        "target",
+        3,
+        0,
+        1.45,
+        "pull"
+      ],
+      [
+        "Esporos venenosos",
+        "poison",
+        "target_circle",
+        4,
+        1,
+        1.55,
+        "poison"
+      ],
+      [
+        "Regeneração natural",
+        "light",
+        "self",
+        0,
+        0,
+        0,
+        "heal"
+      ],
+      [
+        "Guardião da floresta",
+        "earth",
+        "self",
+        0,
+        0,
+        0,
+        "summon_wood"
+      ],
+      [
+        "Ira da natureza",
+        "earth",
+        "target_circle",
+        4,
+        2,
+        2.2,
+        "root"
+      ]
+    ]
+  },
+  "forgekin": {
+    "guardian": [
+      [
+        "Golpe esmagador",
+        "physical",
+        "target",
+        1,
+        0,
+        1.65,
+        "heavy"
+      ],
+      [
+        "Pele de granito",
+        "earth",
+        "self",
+        0,
+        0,
+        0,
+        "guard"
+      ],
+      [
+        "Impacto sísmico",
+        "earth",
+        "self_circle",
+        0,
+        1,
+        1.65,
+        "stun"
+      ],
+      [
+        "Ruptura mineral",
+        "earth",
+        "target",
+        1,
+        0,
+        1.9,
+        "pierce"
+      ],
+      [
+        "Colosso de pedra",
+        "earth",
+        "self",
+        0,
+        0,
+        0,
+        "form"
+      ]
+    ],
+    "scout": [
+      [
+        "Disparo pesado",
+        "physical",
+        "target",
+        5,
+        0,
+        1.6,
+        "heavy"
+      ],
+      [
+        "Flecha de cristal",
+        "earth",
+        "target",
+        5,
+        0,
+        1.65,
+        "pierce"
+      ],
+      [
+        "Projétil fragmentado",
+        "earth",
+        "target_circle",
+        5,
+        1,
+        1.6,
+        "damage"
+      ],
+      [
+        "Disparo de impacto",
+        "physical",
+        "target",
+        5,
+        0,
+        1.9,
+        "knockback"
+      ],
+      [
+        "Bombardeio mineral",
+        "earth",
+        "target_circle",
+        5,
+        2,
+        2.2,
+        "damage"
+      ]
+    ],
+    "mystic": [
+      [
+        "Projétil rochoso",
+        "earth",
+        "target",
+        3,
+        0,
+        1.6,
+        "heavy"
+      ],
+      [
+        "Estacas minerais",
+        "earth",
+        "line",
+        3,
+        0,
+        1.65,
+        "damage"
+      ],
+      [
+        "Muralha de pedra",
+        "earth",
+        "self",
+        0,
+        0,
+        0,
+        "wall"
+      ],
+      [
+        "Golem de granito",
+        "earth",
+        "self",
+        0,
+        0,
+        0,
+        "summon_golem"
+      ],
+      [
+        "Cataclismo tectônico",
+        "earth",
+        "target_circle",
+        3,
+        2,
+        2.25,
+        "stun"
+      ]
+    ]
+  },
+  "veiled": {
+    "guardian": [
+      [
+        "Corte sombrio",
+        "shadow",
+        "target",
+        1,
+        0,
+        1.5,
+        "damage"
+      ],
+      [
+        "Passo das sombras",
+        "shadow",
+        "target",
+        3,
+        0,
+        1.45,
+        "dash"
+      ],
+      [
+        "Marca da execução",
+        "shadow",
+        "target",
+        1,
+        0,
+        1.65,
+        "mark"
+      ],
+      [
+        "Lâmina fantasma",
+        "shadow",
+        "target",
+        2,
+        0,
+        1.95,
+        "pierce"
+      ],
+      [
+        "Dança da penumbra",
+        "shadow",
+        "self_circle",
+        0,
+        2,
+        2.15,
+        "damage"
+      ]
+    ],
+    "scout": [
+      [
+        "Disparo silencioso",
+        "physical",
+        "target",
+        5,
+        0,
+        1.45,
+        "precise"
+      ],
+      [
+        "Flecha sombria",
+        "shadow",
+        "target",
+        5,
+        0,
+        1.6,
+        "damage"
+      ],
+      [
+        "Camuflagem",
+        "shadow",
+        "self",
+        0,
+        0,
+        0,
+        "evade"
+      ],
+      [
+        "Disparo fantasma",
+        "shadow",
+        "line",
+        5,
+        0,
+        1.85,
+        "pierce"
+      ],
+      [
+        "Execução da penumbra",
+        "shadow",
+        "target",
+        5,
+        0,
+        2.35,
+        "execute"
+      ]
+    ],
+    "mystic": [
+      [
+        "Esfera sombria",
+        "shadow",
+        "target",
+        4,
+        0,
+        1.5,
+        "damage"
+      ],
+      [
+        "Manto da escuridão",
+        "shadow",
+        "self",
+        0,
+        0,
+        0,
+        "evade"
+      ],
+      [
+        "Aprisionamento sombrio",
+        "shadow",
+        "target",
+        4,
+        0,
+        1.6,
+        "root"
+      ],
+      [
+        "Clone da penumbra",
+        "shadow",
+        "self",
+        0,
+        0,
+        0,
+        "summon_clone"
+      ],
+      [
+        "Eclipse",
+        "shadow",
+        "target_circle",
+        4,
+        2,
+        2.15,
+        "zone"
+      ]
+    ]
+  },
+  "tideborn": {
+    "guardian": [
+      [
+        "Corte da maré",
+        "ice",
+        "target",
+        1,
+        0,
+        1.5,
+        "damage"
+      ],
+      [
+        "Lâmina congelante",
+        "ice",
+        "target",
+        1,
+        0,
+        1.65,
+        "slow"
+      ],
+      [
+        "Armadura aquática",
+        "ice",
+        "self",
+        0,
+        0,
+        0,
+        "guard"
+      ],
+      [
+        "Investida oceânica",
+        "ice",
+        "target",
+        3,
+        0,
+        1.8,
+        "dash_push"
+      ],
+      [
+        "Fúria do oceano",
+        "ice",
+        "cone",
+        3,
+        0,
+        2.15,
+        "wave"
+      ]
+    ],
+    "scout": [
+      [
+        "Flecha de pressão",
+        "physical",
+        "target",
+        5,
+        0,
+        1.45,
+        "damage"
+      ],
+      [
+        "Flecha de gelo",
+        "ice",
+        "target",
+        5,
+        0,
+        1.6,
+        "slow"
+      ],
+      [
+        "Disparo de correnteza",
+        "ice",
+        "target",
+        5,
+        0,
+        1.7,
+        "knockback"
+      ],
+      [
+        "Flecha fragmentada de gelo",
+        "ice",
+        "target_circle",
+        5,
+        1,
+        1.8,
+        "slow"
+      ],
+      [
+        "Tempestade oceânica",
+        "ice",
+        "target_circle",
+        5,
+        2,
+        2.15,
+        "wave"
+      ]
+    ],
+    "mystic": [
+      [
+        "Jato de água",
+        "ice",
+        "target",
+        4,
+        0,
+        1.5,
+        "damage"
+      ],
+      [
+        "Prisão de gelo",
+        "ice",
+        "target",
+        4,
+        0,
+        1.6,
+        "root"
+      ],
+      [
+        "Água restauradora",
+        "light",
+        "self",
+        0,
+        0,
+        0,
+        "heal"
+      ],
+      [
+        "Redemoinho",
+        "ice",
+        "target_circle",
+        4,
+        1,
+        1.8,
+        "pull"
+      ],
+      [
+        "Tsunami",
+        "ice",
+        "cone",
+        4,
+        0,
+        2.25,
+        "wave"
+      ]
+    ]
+  },
+  "astral": {
+    "guardian": [
+      [
+        "Corte estelar",
+        "light",
+        "target",
+        1,
+        0,
+        1.5,
+        "damage"
+      ],
+      [
+        "Golpe gravitacional",
+        "earth",
+        "target",
+        1,
+        0,
+        1.65,
+        "slow"
+      ],
+      [
+        "Armadura orbital",
+        "light",
+        "self",
+        0,
+        0,
+        0,
+        "guard"
+      ],
+      [
+        "Ruptura espacial",
+        "lightning",
+        "line",
+        3,
+        0,
+        1.85,
+        "pierce"
+      ],
+      [
+        "Supernova",
+        "light",
+        "self_circle",
+        0,
+        2,
+        2.2,
+        "damage"
+      ]
+    ],
+    "scout": [
+      [
+        "Flecha estelar",
+        "light",
+        "target",
+        5,
+        0,
+        1.45,
+        "damage"
+      ],
+      [
+        "Disparo gravitacional",
+        "earth",
+        "target",
+        5,
+        0,
+        1.65,
+        "pull"
+      ],
+      [
+        "Flecha orbital",
+        "light",
+        "chain",
+        5,
+        2,
+        1.65,
+        "chain"
+      ],
+      [
+        "Constelação",
+        "light",
+        "target_circle",
+        5,
+        1,
+        1.8,
+        "mark"
+      ],
+      [
+        "Chuva de cometas",
+        "lightning",
+        "target_circle",
+        5,
+        2,
+        2.25,
+        "damage"
+      ]
+    ],
+    "mystic": [
+      [
+        "Pulso arcano",
+        "lightning",
+        "target",
+        4,
+        0,
+        1.5,
+        "damage"
+      ],
+      [
+        "Distorção gravitacional",
+        "earth",
+        "target_circle",
+        4,
+        1,
+        1.6,
+        "slow"
+      ],
+      [
+        "Teletransporte",
+        "light",
+        "target",
+        3,
+        0,
+        0,
+        "teleport"
+      ],
+      [
+        "Colapso estelar",
+        "earth",
+        "target_circle",
+        4,
+        1,
+        1.85,
+        "pull"
+      ],
+      [
+        "Buraco negro",
+        "shadow",
+        "target_circle",
+        4,
+        2,
+        2.2,
+        "gravity_zone"
+      ]
+    ]
+  },
+  "goblin": {
+    "guardian": [
+      [
+        "Corte rápido",
+        "physical",
+        "target",
+        1,
+        0,
+        1.4,
+        "precise"
+      ],
+      [
+        "Lâmina ácida",
+        "poison",
+        "target",
+        1,
+        0,
+        1.6,
+        "poison"
+      ],
+      [
+        "Bomba de fumaça",
+        "shadow",
+        "self",
+        0,
+        0,
+        0,
+        "evade"
+      ],
+      [
+        "Ataque oportunista",
+        "physical",
+        "target",
+        1,
+        0,
+        1.85,
+        "execute"
+      ],
+      [
+        "Frenesi alquímico",
+        "poison",
+        "self",
+        0,
+        0,
+        0,
+        "rage"
+      ]
+    ],
+    "scout": [
+      [
+        "Disparo rápido",
+        "physical",
+        "target",
+        5,
+        0,
+        1.4,
+        "precise"
+      ],
+      [
+        "Flecha explosiva",
+        "fire",
+        "target_circle",
+        5,
+        1,
+        1.55,
+        "burn"
+      ],
+      [
+        "Armadilha mecânica",
+        "physical",
+        "target",
+        4,
+        0,
+        1.55,
+        "trap"
+      ],
+      [
+        "Disparo corrosivo",
+        "poison",
+        "line",
+        5,
+        0,
+        1.8,
+        "poison"
+      ],
+      [
+        "Bombardeio goblin",
+        "fire",
+        "target_circle",
+        5,
+        2,
+        2.2,
+        "damage"
+      ]
+    ],
+    "mystic": [
+      [
+        "Frasco ácido",
+        "poison",
+        "target",
+        4,
+        0,
+        1.45,
+        "poison"
+      ],
+      [
+        "Gás tóxico",
+        "poison",
+        "target_circle",
+        4,
+        1,
+        1.55,
+        "zone"
+      ],
+      [
+        "Elixir instável",
+        "light",
+        "self",
+        0,
+        0,
+        0,
+        "elixir"
+      ],
+      [
+        "Autômato",
+        "earth",
+        "self",
+        0,
+        0,
+        0,
+        "summon_machine"
+      ],
+      [
+        "Reação em cadeia",
+        "fire",
+        "chain",
+        4,
+        2,
+        2.2,
+        "chain"
+      ]
+    ]
+  },
+  "troll": {
+    "guardian": [
+      [
+        "Pancada selvagem",
+        "physical",
+        "target",
+        1,
+        0,
+        1.65,
+        "heavy"
+      ],
+      [
+        "Regeneração acelerada",
+        "earth",
+        "self",
+        0,
+        0,
+        0,
+        "heal"
+      ],
+      [
+        "Corte dilacerante",
+        "physical",
+        "target",
+        1,
+        0,
+        1.75,
+        "bleed"
+      ],
+      [
+        "Esmagamento",
+        "earth",
+        "self_circle",
+        0,
+        1,
+        1.9,
+        "stun"
+      ],
+      [
+        "Instinto primitivo",
+        "physical",
+        "self",
+        0,
+        0,
+        0,
+        "rage"
+      ]
+    ],
+    "scout": [
+      [
+        "Flecha pesada",
+        "physical",
+        "target",
+        5,
+        0,
+        1.6,
+        "heavy"
+      ],
+      [
+        "Flecha pantanosa",
+        "earth",
+        "target",
+        5,
+        0,
+        1.6,
+        "slow"
+      ],
+      [
+        "Flecha infecciosa",
+        "poison",
+        "target",
+        5,
+        0,
+        1.7,
+        "poison"
+      ],
+      [
+        "Disparo dilacerante",
+        "physical",
+        "line",
+        5,
+        0,
+        1.8,
+        "bleed"
+      ],
+      [
+        "Chuva pestilenta",
+        "poison",
+        "target_circle",
+        5,
+        2,
+        2.15,
+        "zone"
+      ]
+    ],
+    "mystic": [
+      [
+        "Cuspe ácido",
+        "poison",
+        "target",
+        3,
+        0,
+        1.5,
+        "poison"
+      ],
+      [
+        "Lama aprisionadora",
+        "earth",
+        "target",
+        3,
+        0,
+        1.6,
+        "root"
+      ],
+      [
+        "Ritual regenerativo",
+        "earth",
+        "self",
+        0,
+        0,
+        0,
+        "heal"
+      ],
+      [
+        "Totem do pântano",
+        "poison",
+        "target_circle",
+        3,
+        1,
+        1.75,
+        "zone"
+      ],
+      [
+        "Pântano vivo",
+        "poison",
+        "target_circle",
+        3,
+        2,
+        2.15,
+        "zone"
+      ]
+    ]
+  },
+  "demon": {
+    "guardian": [
+      [
+        "Corte infernal",
+        "fire",
+        "target",
+        1,
+        0,
+        1.6,
+        "burn"
+      ],
+      [
+        "Sacrifício de sangue",
+        "shadow",
+        "self",
+        0,
+        0,
+        0,
+        "sacrifice"
+      ],
+      [
+        "Correntes infernais",
+        "shadow",
+        "target",
+        3,
+        0,
+        1.65,
+        "pull"
+      ],
+      [
+        "Marca da corrupção",
+        "shadow",
+        "target",
+        1,
+        0,
+        1.9,
+        "mark"
+      ],
+      [
+        "Metamorfose demoníaca",
+        "shadow",
+        "self",
+        0,
+        0,
+        0,
+        "form"
+      ]
+    ],
+    "scout": [
+      [
+        "Flecha infernal",
+        "fire",
+        "target",
+        5,
+        0,
+        1.5,
+        "burn"
+      ],
+      [
+        "Flecha de sangue",
+        "shadow",
+        "target",
+        5,
+        0,
+        1.6,
+        "leech"
+      ],
+      [
+        "Disparo amaldiçoado",
+        "shadow",
+        "target",
+        5,
+        0,
+        1.7,
+        "slow"
+      ],
+      [
+        "Flecha corruptora",
+        "shadow",
+        "chain",
+        5,
+        2,
+        1.8,
+        "chain"
+      ],
+      [
+        "Chuva do inferno",
+        "fire",
+        "target_circle",
+        5,
+        2,
+        2.2,
+        "burn"
+      ]
+    ],
+    "mystic": [
+      [
+        "Orbe infernal",
+        "fire",
+        "target",
+        4,
+        0,
+        1.55,
+        "burn"
+      ],
+      [
+        "Correntes do abismo",
+        "shadow",
+        "target",
+        4,
+        0,
+        1.65,
+        "pull"
+      ],
+      [
+        "Possessão",
+        "shadow",
+        "target",
+        3,
+        0,
+        0,
+        "possess"
+      ],
+      [
+        "Portal infernal",
+        "fire",
+        "self",
+        0,
+        0,
+        0,
+        "summon_infernal"
+      ],
+      [
+        "Apocalipse",
+        "fire",
+        "target_circle",
+        4,
+        2,
+        2.25,
+        "zone"
+      ]
+    ]
   }
 }
 
@@ -603,7 +1747,8 @@ static func skills(race:String,class_id:String)->Array:
 	for i in entries.size():
 		var row:Array=entries[i]
 		var delay:float=float(COOLDOWNS[i])
-		if row[6] in ["summon_skeleton","summon_army"]:delay=30.0 if i<4 else 55.0
+		if str(row[6]).begins_with("summon_"):delay=30.0 if i<4 else 55.0
+		if row[6]=="possess":delay=35.0
 		if row[6]=="form":delay=65.0
 		result.append({"id":"vocation_%s_%s_%d"%[race,class_id,i+1],"race":race,"class":class_id,"name":row[0],"element":row[1],"shape":row[2],"reach":row[3],"radius":row[4],"factor":row[5],"behavior":row[6],"level":LEVELS[i],"cost":COSTS[i],"delay":delay})
 	return result

@@ -686,7 +686,7 @@ func _build_menu() -> void:
 	_name_field.text_submitted.connect(func(_text: String): _submit_character())
 	form.add_child(_name_field)
 	form.add_child(_wrap("1 · ESCOLHA SEU POVO",13,GOLD))
-	form.add_child(_wrap("Selecione uma das 12 ancestralidades. A raça define suas magias, não limita suas armas.",12,QUIET))
+	form.add_child(_wrap("Selecione uma das 12 ancestralidades. A raça determina atributos e a classe define as habilidades e armas.",12,QUIET))
 	var race_row: HBoxContainer
 	var index:=0
 	for id in Living.RACES:
@@ -700,7 +700,7 @@ func _build_menu() -> void:
 		index+=1
 	_race_description=_wrap("",13,QUIET)
 	form.add_child(_race_description)
-	form.add_child(_wrap("2 · ARMA INICIAL", 13, GOLD))
+	form.add_child(_wrap("2 · CLASSE", 13, GOLD))
 	var choices := _box_row(5)
 	form.add_child(choices)
 	for class_id in ["guardian", "scout", "mystic"]:
@@ -962,13 +962,19 @@ func _update_creator() -> void:
 			if APPEARANCE_CHOICES[key][i][0]==_avatar[key]: _style_options[key].select(i)
 	for id in _race_buttons: _race_buttons[id].set_pressed_no_signal(id==_avatar.race)
 	var power:=Ancestry.power(_avatar.race)
-	_race_description.text=Living.RACES[_avatar.race].description+"\nCidade natal: "+Content.MAPS[Content.HOMELANDS.city_for(_avatar.race)].name+"\nDOM INATO • "+power.name+": "+power.desc+" Recarga: %.0fs."%power.delay+"\nMAGIAS • "+Lineages.tradition(_avatar.race)+": "+Lineages.skills(_avatar.race)[0].name+" (Nv. 1), "+Lineages.skills(_avatar.race)[1].name+" (Nv. 5). Mais poderes até Nv. 35."
+	var ratings:Dictionary=Model.Vocations.attributes(_avatar.race)
+	_race_description.text=Living.RACES[_avatar.race].description+"\nCidade natal: "+Content.MAPS[Content.HOMELANDS.city_for(_avatar.race)].name+"\nVida %d/5 · Força %d/5 · Magia %d/5 · Agilidade %d/5 · Resistência %d/5"%[ratings.vida,ratings.forca,ratings.magia,ratings.agilidade,ratings.resistencia]
 	for id in _class_buttons:
 		_class_buttons[id].set_pressed_no_signal(id == _avatar.classId)
 	for swatch in _swatches:
 		swatch.button.set_pressed_no_signal(_avatar[swatch.key] == swatch.hex)
 	var profile:Dictionary=Content.CLASSES[_avatar.classId]
-	_class_description.text = "%s | PV: %d · Mana: %d | %s" % [profile.name,profile.hp,profile.mana,profile.description]
+	var preview_hp:int=roundi(profile.hp*(1.0+(int(ratings.vida)-3)*.10))
+	var preview_mana:int=roundi(profile.mana*(1.0+(int(ratings.magia)-3)*.08))
+	var names:PackedStringArray=[]
+	for spell in Model.Vocations.skills(_avatar.race,_avatar.classId):
+		names.append("Nv.%d · %s%s"%[spell.level,spell.name,"" if Model.VocationCombat.supports(spell) else " (em desenvolvimento)"])
+	_class_description.text = "%s | PV: %d · Mana: %d | %s\n%s" % [profile.name,preview_hp,preview_mana,profile.description,"\n".join(names)]
 	for key in _custom_pickers:_custom_pickers[key].color=Color(_avatar[key])
 	_update_hero_preview()
 
@@ -980,6 +986,7 @@ func _submit_character() -> void:
 		_name_field.grab_focus()
 		return
 	_avatar.name = hero_name
+	_avatar.vocationMode=true
 	_name_field.release_focus()
 	_command("start", _avatar.duplicate())
 
@@ -1152,9 +1159,26 @@ func _racial_slot()->void:
 	var race:String=_state.get("player",{}).get("avatar",{}).get("race","human")
 	_command("class_skill",Ancestry.power(race).id)
 
+func _vocation_mode(player:Dictionary)->bool:
+	return bool(player.get("avatar",{}).get("vocationMode",false))
+
+func _class_spell_list(player:Dictionary)->Array:
+	var avatar:Dictionary=player.get("avatar",{})
+	if _vocation_mode(player):return Model.Vocations.skills(str(avatar.get("race","human")),str(avatar.get("classId","guardian")))
+	return Lineages.skills(str(avatar.get("race","human")))
+
+func _class_spell_data(player:Dictionary,base:Dictionary)->Dictionary:
+	if not _vocation_mode(player):return Evolution.ability(player,base.id)
+	var spec:Dictionary=base.duplicate(true)
+	spec.short=str(spec.name).split(" ")[0].left(12)
+	var shapes:Dictionary={"target":"Alvo único","self":"Pessoal","self_circle":"Área ao redor","target_circle":"Área no alvo","line":"Linha","cone":"Cone","chain":"Corrente"}
+	spec.desc=str(shapes.get(spec.shape,""))+" · "+str(Rules.ELEMENTS.get(spec.element,Rules.ELEMENTS.physical).name)
+	if not Model.VocationCombat.supports(spec):spec.desc+=" · Em desenvolvimento"
+	return spec
+
 func _class_slot(index:int)->void:
 	var player:Dictionary=_state.get("player",{})
-	var list:Array=Lineages.skills(player.get("avatar",{}).get("race","human"))
+	var list:Array=_class_spell_list(player)
 	if index<list.size():_command("class_skill",list[index].id)
 
 
@@ -1179,12 +1203,12 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 		_hotbar.health.tooltip_text=("Fratura" if wound.get("kind")=="fracture" else "Trauma")+" · %ds"%ceili(float(wound.left))
 	var cds:Dictionary=state.get("cooldowns",{})
 	var guest:bool=state.get("network",{}).get("mode")=="client"
-	var list:Array=Lineages.skills(player.get("avatar",{}).get("race","human"))
+	var list:Array=_class_spell_list(player)
 	for i in range(6):
 		var button:Button=_hotbar["class"+str(i)]
 		button.visible=i<list.size()
 		if i>=list.size():continue
-		var spec:Dictionary=Evolution.ability(player,list[i].id)
+		var spec:Dictionary=_class_spell_data(player,list[i])
 		var locked:bool=player.level<spec.level
 		var cooldown:float=float(state.get("classCooldowns",{}).get(spec.id,0))
 		button.text="Nv.%d"%spec.level if locked else ("%s %.0fs"%[spec.short,ceilf(cooldown)] if cooldown>0 else spec.short)
@@ -1192,9 +1216,11 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 		button.disabled=locked or cooldown>0 or float(cds.get("skill",0))>0 or player.mana<spec.cost or player.get("afflictions",{}).has("shock")
 		if spec.has("heal"):button.disabled=button.disabled or (player.hp>=player.maxHp and not (spec.get("cleanse",false) and (player.get("afflictions",{}).has("burn") or player.get("afflictions",{}).has("venom"))))
 		if spec.has("manaGain"):button.disabled=button.disabled or player.mana>=player.maxMana
+		if _vocation_mode(player):button.disabled=button.disabled or guest or not Model.VocationCombat.supports(spec)
 	var racial:Dictionary=Evolution.ability(player,"racial_"+Evolution.race_of(player))
 	var racial_cd:float=float(state.get("classCooldowns",{}).get(racial.id,0))
 	var rb:Button=_hotbar.racial
+	rb.visible=not _vocation_mode(player)
 	rb.text=("%.0fs"%ceilf(racial_cd)) if racial_cd>0 else racial.short
 	rb.tooltip_text=racial.name+" · Dom racial · "+racial.desc
 	rb.modulate=Color(Living.RACES[player.avatar.get("race","human")].color).lightened(.25)
@@ -1202,6 +1228,7 @@ func _update_hotbar(player: Dictionary,state: Dictionary) -> void:
 	if racial.has("heal"):rb.disabled=rb.disabled or (player.hp>=player.maxHp and not (racial.get("cleanse",false) and (player.get("afflictions",{}).has("burn") or player.get("afflictions",{}).has("venom"))))
 	if racial.has("manaGain"):rb.disabled=rb.disabled or player.mana>=player.maxMana
 	var supreme:Button=_hotbar.ascendance
+	supreme.visible=not _vocation_mode(player)
 	var ascendance:Dictionary=Evolution.signature(player)
 	var degree:int=Evolution.rank(player)
 	supreme.modulate=Color(Living.RACES[Evolution.race_of(player)].color).lightened(.35)
@@ -1683,16 +1710,16 @@ func _render_skills(player: Dictionary) -> void:
 	var weapon: String = Content.ITEMS[player.equipment.weapon].get("branch","sword")
 	var race:String=player.avatar.get("race","human")
 	_panel_body.add_child(_label(Living.RACES[race].name+" · "+Lineages.tradition(race),20,GOLD,true))
-	_panel_body.add_child(_wrap("Toque no inimigo para atacar com a arma equipada. Toque no chão para andar sem perder o alvo. As magias são próprias da raça e liberadas por nível, independentemente da arma.",13,QUIET))
+	_panel_body.add_child(_wrap("Toque no inimigo para atacar. As habilidades da combinação de raça e classe são liberadas por nível." if _vocation_mode(player) else "Toque no inimigo para atacar com a arma equipada. Toque no chão para andar sem perder o alvo. As magias são próprias da raça e liberadas por nível, independentemente da arma.",13,QUIET))
 	var heal:Dictionary=Evolution.ability(player,Evolution.HEAL_ID)
 	var magic:=_entry_body(_panel_body,Color("#91cfa1"))
 	magic.add_child(_wrap("Cura universal · nível 1",16,GOLD))
 	magic.add_child(_wrap("Restaura %d PV (%d%% da vida) · %d mana · %.0fs de recarga. Arcanismo: %d · Maestria de cajado: %d. Canalização: +%d%% de potência mágica com a arma atual."%[roundi(player.maxHp*float(heal.heal)),roundi(heal.heal*100),heal.cost,heal.delay,player.passives.get("arcane",0),mastery.get("staff",0),roundi((Evolution.magic_multiplier(player)-1.0)*100)],13,QUIET))
 	magic.add_child(_wrap("Cajado e arcanismo fortalecem a cura e magias elementais. A prática efetiva durante combate desenvolve a aptidão.",12,QUIET))
 	_render_lineage_evolution(player)
-	_panel_body.add_child(_label("Magias da raça",18,GOLD,true))
-	for base in Lineages.skills(race):
-		var spec:Dictionary=Evolution.ability(player,base.id)
+	_panel_body.add_child(_label("Habilidades da classe" if _vocation_mode(player) else "Magias da raça",18,GOLD,true))
+	for base in _class_spell_list(player):
+		var spec:Dictionary=_class_spell_data(player,base)
 		var card:=_entry_body(_panel_body,GOLD if level>=spec.level else Color("899678"))
 		card.add_child(_wrap(("%s · "%("✓" if level>=spec.level else "Nv.%d"%spec.level))+spec.name,15,GOLD))
 		card.add_child(_wrap("%s · %d mana · %.1fs de recarga"%[spec.desc,spec.cost,spec.delay],13,QUIET))

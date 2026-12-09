@@ -267,11 +267,16 @@ func _send_online(kind:int,id:int,body:PackedByteArray)->bool:
 	packet.append_array(body)
 	return _ws.send(packet,WebSocketPeer.WRITE_MODE_BINARY)==OK
 
+static func _vocation_flag(value:Variant)->bool:
+	if value is bool:return value
+	if value is String:return value=="true"
+	return false
+
 static func _wire_avatar(avatar:Dictionary)->Dictionary:
 	var clean:Dictionary={}
 	for key in avatar:
 		if avatar[key] is String:clean[key]=str(avatar[key]).left(64)
-	clean["vocationMode"]="true" if avatar.get("vocationMode",false)==true else "false"
+	clean["vocationMode"]="true" if _vocation_flag(avatar.get("vocationMode",false)) else "false"
 	return clean
 
 func _online_packet(packet:PackedByteArray)->void:
@@ -363,7 +368,7 @@ func _add_guest(id:int,avatar:Dictionary)->void:
 	for key in ["name","classId","race","heritage","bodyType","skin","hair","tunic","accent","eyes","hairStyle","detail","silhouette","trimStyle"]:
 		var value=avatar.get(key)
 		if value is String:clean[key]=value.left(64)
-	clean["vocationMode"]=avatar.get("vocationMode",false)==true or avatar.get("vocationMode","")=="true"
+	clean["vocationMode"]=_vocation_flag(avatar.get("vocationMode",false))
 	var hero: Dictionary = _model.state.player.duplicate(true)
 	hero.avatar = _model._normalize_avatar(clean)
 	if hero.avatar.vocationMode:_prepare_guest_vocation(hero)

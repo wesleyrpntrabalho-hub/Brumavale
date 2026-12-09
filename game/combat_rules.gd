@@ -46,8 +46,8 @@ const PROFILES = {
 	"demon":{"mod":{"light":1.40,"fire":0.65,"shadow":0.70},"attack":"shadow","reach":1}
 }
 const RANGED = {"conclave_oracle":4,"orc_archer":4,"goblin_alchemist":3,"troll_hunter":3,"undead_necromancer":4,"undead_lich":4,"dragon_drake":3,"demon_herald":4,"orc_shaman":3,"mist_crow":2,"chained_wraith":3,"ash_vulture":2,"tide_eel":2,"shade":3,"eclipse_mage":4,"eclipse_lord":4,"sepulcher_lord":4,"archive_wisp":3,"echo_sprite":3,"echo_keeper":4,"sand_wyrm":3,"frost_drake":3,"ember_empress":3,"night_dragon":3,"veil_serpent":3}
-const STATUS = {"burn":{"name":"Queimadura","color":"#ff9364"},"venom":{"name":"Envenenado","color":"#8dd277"},"chill":{"name":"Congelamento","color":"#91e0fa"},"shock":{"name":"Choque","color":"#f5df79"}}
-const STATUS_ELEMENT = {"burn":"fire","venom":"poison","chill":"ice","shock":"lightning"}
+const STATUS = {"burn":{"name":"Queimadura","color":"#ff9364"},"venom":{"name":"Envenenado","color":"#8dd277"},"chill":{"name":"Congelamento","color":"#91e0fa"},"shock":{"name":"Choque","color":"#f5df79"},"bleed":{"name":"Sangramento","color":"#c95858"}}
+const STATUS_ELEMENT = {"burn":"fire","venom":"poison","chill":"ice","shock":"lightning","bleed":"physical"}
 const RESIST_LOOT = {"ember_golem":"emberward_ring","star_sentry":"stormward_ring","sepulcher_lord":"shadeguard_amulet"}
 const ARMOR_RESIST = {"warden":{"shadow":0.18,"lightning":0.12},"frost":{"ice":0.30,"fire":0.10},"eclipse":{"shadow":0.30,"poison":0.20},"ember":{"fire":0.30,"ice":0.10}}
 

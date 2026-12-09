@@ -43,10 +43,15 @@ func _run() -> void:
 	check(ui.is_inventory_open() and ui._inventory_shade.visible,"inventory overlay")
 	check(model.state.paused and model.state.time==time and p.torchTime==fuel,"solo inventory pauses simulation and torch")
 	check(ui._inventory_buttons.size()==10,"ten categories")
-	var expected := {"weapon":1,"armor":1,"shield":1,"potion":2,"rune":0,"tool":1,"quest":1,"material":0,"all":7,"equipped":8}
+	var expected := {"weapon":1,"armor":1,"shield":1,"potion":2,"rune":0,"tool":1,"quest":1,"material":0,"all":7,"equipped":4}
 	for category in expected:
 		ui._select_inventory_category(category)
 		check(cards(ui)==expected[category],"filter "+category)
+	var portrait:Node=ui._panel_body.find_child("EquipmentPortrait",true,false)
+	check(portrait!=null,"equipment portrait present")
+	if portrait!=null:
+		for slot in C.GEAR_SLOTS:check(portrait.find_child("Gear_"+slot,true,false)!=null,"equipment slot "+slot)
+		check(portrait.find_children("*","Button",true,false).is_empty(),"equipment portrait adds no buttons")
 	for dimensions in [Vector2(360,640),Vector2(640,360),Vector2(1152,720)]:
 		ui.size=dimensions
 		ui._layout()

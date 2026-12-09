@@ -120,4 +120,20 @@ static func cast(canvas:CanvasItem,halo:Texture2D,source:Vector2,target:Vector2,
 			if kind=="fire":canvas.draw_rect(Rect2(pos.round(),Vector2(2,2)),Color("#ffe0a0",alpha*(1-t)))
 	if a<.55 and source.distance_to(target)>3:
 		ring(canvas,source+Vector2(0,11),13.0,shade,alpha*.5,a*.5)
-	burst(canvas,halo,target,kind,clampf((a-.23)/.77,0,1),area,economy,spell_id)
+	var impact_age:float=clampf((a-.23)/.77,0,1)
+	if area>0:
+		# Diamond footprint matches Manhattan reach; decorative only.
+		var reach:int=clampi(area,1,3)
+		for y in range(-reach,reach+1):
+			for x in range(-reach,reach+1):
+				var distance:int=absi(x)+absi(y)
+				if distance==0 or distance>reach:continue
+				var local_age:float=clampf((impact_age-float(distance)*.09)/.82,0,1)
+				var glow:float=smoothstep(0,.16,local_age)*(1.0-smoothstep(.65,1,local_age))
+				if glow<=.02:continue
+				var spot:Vector2=target+Vector2(x,y)*16.0
+				var tile_size:float=22.0 if economy else 27.0
+				var rect:=Rect2(spot-Vector2(tile_size*.5,tile_size*.68),Vector2.ONE*tile_size)
+				canvas.draw_texture_rect_region(PHASES,rect,phase_region(kind,clampi(int(local_age*4),0,3)),Color(1,1,1,glow*.86))
+				canvas.draw_rect(Rect2(spot+Vector2(-6,4),Vector2(12,4)),Color(shade,glow*.12))
+	burst(canvas,halo,target,kind,impact_age,area,economy,spell_id)

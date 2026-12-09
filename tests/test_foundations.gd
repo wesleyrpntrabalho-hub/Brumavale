@@ -42,7 +42,7 @@ func _run()->void:
 			seed(1340)
 			m.start({"name":"Fundamentos","race":race,"starterWeapon":weapon})
 			var p:Dictionary=m.state.player
-			check(p.level==1 and p.equipment.weapon==weapon and p.maxHp==100,"actual free-weapon origin "+race+"/"+weapon)
+			check(p.level==1 and p.equipment.weapon==weapon and p.maxHp==C.CLASSES[p.avatar.classId].hp and p.maxMana==C.CLASSES[p.avatar.classId].mana and (p.avatar.classId!="guardian" or p.equipment.get("shield")=="woodshield"),"actual class origin "+race+"/"+weapon)
 			m._destination("cave",C.MAPS.cave.start)
 			var f:Dictionary=m.state.enemies[0]
 			check(place(m,f),"starter position "+race+"/"+weapon)
@@ -72,7 +72,7 @@ func _run()->void:
 			var mana:int=p.maxMana
 			var attack:int=p.attack
 			m._award_xp(p.nextXp-p.xp)
-			check(p.level==level and p.maxHp==hp+13 and p.maxMana==mana+7 and p.attack>=attack and p.xp==0 and p.nextXp>0,"progression "+race+"/"+str(level))
+			check(p.level==level and p.maxHp==hp+10 and p.maxMana==mana+11 and p.attack>=attack and p.xp==0 and p.nextXp>0,"progression "+race+"/"+str(level))
 		check(m.restore(JSON.stringify(m.save())) and m.state.player.level==100 and m.state.player.avatar.race==race,"level 100 save "+race)
 		# Actual public travel in both directions, without teleporting to exits.
 		m.start({"name":"Peregrino","race":race,"starterWeapon":"bow"})

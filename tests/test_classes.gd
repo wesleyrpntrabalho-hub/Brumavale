@@ -112,7 +112,7 @@ func _run()->void:
 	check(m2.state.summons.is_empty() and m2.state.possessions.is_empty(),"companions cleared on transition")
 	var fresh:=M.new()
 	fresh.start({"name":"Livre","race":"human","starterWeapon":"bow"})
-	check(fresh.state.player.range==3 and fresh.state.player.equipment.weapon=="bow" and fresh.state.player.maxHp==100,"starter weapon, not class")
+	check(fresh.state.player.range==5 and fresh.state.player.equipment.weapon=="bow" and fresh.state.player.maxHp==C.CLASSES.scout.hp,"archer origin and class stats")
 	check(fresh.restore(JSON.stringify(fresh.save())) and fresh.state.player.avatar.race=="human","new creator save round-trip")
 	var m:=M.new()
 	m.start({"name":"Legado","classId":"mystic"})

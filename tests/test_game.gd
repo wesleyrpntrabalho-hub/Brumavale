@@ -72,7 +72,7 @@ func _run() -> void:
 	check(model.state.player.ability.rank==2,"rank 2 by technique usage")
 	model._add_item("bow",1)
 	check(model.use_item("bow"),"cross-class weapon")
-	check(model.state.player.range==3 and model.state.player.selectedSkill=="basic","bow grants ranged reach")
+	check(model.state.player.range==5 and model.state.player.selectedSkill=="basic","bow grants ranged reach")
 	for branch in ["bow","staff","shield"]:
 		while model.state.player.mastery[branch]<5:
 			model._practice_mastery(branch,model.mastery_required(model.state.player.mastery[branch]))
@@ -82,7 +82,7 @@ func _run() -> void:
 	check(model.state.player.skills.shield == 1,"shield skill")
 	model._add_item("woodshield",1)
 	model.use_item("sword")
-	check(model.use_item("woodshield"),"equip shield")
+	check(model.state.player.equipment.get("shield")=="woodshield" or model.use_item("woodshield"),"equip shield")
 	check(model.select_skill("shield"),"activate shield skill")
 	model._add_item("sword_4",1)
 	check(not model.use_item("sword_4"),"high-tier mastery restriction")

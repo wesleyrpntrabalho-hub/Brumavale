@@ -12,6 +12,8 @@ const EQUIPMENT_CLASSIC = preload("res://assets/world/visual/equipment.png")
 const EQUIPMENT = preload("res://assets/world/art_v166/inventory.png")
 const EQUIPPED_MODERN=preload("res://assets/world/art_v166/equipped.png")
 const INVENTORY_MODERN=EQUIPMENT
+const PORTRAIT_ITEMS=preload("res://assets/world/art_v170/item_portraits.png")
+const PORTRAIT_INDEX={"helm_3":0,"sword_5":1,"staff_7":2,"bow_5":3,"city_guard_shield":4,"warden_armor":5,"legs_3":6,"boots_1":7,"ring_3":8,"warden_amulet":9}
 const GearAtlas=preload("res://game/equipment_atlas.gd")
 const RELICS = preload("res://assets/world/visual/relics.png")
 const RELIC_REGIONS=["caverns","forest","marsh","ruins","desert","ice","coast","volcano","void"]
@@ -435,6 +437,15 @@ static func item_texture(id: String,item: Dictionary) -> AtlasTexture:
 		t.region=icon_region(icon_key(id,item))
 	return t
 
+
+static func display_item_texture(id:String,item:Dictionary)->AtlasTexture:
+	if PORTRAIT_INDEX.has(id):
+		var index:int=PORTRAIT_INDEX[id]
+		var texture:=AtlasTexture.new()
+		texture.atlas=PORTRAIT_ITEMS
+		texture.region=Rect2(index%5*32,floori(float(index)/5)*32,32,32)
+		return texture
+	return item_texture(id,item)
 
 static func regional_tint(map: Dictionary) -> Color:
 	var tint_text: String = map.get("tint","#ffffff")

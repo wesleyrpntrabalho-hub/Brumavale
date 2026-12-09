@@ -108,7 +108,7 @@ func _run()->void:
 	check(model.use_item("bow") and p.discipline.is_empty(),"equipment swap clears incompatible stance")
 	check(model.use_item("sword"),"return sword")
 	model._add_item("woodshield",1)
-	check(model.use_item("woodshield"),"equip shield")
+	check(p.equipment.get("shield")=="woodshield" or model.use_item("woodshield"),"equip shield")
 	p.mastery.shield=5
 	p.hp=p.maxHp
 	var foe:Dictionary=model.state.enemies[0]

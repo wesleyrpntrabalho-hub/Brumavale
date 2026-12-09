@@ -1368,13 +1368,13 @@ func _item_card(id: String, count: int, player: Dictionary, kind: String) -> Pan
 	var heading := _box_row(8)
 	body.add_child(heading)
 	var icon_frame := PanelContainer.new()
-	icon_frame.custom_minimum_size=Vector2(52,52)
+	icon_frame.custom_minimum_size=Vector2(64,64)
 	icon_frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	icon_frame.add_theme_stylebox_override("panel",_box(Color("152029"),GOLD if worn and kind=="use" else Color("68767e"),1,6,7))
 	heading.add_child(icon_frame)
 	var icon := _texture()
-	icon.texture = Visuals.item_texture(id,item)
-	icon.custom_minimum_size=Vector2(34,34)
+	icon.texture = Visuals.display_item_texture(id,item)
+	icon.custom_minimum_size=Vector2(48,48)
 	if item.has("regional_tint") and item.kind!="equipment":icon.modulate=Color.WHITE.lerp(Color(item.regional_tint),.55)
 	if item.has("spoils"):
 		if not item.get("unique",false) and item.kind!="equipment": icon.modulate=Color.WHITE.lerp(Color(item.tint),0.45)
@@ -2866,7 +2866,75 @@ func _select_inventory_category(id: String) -> void:
 	_refresh_panel()
 
 
+func _equipment_portrait_slot(slot:String,player:Dictionary)->PanelContainer:
+	var id:String=str(player.get("equipment",{}).get(slot,""))
+	var item:Dictionary=Content.ITEMS.get(id,{})
+	var rim:Color=Color("#6e6255") if item.is_empty() else Color(LootRules.COLORS[LootRules.rarity(item)])
+	var frame:=PanelContainer.new()
+	frame.name="Gear_"+slot
+	frame.custom_minimum_size=Vector2(72,77)
+	frame.add_theme_stylebox_override("panel",_metal_frame(Color("#211b24"),rim,4,true))
+	var stack:=_box_column(2)
+	frame.add_child(stack)
+	var icon:=_texture()
+	icon.custom_minimum_size=Vector2(48,48)
+	stack.add_child(icon)
+	if not item.is_empty():
+		icon.texture=Visuals.display_item_texture(id,item)
+		frame.tooltip_text=str(item.name)
+	else:
+		var empty_icon:=AtlasTexture.new()
+		empty_icon.atlas=Visuals.ITEMS
+		empty_icon.region=Visuals.icon_region("sword" if slot=="weapon" else slot)
+		icon.texture=empty_icon
+		icon.modulate=Color(0.7,0.7,0.7,0.22)
+	var caption:=_label(str(Content.GEAR_SLOTS[slot]),11,PAPER)
+	caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(caption)
+	var status:=_label("◇" if item.is_empty() else str(LootRules.rarity(item)),10,rim)
+	status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(status)
+	return frame
+
+func _equipment_portrait(player:Dictionary)->PanelContainer:
+	var panel:=PanelContainer.new()
+	panel.name="EquipmentPortrait"
+	panel.add_theme_stylebox_override("panel",_metal_frame(Color("#191922"),COPPER,8,true))
+	var body:=_box_column(7)
+	panel.add_child(body)
+	var heading:=_label("◇  EQUIPAMENTOS  ◇",17,GOLD,true)
+	heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(heading)
+	var columns:=_box_row(5)
+	body.add_child(columns)
+	var left:=_box_column(4)
+	columns.add_child(left)
+	for slot in ["head","weapon","legs","boots"]:left.add_child(_equipment_portrait_slot(slot,player))
+	var middle:=_box_column(6)
+	middle.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	middle.custom_minimum_size.x=82
+	columns.add_child(middle)
+	var identity:=_wrap(str(player.avatar.name),16,GOLD)
+	identity.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	middle.add_child(identity)
+	var klass:=_wrap(str(Content.CLASSES[player.avatar.classId].name)+" · Nv. "+str(player.level),12,QUIET)
+	klass.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	middle.add_child(klass)
+	var portrait:=_texture()
+	portrait.custom_minimum_size=Vector2(80,152)
+	_set_portrait(portrait,player.avatar)
+	middle.add_child(portrait)
+	for value in ["PV %d/%d"%[player.hp,player.maxHp],"PM %d/%d"%[player.mana,player.maxMana],"Ataque %d"%player.attack,"Defesa %d"%player.defense]:
+		var stat:=_label(value,12,PAPER)
+		stat.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		middle.add_child(stat)
+	var right:=_box_column(4)
+	columns.add_child(right)
+	for slot in ["accessory","shield","armor","ring"]:right.add_child(_equipment_portrait_slot(slot,player))
+	return panel
+
 func _render_equipped(player: Dictionary) -> void:
+	_panel_body.add_child(_equipment_portrait(player))
 	_panel_body.add_child(_wrap("Seu equipamento · alterações mantêm os objetos na mochila.",13,QUIET))
 	for set_id in player.get("setCounts",{}):
 		_panel_body.add_child(_wrap("Conjunto ativo: %s · %d peça(s)" % [Content.SETS[set_id].name,player.setCounts[set_id]],13,Color("#a8ddc6")))
@@ -2874,8 +2942,6 @@ func _render_equipped(player: Dictionary) -> void:
 	for slot in Content.GEAR_SLOTS:
 		var id: String = str(player.get("equipment",{}).get(slot,""))
 		if id.is_empty():
-			var empty:=_entry_body(_panel_body,Color("576652"))
-			empty.add_child(_wrap(Content.GEAR_SLOTS[slot]+" · Vazio",15,QUIET))
 			continue
 		var card := _item_card(id,int(player.inventory.get(id,1)),player,"use")
 		_panel_body.add_child(card)

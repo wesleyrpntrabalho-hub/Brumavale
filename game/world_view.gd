@@ -1062,7 +1062,7 @@ func _draw_foreground() -> void:
 				if form_active:_draw_form_head(body_foot,actor.data)
 				if actor.kind=="hero" and float(_state.get("charge",0))>0:
 					_overlay.draw_arc(foot,11.0,-PI/2,-PI/2+TAU*minf(1.0,float(_state.charge)/1.5),24,Color("ffe4a3"),2.0)
-				_draw_equipment(body_foot,actor.data,float(pose.weapon))
+				_draw_equipment(body_foot,actor.data,float(pose.weapon),pose,1.28 if form_active else 1.0)
 				_motion_feedback(foot,pose,Color("#b3d8e3"))
 				if actor.data.get("torchLit",false) and float(actor.data.get("torchTime",0)) > 0: _draw_torch(body_foot)
 				_draw_afflictions(foot,actor.data)
@@ -1081,7 +1081,7 @@ func _draw_foreground() -> void:
 				_identity_marker(foot,"ally",8)
 				var pose:=_pose(actor.data,actor.motion_key,int(actor.frame))
 				_draw_hero(foot,actor.data.avatar,str(actor.data.facing),int(pose.frame),1.0,pose,actor.data.get("equipment",{}))
-				_draw_equipment(foot+pose.offset,actor.data,float(pose.weapon))
+				_draw_equipment(foot+pose.offset,actor.data,float(pose.weapon),pose)
 				_motion_feedback(foot,pose,Color("#b3d8e3"))
 				_world_string(ThemeDB.fallback_font,foot+Vector2(-11,-46 if art_mode!="classic" else -30),str(actor.data.avatar.name),HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color("#9bdbc3"))
 				_overlay.draw_rect(Rect2(foot+Vector2(-10,-27),Vector2(20,2)),Color("#242f33"))
@@ -2162,7 +2162,7 @@ func _draw_gear_sprite(id:String,destination:Rect2,tint:Color=Color.WHITE)->void
 		_overlay.draw_texture_rect_region(texture.atlas,destination,texture.region,tint)
 
 
-func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0) -> void:
+func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0,pose:Dictionary={},form_scale:float=1.0) -> void:
 	var worn:Dictionary=actor.get("equipment",{})
 	var weapon_id:String=worn.get("weapon","sword")
 	var item:Dictionary=CONTENT.ITEMS.get(weapon_id,{})
@@ -2171,10 +2171,19 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0) ->
 	var side:int=-1 if facing=="left" else 1
 	# Atlas regions are shared between inventory and in-world gear; no runtime
 	# textures. Short blades, polearms, bows and staves have distinct silhouettes.
+	var modern:bool=art_mode!="classic"
+	var scale:Vector2=Vector2(pose.get("scale",Vector2.ONE))*form_scale
+	if modern:scale*=HeroArt.height_factor(str(actor.get("avatar",{}).get("race","human")))
+	var stride:float=float(int(pose.get("frame",0))%2)
+	var hand:Vector2=Vector2(8.0*side,-21.0+stride) if modern else Vector2(7*side,-9)
+	if modern and facing in ["left","right"]:hand=Vector2(6.5*side,-22.0+stride)
+	if modern and facing=="up":hand=Vector2(8.0,-23.0+stride)
 	if worn.has("shield") and branch=="sword":
-		_draw_gear_sprite(worn.shield,Rect2(foot+Vector2(-15 if side==1 else 0,-26 if art_mode!="classic" else -16),Vector2(17,20) if art_mode!="classic" else Vector2(12,14)))
+		var shield_size:Vector2=(Vector2(16,19)*scale) if modern else Vector2(12,14)
+		var shield_hand:Vector2=Vector2(-7.0*side,-21.0+stride)*scale if modern else Vector2(-6*side,-9)
+		_draw_gear_sprite(worn.shield,Rect2(foot+shield_hand-shield_size*.5,shield_size))
 	var color:=GearIdentity.hue(item)
-	var base:=foot+(Vector2(9*side,-18) if art_mode!="classic" else Vector2(7*side,-9))
+	var base:Vector2=foot+hand*scale
 	var refinement:int=int(actor.get("refinements",{}).get(weapon_id,0))
 	var rarity:String=item.get("rarity","")
 	var legendary:bool=rarity in ["Lendário","Mítico"]
@@ -2182,7 +2191,7 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0) ->
 		var aura:=Color(color,.14+.035*minf(5,refinement))
 		_overlay.draw_circle(base-Vector2(0,6),5+sin(_time*4),aura)
 	var length:float=float({"staff":22,"greatsword":23,"spear":24,"bow":21,"crossbow":18,"axe":19,"dagger":12}.get(branch,17))
-	if art_mode!="classic":length*=1.35
+	if modern:length*=1.18*scale.y
 	var angle:=weapon_angle
 	if branch=="spear":angle=weapon_angle*.65
 	elif branch=="dagger":angle=weapon_angle*1.3
@@ -2194,7 +2203,7 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0) ->
 		_overlay.draw_rect(Rect2((tip+Vector2(sin(_time*5),-2)).round(),Vector2.ONE),Color(color,.8))
 	_overlay.draw_set_transform(Vector2.ZERO)
 	if branch=="dagger":
-		_overlay.draw_set_transform(foot+(Vector2(-9*side,-18) if art_mode!="classic" else Vector2(-7*side,-9)),-angle*.84)
+		_overlay.draw_set_transform(foot+Vector2(-hand.x,hand.y)*scale,-angle*.84)
 		_draw_gear_sprite(weapon_id,Rect2(Vector2(-length*.5,-length*.89),Vector2.ONE*length))
 		_overlay.draw_set_transform(Vector2.ZERO)
 

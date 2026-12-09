@@ -169,3 +169,30 @@ static func npc_image(index:int,appearance:Dictionary,source:Image=null)->Image:
 			var mix:=.26 if neutral_brown else .38
 			image.set_pixel(x,y,c.lerp(tint,mix))
 	return image
+
+# Authored small garment ornaments, clipped to the existing opaque sprite.
+# The same variant follows every pose. No changes to face, race or collision.
+static func resident_detail(image:Image,appearance:Dictionary,variant:int)->void:
+	var box:=image.get_used_rect()
+	if not box.has_area():return
+	var accent:=Color.from_string(str(appearance.get("accent","#b99a70")),Color("#b99a70"))
+	var center:=box.position+Vector2i(roundi(box.size.x*(.42 if variant%2==0 else .58)),roundi(box.size.y*.51))
+	var found:=false
+	for dy in range(0,9):
+		for dx in range(-5,6):
+			var point:=center+Vector2i(dx,dy)
+			if not Rect2i(Vector2i.ZERO,image.get_size()).has_point(point):continue
+			if image.get_pixelv(point).a>.9 and image.get_pixelv(point).v>.19:
+				center=point
+				found=true
+				break
+		if found:break
+	if not found:return
+	# Diamond clasp, stitched bar, double button or patterned seam.
+	var motifs:Array=[[Vector2i(0,-2),Vector2i(-2,0),Vector2i(0,0),Vector2i(2,0),Vector2i(0,2)],[Vector2i(-2,0),Vector2i(-1,0),Vector2i(0,0),Vector2i(1,0),Vector2i(2,0)],[Vector2i(-1,-2),Vector2i(0,-2),Vector2i(-1,2),Vector2i(0,2)],[Vector2i(-2,-2),Vector2i(-1,-1),Vector2i(0,0),Vector2i(1,1),Vector2i(2,2)]]
+	for offset in motifs[posmod(variant,4)]:
+		var p:Vector2i=center+offset
+		if not Rect2i(Vector2i.ZERO,image.get_size()).has_point(p):continue
+		var original:=image.get_pixelv(p)
+		if original.a>.9:
+			image.set_pixelv(p,original.lerp(accent.lightened(.20 if offset.y<0 else .02),.72))

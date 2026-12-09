@@ -41,6 +41,12 @@ func _initialize()->void:
 			for f in 6:frames.append(Anim.npc_region(i,f))
 		distinct(atlas,frames,"NPC pose "+str(start))
 	check(Anim._page_cache.size()<=8,"Bounded texture cache")
+	check(Anim.motion_frequency("giant_wasp")>Anim.motion_frequency("night_dragon") and Anim.motion_frequency("warden")<Anim.motion_frequency("wolf"),"species-specific rhythm")
+	var resident:Dictionary={"id":"smith-a","routine":"Trabalho","facing":"left"}
+	var work:=Anim.resident_pose(resident,{"progress":1.0},1.3)
+	check(float(work.work)>=0 and float(work.work)<=.55 and work.gesture_side==-1.0,"bounded resident work pose")
+	check(is_zero_approx(float(Anim.resident_pose(resident,{"progress":.4},1.3).work)),"work suppressed while walking")
+	check(Anim.resident_variant("smith-a")==Anim.resident_variant("smith-a") and Anim.resident_variant("smith-a")<8,"stable resident appearance")
 	check(Anim.npc_frame({"facing":"up"},{},0)==4,"back view")
 	check(Anim.npc_frame({"facing":"right"},{"progress":0.4},0)==3,"profile walk")
 	frames.clear()

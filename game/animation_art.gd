@@ -58,9 +58,11 @@ static func articulated(canvas:CanvasItem,texture:Texture2D,region:Rect2,rect:Re
 	var step:=sin(progress*TAU+float(int(pose.get("frame",0))%2)*PI)*move
 	var gesture:=float(pose.get("gesture",0))
 	var hurt:=float(pose.get("flash",0))
-	var waving:=sin(time*5.5+float(posmod(hash(kind),17))*.4)
+	var waving:=sin(time*motion_frequency(kind)+float(posmod(hash(kind),17))*.4)
 	var active:=maxf(move,maxf(gesture,hurt))
 	if motion in ["flight","wing","float","coil"]:active=maxf(active,.28)
+	var work:=float(pose.get("work",0.0))
+	active=maxf(active,work)
 	if active<.025:
 		canvas.draw_texture_rect_region(texture,rect,region,tint)
 		return
@@ -76,15 +78,19 @@ static func articulated(canvas:CanvasItem,texture:Texture2D,region:Rect2,rect:Re
 			var dx:=0.0
 			var dy:=0.0
 			if motion in ["flight","wing"]:
-				dy+=absf(edge)*waving*(.12 if motion=="flight" else .085)*(1.0-y*.32)
-				dx+=edge*waving*.028
+				dy+=absf(edge)*waving*(.12 if motion=="flight" else .085)*(1.0-y*.65)
+				dx+=edge*waving*.028*(1.0-y*.5)
 			elif motion in ["coil","float","crawl"]:
 				dx+=sin(y*PI*1.5+time*5.0)*(.055 if motion=="coil" else .032)*(1-y*.4)
 				dy+=edge*step*.025
 			else:
-				dy+=edge*step*maxf(0,y-.35)*.14
+				dy+=edge*step*maxf(0,y-.35)*(.08 if motion=="heavy" else .14)
 				dx+=edge*step*maxf(0,y-.35)*.07
-			dx+=gesture*(1.0-y)*(.10 if motion=="leap" else .055)
+				if motion=="leap":dy-=move*(1.0-y)*.045
+				if motion=="heavy":dx+=step*(1.0-y)*.035
+				dx+=edge*work*(1.0-y)*.045
+				dy-=work*absf(edge)*(1.0-y)*.04
+			dx+=gesture*(1.0-y)*(.10 if motion=="leap" else .055)*float(pose.get("gesture_side",1.0))
 			dy-=gesture*absf(edge)*(1.0-y)*.08
 			dx-=hurt*(1-y)*.055
 			vertices.append(p+rect.size*Vector2(dx,dy))
@@ -98,3 +104,29 @@ static func articulated(canvas:CanvasItem,texture:Texture2D,region:Rect2,rect:Re
 			for vertex in ids:
 				points.append(vertices[vertex]);tex.append(uv[vertex])
 			canvas.draw_primitive(points,PackedColorArray([tint,tint,tint,tint]),tex,texture)
+
+# Distinct visual rhythms, independent of AI tick rate or attack cooldown.
+static func motion_frequency(kind:String)->float:
+	match Identity.motion(kind):
+		"flight":return 9.0 if kind=="giant_wasp" else 6.4
+		"wing":return 3.1
+		"float":return 2.4
+		"coil":return 4.5
+		"crawl":return 7.2
+		"heavy":return 1.8
+		"leap":return 5.8
+	return 3.5
+
+static func resident_variant(id:String)->int:
+	return posmod(id.hash(),8)
+
+static func resident_pose(npc:Dictionary,pose:Dictionary,time:float)->Dictionary:
+	var result:=pose.duplicate()
+	var shift:=float(posmod(str(npc.get("id","")).hash(),97))*.13
+	var pace:=2.3 if npc.get("alert",false) else 1.6
+	result.work=0.0
+	if float(pose.get("progress",1.0))>=.88:
+		if working(npc):result.work=(.5+.5*sin(time*pace*2.0+shift))*.55
+		elif npc.has("socialWith"):result.work=(.5+.5*sin(time*2.1+shift))*.20
+	result.gesture_side=-1.0 if npc.get("facing","down")=="left" else 1.0
+	return result

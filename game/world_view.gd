@@ -1376,8 +1376,12 @@ func _draw_regional_enemy(foot:Vector2,kind:String,boss:bool,tint:Color,pose:Dic
 		if fallen:
 			size=base_size
 			rect=Rect2((Vector2.ZERO if mirrored else body)-Vector2(size.x*.5,size.y*.96),size)
-		_overlay.draw_texture_rect_region(drawn_texture,Rect2(rect.position+Vector2(0,.9),rect.size),drawn,Color("#151b22"))
-		_overlay.draw_texture_rect_region(drawn_texture,rect,drawn,tint)
+		if fallen or _safe_rendering:
+			_overlay.draw_texture_rect_region(drawn_texture,Rect2(rect.position+Vector2(0,.9),rect.size),drawn,Color("#151b22"))
+			_overlay.draw_texture_rect_region(drawn_texture,rect,drawn,tint)
+		else:
+			AnimationArt.articulated(_overlay,drawn_texture,drawn,Rect2(rect.position+Vector2(0,.9),rect.size),Color("#151b22"),kind,pose,_time)
+			AnimationArt.articulated(_overlay,drawn_texture,drawn,rect,tint,kind,pose,_time)
 	else:
 		AnimationArt.articulated(_overlay,art.texture,art.rect,rect,tint,kind,pose,_time)
 	if mirrored:_overlay.draw_set_transform(Vector2.ZERO)
@@ -1403,8 +1407,8 @@ func _draw_fallen(foot:Vector2,effect:Dictionary)->void:
 var _npc_pose_sources:Dictionary={}
 var _npc_pose_order:Array[int]=[]
 
-func _npc_texture(index:int,appearance:Dictionary,frame:int=0)->Texture2D:
-	var key:=str(index)+":"+str(frame)+":"+str(appearance.get("tunic",""))+":"+str(appearance.get("accent",""))
+func _npc_texture(index:int,appearance:Dictionary,frame:int=0,variant:int=-1)->Texture2D:
+	var key:=str(index)+":"+str(frame)+":"+str(appearance.get("tunic",""))+":"+str(appearance.get("accent",""))+":"+str(variant)
 	if _npc_textures.has(key):
 		_npc_order.erase(key);_npc_order.append(key)
 		return _npc_textures[key]
@@ -1420,7 +1424,9 @@ func _npc_texture(index:int,appearance:Dictionary,frame:int=0)->Texture2D:
 	if _npc_pose_sources.has(page):
 		_npc_pose_order.erase(page);_npc_pose_order.append(page)
 		source=_npc_pose_sources[page].get_region(AnimationArt.npc_region(index,frame))
-	var texture:=ImageTexture.create_from_image(RegionalArt.npc_image(index,appearance,source))
+	var image:=RegionalArt.npc_image(index,appearance,source)
+	if variant>=0:RegionalArt.resident_detail(image,appearance,variant)
+	var texture:=ImageTexture.create_from_image(image)
 	_npc_textures[key]=texture
 	_npc_order.append(key)
 	return texture
@@ -1442,15 +1448,14 @@ func _draw_detailed_npc(foot:Vector2,npc:Dictionary,appearance:Dictionary,pose:D
 		_overlay.draw_set_transform(body,0,Vector2(-1,1))
 		rect.position-=body
 	var frame:=AnimationArt.npc_frame(npc,pose,_time)
-	var texture:=_npc_texture(index,appearance,frame)
-	if index>=0 and index<36:
-		_overlay.draw_texture_rect(texture,Rect2(rect.position+Vector2(0,.85),rect.size),false,Color("#1a2028"))
+	var texture:=_npc_texture(index,appearance,frame,AnimationArt.resident_variant(str(npc.get("id",""))))
+	var npc_pose:=AnimationArt.resident_pose(npc,pose,_time)
+	var source:=Rect2(Vector2.ZERO,Vector2(texture.get_size()))
+	if _safe_rendering:
 		_overlay.draw_texture_rect(texture,rect,false)
 	else:
-		var npc_pose:=pose.duplicate()
-		if AnimationArt.working(npc) and float(pose.get("progress",1))>=1:
-			npc_pose.gesture=maxf(0,sin(_time*4.0+float(posmod(hash(str(npc.id)),11))))*.55
-		AnimationArt.articulated(_overlay,texture,Rect2(Vector2.ZERO,Vector2(texture.get_size())),rect,Color.WHITE,"",npc_pose,_time)
+		AnimationArt.articulated(_overlay,texture,source,Rect2(rect.position+Vector2(0,.85),rect.size),Color("#1a2028"),"",npc_pose,_time)
+		AnimationArt.articulated(_overlay,texture,source,rect,Color.WHITE,"",npc_pose,_time)
 	if mirrored:_overlay.draw_set_transform(Vector2.ZERO)
 
 func _draw_npc(foot: Vector2, npc: Dictionary,frame:int=0,pose:Dictionary={}) -> void:

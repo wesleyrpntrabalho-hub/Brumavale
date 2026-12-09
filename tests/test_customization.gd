@@ -32,6 +32,26 @@ func _run()->void:
 			b.silhouette="graceful"
 			check(H.body_model(a)==H.body_model(b),"clothing independent of body")
 			check(digest(H.avatar(a,"down",0))!=digest(H.avatar(b,"down",0)),"visible garment cut "+race+"/"+cls)
+	# Detect controls that save a value without changing any pixels. For
+	# face-only details, compare front-facing art rather than the back.
+	for race in V.CATALOG:
+		for gender in ["male","female"]:
+			var a:Dictionary={"race":race,"classId":"mystic","gender":gender,"vocationMode":true,"silhouette":"rugged","hairStyle":"classic","detail":"none","trimStyle":"plain","heritage":"0","bodyType":"1","skin":"#bd8c75","hair":"#523127","eyes":"#b5c9b5","tunic":"#4c8a77","accent":"#c69a62"}
+			var baseline:String=digest(H.avatar(a,"down",0))
+			for key in ["hairStyle","detail","trimStyle"]:
+				for option in Main.GameUI.APPEARANCE_CHOICES[key]:
+					if option[0]==a[key]:continue
+					var b:Dictionary=a.duplicate()
+					b[key]=option[0]
+					check(digest(H.avatar(b,"down",0))!=baseline,"visible cosmetic "+race+"/"+gender+"/"+key+"/"+str(option[0]))
+			for key in ["skin","hair","eyes","tunic","accent"]:
+				var b:Dictionary=a.duplicate()
+				b[key]="#e842aa"
+				check(digest(H.avatar(b,"down",0))!=baseline,"visible color "+race+"/"+gender+"/"+key)
+			for variant in ["1","2"]:
+				var b:Dictionary=a.duplicate()
+				b.heritage=variant
+				check(digest(H.avatar(b,"down",0))!=baseline,"visible heritage "+race+"/"+gender+"/"+variant)
 	var main:=Main.new()
 	main.save_path="user://brumavale-customization-test.json"
 	root.add_child(main)

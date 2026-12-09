@@ -24,6 +24,7 @@ func _run()->void:
 	main._start_game({"name":"Primeira","race":"orc","classId":"guardian","gender":"male","vocationMode":true})
 	main.model.state.player.gold=777
 	main.model.state.player.level=6
+	main.model.state.player.nextXp=main.model._level_threshold(6)
 	check(main._save_game(),"save first slot")
 	check(not main.select_save_slot(1),"cannot switch while playing")
 	main._return_menu()

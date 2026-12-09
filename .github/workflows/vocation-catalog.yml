@@ -22,3 +22,4 @@ jobs:
           godot --headless --script tests/test_vocation_combat.gd
           godot --headless --editor --import --quit
           godot --headless --script tests/test_vocation_model.gd
+          godot --headless --script tests/test_vocation_all_casts.gd

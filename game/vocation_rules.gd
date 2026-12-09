@@ -646,3 +646,17 @@ static func covers(spec:Dictionary,origin:Vector2i,aim:Vector2i,cell:Vector2i)->
 	if shape=="line":return lateral==0
 	if shape=="cone":return lateral<=depth
 	return false
+
+# Stable, bounded grid footprint for a future visual telegraph and hit resolver.
+# Chain jumps require a separate enemy-aware resolver.
+static func footprint(spec:Dictionary,origin:Vector2i,aim:Vector2i,bounds:Rect2i)->Array[Vector2i]:
+	var result:Array[Vector2i]=[]
+	var reach:int=clampi(int(spec.get("reach",0)),0,8)
+	var radius:int=clampi(int(spec.get("radius",0)),0,4)
+	var limit:int=reach+radius
+	var search:Rect2i=Rect2i(origin-Vector2i(limit,limit),Vector2i(limit*2+1,limit*2+1)).intersection(bounds)
+	for y in range(search.position.y,search.end.y):
+		for x in range(search.position.x,search.end.x):
+			var cell:=Vector2i(x,y)
+			if covers(spec,origin,aim,cell):result.append(cell)
+	return result

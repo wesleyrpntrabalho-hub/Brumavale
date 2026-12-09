@@ -9,6 +9,8 @@ const Politics=preload("res://game/frontier_sim.gd")
 const Chronicle=preload("res://game/world_chronicle.gd")
 const Content = preload("res://game/content.gd")
 const Classes = preload("res://game/class_rules.gd")
+const Vocations=preload("res://game/vocation_rules.gd")
+const VocationCombat=preload("res://game/vocation_combat.gd")
 const Lineages = preload("res://game/lineage_rules.gd")
 const Evolution = preload("res://game/lineage_advancement.gd")
 const Ancestry=preload("res://game/ancestry_rules.gd")
@@ -326,6 +328,7 @@ func attack() -> bool:
 
 
 func cast_class_skill(id:String)->bool:
+	if id.begins_with("vocation_"):return cast_vocation_skill(id)
 	cancel_charge()
 	if state.is_empty() or state.notice!=null or state.cooldowns.skill>0 or _has_status(_player,"shock"):return false
 	var spec:Dictionary=Evolution.ability(_player,id)
@@ -425,6 +428,69 @@ func cast_class_skill(id:String)->bool:
 		if data.level>=20: _practice_technique(branch,true)
 		_practice_discipline(branch,"technique")
 	return true
+
+# Development adapter: vocation IDs have a separate, class-checked combat path.
+# Not exposed in the released UI until all special behaviors and migration pass.
+func cast_vocation_skill(id:String)->bool:
+	if state.is_empty() or state.notice!=null or state.cooldowns.skill>0 or _has_status(_player,"shock"):return false
+	var race:String=str(_player.avatar.get("race","human"))
+	var class_id:String=str(_player.avatar.get("classId","guardian"))
+	var spec:Dictionary=Vocations.ability(race,class_id,id)
+	if spec.is_empty() or _player.level<int(spec.level) or _player.mana<int(spec.cost):return false
+	if not Vocations.allows_weapon(class_id,_weapon_branch()) or float(state.classCooldowns.get(id,0))>0:return false
+	var behavior:String=str(spec.behavior)
+	# Do not silently replace a signature special move with generic damage.
+	if not behavior in ["damage","heavy","precise","burn","poison","slow","root","stun","shock","leech","chain","guard","evade","heal","execute"]:return false
+	var mods:Dictionary=VocationCombat.modifiers(spec)
+	var origin:Vector2i=_point(_player)
+	var aim:Vector2i=origin
+	var hits:Array=[]
+	var shape:String=str(spec.shape)
+	if shape=="self":
+		if mods.has("heal") and _player.hp>=_player.maxHp:return false
+		if not (mods.has("guard") or mods.has("evade") or mods.has("heal")):return false
+	else:
+		if _town():return false
+		var selected:Dictionary=_find_id(state.enemies,state.targetId)
+		var primary:String=""
+		if shape!="self_circle":
+			if not _racial_target(selected):return false
+			aim=_point(selected)
+			primary=str(selected.id)
+		hits=VocationCombat.targets(spec,origin,aim,state.enemies,Callable(self,"_racial_target"),Callable(self,"_line_of_sight"),primary)
+		if hits.is_empty():return false
+	cancel_charge()
+	_player.mana-=int(spec.cost)
+	state.classCooldowns[id]=float(spec.delay)
+	state.cooldowns.skill=1.0
+	if shape=="self":
+		if mods.has("guard"):state.cooldowns.guard=maxf(state.cooldowns.guard,float(mods.guard))
+		if mods.has("evade"):state.cooldowns.evade=maxf(state.cooldowns.evade,float(mods.evade))
+		if mods.has("heal"):_player.hp=mini(_player.maxHp,_player.hp+maxi(1,roundi(_player.maxHp*float(mods.heal))))
+		_effect("heal",_player,spec.name)
+		state.effects[-1].visualSpell=str(spec.element)
+		state.effects[-1].visualSpellId=id
+		return true
+	state.cooldowns.combat=maxf(state.cooldowns.combat,4.0)
+	if aim!=origin:_face(_player,aim)
+	var center:Vector2i=origin if shape=="self_circle" else aim
+	state.effects.append({"kind":"rune_burst","element":spec.element,"x":center.x,"y":center.y,"originX":origin.x,"originY":origin.y,"ttl":0.5,"area":int(spec.radius),"text":"","visualSpellId":id})
+	_tag_motion(state.effects[-1],"hero","shot" if class_id=="scout" else ("cast" if class_id=="mystic" else "strike"),_player,{"x":center.x,"y":center.y})
+	var map_id:String=state.mapId
+	for i in hits.size():
+		if state.mapId!=map_id or state.notice!=null:break
+		var foe:Dictionary=hits[i]
+		if not _racial_target(foe):continue
+		var fraction:float=float(foe.hp)/maxf(1.0,float(foe.maxHp))
+		var factor:float=VocationCombat.damage_factor(spec,i,fraction)
+		var raw:int=maxi(1,roundi(_player.attack*factor+4.0))
+		if mods.has("slow"):foe.slow=maxf(float(foe.slow),float(mods.slow)*Biomes.control_factor(foe))
+		if mods.has("stun"):_stun_enemy(foe,float(mods.stun))
+		var dealt:int=_element_hit(foe,raw,"skill",str(spec.element),true,i==0)
+		if i==0 and mods.has("leech") and dealt>0 and state.mapId==map_id and state.notice==null:
+			_player.hp=mini(_player.maxHp,_player.hp+roundi(dealt*float(mods.leech)))
+	return true
+
 
 func skill() -> bool:
 	return cast_skill(_player.get("selectedSkill","basic")) if not state.is_empty() else false

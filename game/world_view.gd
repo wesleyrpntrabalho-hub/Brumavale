@@ -1285,7 +1285,8 @@ func _draw_atlas(atlas: Texture2D, foot: Vector2, column: int, row: int, tint :=
 	var stretch:Vector2=pose.get("scale",Vector2.ONE)*magnify
 	var body_foot:Vector2=foot+Vector2(pose.get("offset",Vector2.ZERO))
 	var mirrored:bool=bool(pose.get("mirror",false))
-	var destination := Rect2(body_foot - Vector2(24,35)*stretch, Vector2(48,48)*stretch)
+	var size:Vector2=(Vector2(48,48)*stretch).round()
+	var destination := Rect2(body_foot - size*Vector2(.5,35.0/48.0),size)
 	if mirrored:
 		_overlay.draw_set_transform(body_foot,0,Vector2(-1,1))
 		destination.position-=body_foot
@@ -1360,10 +1361,13 @@ func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: in
 	var stretch:Vector2=pose.get("scale",Vector2.ONE)*form_scale
 	var body_foot:Vector2=foot+Vector2(pose.get("offset",Vector2.ZERO))
 	var size:=Vector2(46,46)*ACTOR_SCALE*HeroArt.height_factor(str(appearance.get("race","human"))) if modern else Vector2(24,28)
-	size*=stretch
+	size=(size*stretch).round()
 	var destination:=Rect2(body_foot-Vector2(size.x*.5,size.y*.965),size)
-	for outline in ([Vector2(0,.75)] if _safe_rendering else [Vector2(-0.75,0),Vector2(0.75,0),Vector2(0,0.75)]):
-		_overlay.draw_texture_rect(texture,Rect2(destination.position+outline,destination.size),false,Color("#152129"))
+	# Avoid an unanimated duplicate silhouette during articulated attacks.
+	var moving_limbs:bool=Vector2(pose.get("torso",Vector2.ZERO)).length_squared()+Vector2(pose.get("grip",Vector2.ZERO)).length_squared()+Vector2(pose.get("off_grip",Vector2.ZERO)).length_squared()>=.04
+	if not modern or not moving_limbs:
+		for outline in ([Vector2(0,1)] if _safe_rendering else [Vector2(-1,0),Vector2(1,0),Vector2(0,1)]):
+			_overlay.draw_texture_rect(texture,Rect2(destination.position+outline,destination.size),false,Color("#152129"))
 	var tint:=Color.WHITE.lerp(Color("#ff9b84"),float(pose.get("flash",0)))
 	if modern:_draw_hero_layers(texture,destination,tint,appearance,facing,clampi(frame,0,2),pose,form_scale)
 	else:_overlay.draw_texture_rect(texture,destination,false,tint)
@@ -1372,7 +1376,7 @@ func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: in
 func _draw_mine_creature(foot:Vector2,row:int,frame:int,tint:Color,pose:Dictionary)->void:
 	var region:Rect2=ArtDirection.CREATURE_RECTS[row*4+clampi(frame,0,3)]
 	var limit:Vector2=ArtDirection.CREATURE_SIZES[row]
-	var size:Vector2=region.size*minf(limit.x/region.size.x,limit.y/region.size.y)*Vector2(pose.get("scale",Vector2.ONE))
+	var size:Vector2=(region.size*minf(limit.x/region.size.x,limit.y/region.size.y)*Vector2(pose.get("scale",Vector2.ONE))*CREATURE_SCALE).round()
 	var body:=foot+Vector2(pose.get("offset",Vector2.ZERO))
 	var rect:=Rect2(body-Vector2(size.x*.5,size.y*.96),size)
 	if bool(pose.get("mirror",false)):
@@ -1392,7 +1396,7 @@ func _draw_regional_enemy(foot:Vector2,kind:String,boss:bool,tint:Color,pose:Dic
 		var limit:Vector2=ArtDirection.CREATURE_SIZES[mine_index]
 		base_size=Vector2.ONE*maxf(limit.x,limit.y)
 	base_size*=CREATURE_SCALE if not boss else 0.88
-	var size:=base_size*stretch
+	var size:Vector2=(base_size*stretch).round()
 	var body:=foot+Vector2(pose.get("offset",Vector2.ZERO))
 	var rect:=Rect2(body-Vector2(size.x*.5,size.y*.96),size)
 	var mirrored:bool=pose.get("mirror",false)
@@ -1403,7 +1407,7 @@ func _draw_regional_enemy(foot:Vector2,kind:String,boss:bool,tint:Color,pose:Dic
 	if drawn.has_area() and drawn_texture!=null:
 		# Fallen drawing is already anatomically collapsed; don't squash it again.
 		if fallen:
-			size=base_size
+			size=base_size.round()
 			rect=Rect2((Vector2.ZERO if mirrored else body)-Vector2(size.x*.5,size.y*.96),size)
 		var active:=float(pose.get("progress",1))<.88 or float(pose.get("gesture",0))>.12
 		if redesigned or fallen or (_safe_rendering and not active):
@@ -1471,6 +1475,7 @@ func _draw_detailed_npc(foot:Vector2,npc:Dictionary,appearance:Dictionary,pose:D
 	elif race=="troll":size*=1.12
 	var body_type:String=str(appearance.get("bodyType","1"))
 	size.x*=.92 if body_type=="0" else (1.08 if body_type=="2" else 1.0)
+	size=size.round()
 	var body:Vector2=foot+Vector2(pose.get("offset",Vector2.ZERO))
 	var rect:=Rect2(body-Vector2(size.x*.5,size.y*.97),size)
 	_shadow(foot,7.0)
@@ -2289,7 +2294,7 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0,pos
 # The grip stays attached to the painted hand even during an attack.
 func _hero_hand_offset(appearance:Dictionary,facing:String,frame:int,offhand:bool,scale:Vector2,pose:Dictionary,form_scale:float)->Vector2:
 	var cell:=HeroArt.hand_pixel(appearance,facing,frame,offhand)/112.0
-	var size:=Vector2(46,46)*ACTOR_SCALE*scale
+	var size:Vector2=(Vector2(46,46)*ACTOR_SCALE*scale).round()
 	return (cell-Vector2(.5,.965))*size+HeroArt.articulated_offset(appearance,facing,frame,cell,pose)*form_scale
 
 func _draw_new_monster(foot: Vector2, spec: Dictionary, boss: bool, frame: int) -> void:

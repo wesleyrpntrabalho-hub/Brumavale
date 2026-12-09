@@ -1,0 +1,29 @@
+name: Pacote 3 save and appearance validation
+on:
+  push:
+    branches: [dev/pacote-3]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pacote3-validation
+  cancel-in-progress: true
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install matching Godot
+        run: |
+          curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install -m755 /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Verify independent save slots and character customization
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit
+          for test in tests/test_save_slots.gd tests/test_customization.gd tests/test_touch_scroll.gd tests/test_cultural_identity.gd; do
+            XDG_DATA_HOME="$(mktemp -d)" timeout 180 godot --headless --script "$test" 2>&1 | tee /tmp/test.log
+            if grep -E 'SCRIPT ERROR|Parse Error|Failed loading resource' /tmp/test.log; then exit 1; fi
+          done

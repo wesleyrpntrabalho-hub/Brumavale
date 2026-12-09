@@ -95,7 +95,6 @@ func _ready() -> void:
 		get_viewport().size_changed.connect(_fit_android_ui)
 		_fit_android_ui.call_deferred()
 	_build_dialogs()
-	_has_save = _has_valid_save()
 	_show_save_menu("Sessão interrompida. Áudio temporariamente desligado." if _recovered_session else "")
 	ui.show_title()
 	_boot_pending = not OS.has_feature("editor") and FileAccess.file_exists(BOOT_PENDING)
@@ -781,7 +780,7 @@ func _slot_paths()->Array[String]:
 	var first:String=_slot_root if not _slot_root.is_empty() else save_path
 	var paths:Array[String]=[]
 	if first in SLOT_PATHS:paths.assign(SLOT_PATHS)
-	else:paths.assign([first,first.get_basename()+"-2.json"])
+	else:paths.assign([first,first+"-slot2.json"])
 	return paths
 
 func _slot_has_files(path:String)->bool:
@@ -796,13 +795,14 @@ func _slot_info(path:String)->Dictionary:
 		var data:Variant=_read_save(path+suffix)
 		if data!=null and validator.restore(data):
 			var p:Dictionary=validator.state.player
-			return {"occupied":true,"valid":true,"name":str(p.avatar.name),"race":str(p.avatar.race),"classId":str(p.avatar.classId),"level":int(p.level)}
+			return {"occupied":true,"valid":true,"trusted":suffix.is_empty(),"name":str(p.avatar.name),"race":str(p.avatar.race),"classId":str(p.avatar.classId),"level":int(p.level)}
 	return {"occupied":_slot_has_files(path),"valid":false}
 
 func _show_save_menu(message:String="")->void:
-	_has_save=_has_valid_save()
 	var slots:Array=[]
 	for path in _slot_paths():slots.append(_slot_info(path))
+	_has_save=bool(slots[_active_slot].get("valid",false))
+	_primary_trusted=bool(slots[_active_slot].get("trusted",false))
 	ui.set_save_slots(slots,_active_slot)
 	ui.show_menu(_has_save,message)
 

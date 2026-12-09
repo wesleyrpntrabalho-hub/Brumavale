@@ -18,6 +18,9 @@ func _run()->void:
 	var payload:Dictionary=N._wire_avatar({"name":"Host","classId":"guardian","vocationMode":true})
 	check(payload.vocationMode=="true" and payload.values().all(func(v):return v is String),"relay-compatible vocation flag")
 	check(N._wire_avatar({"name":"Legacy","vocationMode":false}).vocationMode=="false","legacy wire flag")
+	check(N._vocation_flag("true") and not N._vocation_flag("false"),"decode real relay strings")
+	check(N._vocation_flag(true) and not N._vocation_flag(false),"decode LAN booleans")
+	check(not N._vocation_flag(1) and not N._vocation_flag(null),"reject invalid flag types")
 	var n:=N.new()
 	n._model=m
 	var hero:Dictionary=m.state.player.duplicate(true)

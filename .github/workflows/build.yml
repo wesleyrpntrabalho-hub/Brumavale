@@ -165,6 +165,7 @@ jobs:
         run: |
           python -m pip install pillow
           bash tools/run_visual_audit.sh
+          AUDIT_OUT="$PWD/audit/vocation-gallery" LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s "-screen 0 1280x900x24" godot --audio-driver Dummy --rendering-method gl_compatibility --script tests/render_vocation_gallery.gd
       - name: Preserve visual review evidence
         if: always()
         uses: actions/upload-artifact@v4

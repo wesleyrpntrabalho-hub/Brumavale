@@ -4,7 +4,9 @@ const ICONS=preload("res://assets/ui/vocation_skill_icons.webp")
 const AREAS=preload("res://assets/ui/vocation_area_frames.webp")
 const RACES=["human","sylvan","forgekin","veiled","tideborn","astral","orc","goblin","troll","undead","dragonkin","demon"]
 const CLASSES=["guardian","scout","mystic"]
+static var _icons:Dictionary={}
 static func icon(id:String)->AtlasTexture:
+	if _icons.has(id):return _icons[id]
 	var parts:PackedStringArray=id.split("_")
 	if parts.size()!=4 or parts[0]!="vocation":return null
 	var race:int=RACES.find(parts[1])
@@ -15,6 +17,7 @@ static func icon(id:String)->AtlasTexture:
 	texture.atlas=ICONS
 	texture.region=Rect2((cls*5+rank)*32,race*32,32,32)
 	texture.filter_clip=true
+	_icons[id]=texture
 	return texture
 static func draw_area(canvas:CanvasItem,center:Vector2,id:String,age:float,size:float)->void:
 	var parts:PackedStringArray=id.split("_")
@@ -79,13 +82,13 @@ static func draw_signature(canvas:CanvasItem,id:String,source:Vector2,target:Vec
 			var q:Vector2=p+Vector2.from_angle(a+.6)*4-Vector2(0,rank)
 			canvas.draw_line(p,q,ink,2)
 			canvas.draw_rect(Rect2(q.round(),Vector2(2,2)),shine)
-	elif spec.class=="scout":
+	elif str(spec.get("class",""))=="scout":
 		var arrows:int=mini(n,rank) if spec.shape in ["cone","line","target_circle"] else 1
 		for k in arrows:
 			var p:Vector2=head+side*(k-(arrows-1)*.5)*5
 			canvas.draw_line(p-d*(6+rank*2),p,ink,2)
 			canvas.draw_colored_polygon(PackedVector2Array([p+d*3,p-d*2+side*2,p-d*2-side*2]),shine)
-	elif spec.class=="guardian":
+	elif str(spec.get("class",""))=="guardian":
 		for k in range(1+int(rank/2)):
 			var angle:float=d.angle()-.9+t*1.8+k*.18
 			canvas.draw_arc(target,extent+k*2,angle-.7,angle+.7,12,ink,2)

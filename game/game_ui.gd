@@ -77,7 +77,7 @@ const PALETTES := [
 	["eyes", "OLHOS", [["#b5c9b5","Verdes"],["#96b6dd","Azuis"],["#c9a063","Âmbar"],["#725045","Castanhos"],["#dcb0e5","Lilás"],["#d4dadc","Cinza"]]],
 ]
 
-const APPEARANCE_CHOICES := {"hairStyle":[["classic","Clássico"],["cropped","Curto"],["long","Longo"],["braid","Trançado"],["bald","Raspado"],["tied","Preso"],["crest","Crista"],["shaved","Laterais raspadas"]],"detail":[["none","Sem adorno"],["beard","Barba"],["scar","Cicatriz"],["circlet","Diadema"],["cloak","Manto"],["earring","Brinco"],["mark","Pintura facial"],["brooch","Broche"]],"silhouette":[["rugged","Viajante"],["graceful","Andarilha"]],"trimStyle":[["plain","Liso"],["embroidered","Bordado"],["contrast","Faixas contrastantes"]]}
+const APPEARANCE_CHOICES := {"hairStyle":[["classic","Clássico"],["cropped","Curto"],["long","Longo"],["braid","Trançado"],["bald","Raspado"],["tied","Preso"],["crest","Crista"],["shaved","Laterais raspadas"]],"detail":[["none","Sem adorno"],["beard","Barba"],["scar","Cicatriz"],["circlet","Diadema"],["cloak","Manto"],["earring","Brinco"],["mark","Pintura facial"],["brooch","Broche"]],"silhouette":[["rugged","Corte reto"],["graceful","Corte bordado"]],"trimStyle":[["plain","Liso"],["embroidered","Bordado"],["contrast","Faixas contrastantes"]]}
 const STYLE_LABELS={"hairStyle":"PENTEADO / CRISTA","detail":"DETALHE","silhouette":"MODELO DE VESTE","trimStyle":"ACABAMENTO"}
 var _style_options: Dictionary = {}
 var _custom_pickers:Dictionary={}
@@ -218,7 +218,7 @@ func _process(delta: float) -> void:
 
 func show_menu(has_save: bool, message: String = "") -> void:
 	_front_continue.visible = has_save
-	_front_status.text = message if not message.is_empty() else "Sua jornada começa aqui."
+	_front_status.text = message if not message.is_empty() else ("Save %d selecionado · %s"%[_selected_save_slot+1,"Aventura disponível" if has_save else "Nova aventura"])
 	_message.text = message
 	_message.visible = not message.is_empty()
 	_close_panel()
@@ -239,7 +239,7 @@ func set_save_slots(slots:Array,index:int)->void:
 		elif info.get("occupied",false):label="Recuperação"
 		_slot_buttons[i].text="Save %d\n%s"%[i+1,label]
 		_slot_buttons[i].set_pressed_no_signal(i==index)
-		_slot_buttons[i].tooltip_text=label
+		_slot_buttons[i].tooltip_text=label+(" · "+str(info.get("race",""))+" · "+str(info.get("classId","")) if info.get("valid",false) else "")
 
 func show_title() -> void:
 	_menu_stage="title"
@@ -2669,6 +2669,15 @@ func _render_appearance(p: Dictionary) -> void:
 	preview.custom_minimum_size=Vector2(100,112)
 	_panel_body.add_child(preview)
 	_set_portrait(preview,p.avatar)
+	var models:=_entry_body(_panel_body)
+	models.add_child(_label("Modelo corporal",15,GOLD,true))
+	var model_row:=_box_row(6)
+	models.add_child(model_row)
+	for entry in [["male","Masculino"],["female","Feminino"]]:
+		var button:=_button(entry[1],_command.bind("customize",{"key":"gender","value":entry[0]}),38)
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		button.disabled=not _town_here() or p.avatar.get("gender","legacy")==entry[0]
+		model_row.add_child(button)
 	for key in APPEARANCE_CHOICES:
 		var card:=_entry_body(_panel_body)
 		card.add_child(_label(STYLE_LABELS[key],15,GOLD,true))

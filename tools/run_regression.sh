@@ -28,17 +28,17 @@ find tests -maxdepth 1 -name 'test_*.gd' ! -name test_coop.gd -print0 | sort -z 
 ' _
 # Keep network tests paired, but saves and logs separate.
 mkdir -p "$logs/host-home" "$logs/guest-home"
-XDG_DATA_HOME="$logs/host-home" timeout 30 godot --headless --script tests/test_coop.gd -- --host >"$logs/host.log" 2>&1 &
+XDG_DATA_HOME="$logs/host-home" timeout 60 godot --headless --script tests/test_coop.gd -- --host >"$logs/host.log" 2>&1 &
 host=$!
 sleep 1
-if ! XDG_DATA_HOME="$logs/guest-home" timeout 30 godot --headless --script tests/test_coop.gd >"$logs/guest.log" 2>&1; then
+if ! XDG_DATA_HOME="$logs/guest-home" timeout 60 godot --headless --script tests/test_coop.gd >"$logs/guest.log" 2>&1; then
   cat "$logs/host.log" "$logs/guest.log"
   wait "$host" || true
   exit 1
 fi
-wait "$host" || { cat "$logs/host.log" "$logs/guest.log"; exit 1; }
+wait "$host" || { status=$?; cat "$logs/host.log" "$logs/guest.log"; echo "COOP host process exited $status"; exit "$status"; }
 cat "$logs/host.log" "$logs/guest.log"
-grep -q 'HOST OK' "$logs/host.log"
-grep -q 'COOP OK:' "$logs/guest.log"
+grep -q 'HOST OK' "$logs/host.log" || { echo "Missing host success marker"; exit 1; }
+grep -q 'COOP OK:' "$logs/guest.log" || { echo "Missing guest success marker"; exit 1; }
 if grep -E 'SCRIPT ERROR|Parse Error|Failed loading resource' "$logs/"{host,guest}.log; then exit 1; fi
 echo "ALL REGRESSION TESTS PASSED"

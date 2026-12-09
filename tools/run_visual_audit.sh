@@ -17,8 +17,8 @@ capture() {
     export AUDIT_OUT="$out/captures/$label"
     export XDG_DATA_HOME="$(mktemp -d)"
     mkdir -p "$AUDIT_OUT"
-    godot --headless --editor --import --quit > "$AUDIT_OUT/import.log" 2>&1
-    LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s "-screen 0 1280x900x24" godot --audio-driver Dummy --rendering-method gl_compatibility --script tests/render_visual_audit.gd > "$AUDIT_OUT/render.log" 2>&1
+    godot --headless --editor --import --quit > "$AUDIT_OUT/import.log" 2>&1 || exit $?
+    LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s "-screen 0 1280x900x24" godot --audio-driver Dummy --rendering-method gl_compatibility --script tests/render_visual_audit.gd > "$AUDIT_OUT/render.log" 2>&1 || exit $?
     if grep -E "SCRIPT ERROR|Parse Error|Failed loading resource" "$AUDIT_OUT/render.log"; then exit 1; fi
     rm -rf "$XDG_DATA_HOME"
   ) || { cat "$out/captures/$label/"*.log; git worktree remove --force "$work"; return 1; }
@@ -30,7 +30,7 @@ python tools/visual_audit.py compare "$out/captures/baseline" "$out/captures/can
 cp "$out/current/report.json" "$out/report.json"
 # Initial retrospective: replay the identical fixture on the four prior
 # graphical releases plus their predecessor. Never use old marketing images.
-if git diff-tree --no-commit-id --name-only -r HEAD | grep -Fxq tools/visual_audit.py; then
+if [ "$baseline" = content-91 ]; then
   for tag in content-83 content-87 content-88 content-90 content-91; do
     if [ "$tag" = "$baseline" ]; then
       cp -a "$out/captures/baseline" "$out/captures/$tag"

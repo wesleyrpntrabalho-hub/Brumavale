@@ -4,6 +4,12 @@ on:
     branches: [main]
     paths:
       - 'game/**'
+      - 'assets/**'
+      - 'tests/render_visual_audit.gd'
+      - 'tools/run_visual_audit.sh'
+      - 'tools/visual_audit.py'
+      - 'tools/run_regression.sh'
+      - '.github/workflows/build.yml'
       - 'server/**'
       - 'boot/**'
       - 'project.godot'

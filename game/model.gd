@@ -206,6 +206,7 @@ func tick(seconds: float) -> void:
 		_prune_enemy_minions(0.0)
 		_tick_racial_companions(dt)
 		if state.mapId==active_map and state.notice==null:_tick_vocation_zones(dt)
+		if state.mapId==active_map and state.notice==null:_tick_vocation_objects(dt)
 		if state.mapId==active_map and state.notice==null: _tick_ally(dt)
 
 
@@ -454,10 +455,19 @@ func cast_vocation_skill(id:String)->bool:
 	var shape:String=str(spec.shape)
 	var summon_spec:Dictionary=_vocation_summon_spec(behavior)
 	var dash_cell:Vector2i=NO_TILE
+	var special_cell:Vector2i=NO_TILE
 	if shape=="self":
 		if mods.has("heal") and _player.hp>=_player.maxHp:return false
 		if not summon_spec.is_empty():
-			if not _can_summon(_player,"host"):return false
+			if not _can_summon(_player,"host") or _vocation_summon_cells(_player).size()<int(summon_spec.get("count",1)):return false
+		elif behavior in ["wall","teleport"]:
+			if _town():return false
+			var forward:Vector2i={"up":Vector2i.UP,"down":Vector2i.DOWN,"left":Vector2i.LEFT,"right":Vector2i.RIGHT}.get(_player.facing,Vector2i.DOWN)
+			for distance in range(1,2 if behavior=="wall" else 4):
+				var next:Vector2i=origin+forward*distance
+				if not _vocation_safe_cell(next):break
+				special_cell=next
+			if special_cell==NO_TILE:return false
 		elif behavior=="form":
 			if _town() or float(state.cooldowns.get("formReady",0))>0:return false
 		elif behavior=="sacrifice":
@@ -476,6 +486,8 @@ func cast_vocation_skill(id:String)->bool:
 		hits=VocationCombat.targets(spec,origin,aim,state.enemies,Callable(self,"_racial_target"),Callable(self,"_line_of_sight"),primary)
 		if hits.is_empty():return false
 		if behavior=="possess" and not _can_possess(hits[0],"host"):return false
+		if behavior=="spectral_volley":
+			if not _can_summon(_player,"host") or _vocation_summon_cells(_player).size()<2:return false
 		if behavior in ["dash","root_dash","dash_push"]:
 			dash_cell=_vocation_dash_cell(origin,aim)
 			if dash_cell==NO_TILE:return false
@@ -486,7 +498,21 @@ func cast_vocation_skill(id:String)->bool:
 	if shape=="self":
 		if not summon_spec.is_empty():
 			_summon(_player,"host",summon_spec)
+			if int(summon_spec.get("count",1))>1:_summon(_player,"host",summon_spec,"host:2")
 			state.effects[-1].visualSpellId=id
+			return true
+		if behavior=="wall":
+			state.vocationWalls=[{"x":special_cell.x,"y":special_cell.y,"left":4.0}]
+			_effect("skill",{"x":special_cell.x,"y":special_cell.y},"Muralha")
+			return true
+		if behavior=="teleport":
+			_clear_motion()
+			_player.x=special_cell.x
+			_player.y=special_cell.y
+			_discover()
+			_check_rescue_return()
+			_effect("heal",_player,"Teletransporte")
+			state.effects[-1].visualSpell="light"
 			return true
 		if behavior=="form":
 			state.cooldowns.form=8.0
@@ -507,6 +533,14 @@ func cast_vocation_skill(id:String)->bool:
 		state.effects[-1].visualSpellId=id
 		return true
 	state.cooldowns.combat=maxf(state.cooldowns.combat,4.0)
+	if behavior=="trap":
+		state.vocationTraps=[{"x":aim.x,"y":aim.y,"left":6.0,"arm":.35,"damage":maxi(1,roundi(_player.attack*float(spec.factor))),"id":id}]
+		_effect("skill",{"x":aim.x,"y":aim.y},"Armadilha")
+		return true
+	if behavior=="spectral_volley":
+		var archer:Dictionary={"name":"Arqueiro espectral","duration":5.0,"factor":.22,"race":"undead","element":"shadow","range":4,"classId":"scout"}
+		_summon(_player,"host",archer)
+		_summon(_player,"host",archer,"host:2")
 	if behavior=="possess":
 		_possess(hits[0],"host",6.0,_player.attack)
 		state.effects[-1].visualSpellId=id
@@ -536,7 +570,7 @@ func cast_vocation_skill(id:String)->bool:
 		var factor:float=VocationCombat.damage_factor(spec,i,fraction)
 		var raw:int=maxi(1,roundi((_player.attack*factor+4.0)*(1.12 if float(state.cooldowns.get("vocationRage",0))>0 else 1.0)))
 		if behavior=="charged" and _distance(origin,_point(foe))>=4:raw=roundi(raw*1.12)
-		if behavior in ["zone","gravity_zone","storm"]:raw=roundi(raw*.70)
+		if behavior in ["zone","gravity_zone","storm","spectral_volley"]:raw=roundi(raw*.70)
 		if behavior=="pierce" and Biomes.control_factor(foe)<1.0:raw=roundi(raw*1.08)
 		if float(_vocation_marks.get(str(foe.id),0))>float(state.time):
 			raw=roundi(raw*1.10)
@@ -585,12 +619,41 @@ func _tick_vocation_zones(dt:float)->void:
 func _vocation_summon_spec(behavior:String)->Dictionary:
 	match behavior:
 		"summon_skeleton":return {"name":"Esqueleto invocado","duration":12.0,"factor":.45,"race":"undead","element":"shadow"}
+		"summon_army":return {"name":"Soldado dos mortos","duration":15.0,"factor":.38,"race":"undead","element":"shadow","count":2}
 		"summon_wood":return {"name":"Guardião da floresta","duration":12.0,"factor":.48,"race":"sylvan","element":"earth"}
 		"summon_golem":return {"name":"Golem de granito","duration":14.0,"factor":.52,"race":"forgekin","element":"earth"}
 		"summon_clone":return {"name":"Clone da penumbra","duration":8.0,"factor":.38,"race":"veiled","element":"shadow"}
 		"summon_machine":return {"name":"Autômato","duration":12.0,"factor":.45,"race":"goblin","element":"physical"}
 		"summon_infernal":return {"name":"Lacaio infernal","duration":12.0,"factor":.48,"race":"demon","element":"fire"}
 		_:return {}
+
+func _tick_vocation_objects(dt:float)->void:
+	var map_id:String=state.mapId
+	for wall in state.get("vocationWalls",[]).duplicate():
+		wall.left=float(wall.left)-dt
+		if wall.left<=0:state.vocationWalls.erase(wall)
+	for trap in state.get("vocationTraps",[]).duplicate():
+		trap.left=float(trap.left)-dt
+		trap.arm=maxf(0.0,float(trap.arm)-dt)
+		if trap.left<=0:
+			state.vocationTraps.erase(trap)
+			continue
+		if trap.arm>0:continue
+		for foe in state.enemies.duplicate():
+			if not _racial_target(foe) or _point(foe)!=_point(trap):continue
+			state.vocationTraps.erase(trap)
+			_stun_enemy(foe,.8)
+			_effect("skill",foe,"Armadilha ativada")
+			_element_hit(foe,int(trap.damage),"skill","physical",false,false)
+			if state.mapId!=map_id or state.notice!=null:return
+			break
+
+func _vocation_summon_cells(hero:Dictionary)->Array[Vector2i]:
+	var cells:Array[Vector2i]=[]
+	for d in DIRECTIONS:
+		var cell:Vector2i=_point(hero)+d
+		if _vocation_safe_cell(cell):cells.append(cell)
+	return cells
 
 func _vocation_safe_cell(cell:Vector2i,ignore:String="")->bool:
 	if not _walkable(cell) or _occupied(cell,ignore):return false
@@ -1087,7 +1150,7 @@ func _load_state(saved: Dictionary) -> void:
 	_next_loot_id = saved.nextLootId
 	state = {
 		"mapId": saved.mapId, "player": _player, "quest": _quest,
-		"time": 0.0, "effects": [], "notice": null, "path": [], "targetId": null, "classCooldowns":{}, "summons":{}, "possessions":{},
+		"time": 0.0, "effects": [], "notice": null, "path": [], "targetId": null, "classCooldowns":{}, "summons":{}, "possessions":{}, "vocationWalls":[], "vocationTraps":[],
 		"log": saved.log, "cooldowns": {"attack": 0.0, "skill": 0.0,"advanced":0.0,"dodge":0.0,"guard":0.0,"evade":0.0,"healthPotion":0.0,"manaPotion":0.0,"combat":0.0,"rune":0.0,"antidote":0.0,"weaponTrait":0.0},
 		"enemies": _worlds[saved.mapId].enemies, "loot": _worlds[saved.mapId].loot,
 	}
@@ -1219,6 +1282,8 @@ func _migrate_minions(map:Dictionary,world:Variant)->bool:
 
 
 func _walkable(point: Vector2i) -> bool:
+	for wall in state.get("vocationWalls",[]):
+		if float(wall.left)>0 and _point(wall)==point:return false
 	return _walkable_on(_terrain, point)
 
 
@@ -1503,6 +1568,8 @@ func _destination(id: String, spawn: Dictionary) -> void:
 		_trial_enemy={}
 	state.summons.clear()
 	state.possessions.clear()
+	state.vocationWalls=[]
+	state.vocationTraps=[]
 	_vocation_marks.clear()
 	_vocation_zones.clear()
 	state.cooldowns.vocationRage=0.0
@@ -5289,27 +5356,29 @@ func _possess(enemy:Dictionary,owner:String,duration:float,attack:int)->void:
 	_record("Possessão: "+str(Content.ENEMY_TYPES[enemy.type].name)+" sob domínio por %ds."%duration,"combat")
 
 func _summon_spot(hero:Dictionary)->Vector2i:
-	for d in DIRECTIONS:
-		var p:Vector2i=_point(hero)+d
-		if _walkable(p) and not _occupied(p):return p
-	return Vector2i(-1,-1)
+	var cells:Array[Vector2i]=_vocation_summon_cells(hero)
+	return cells[0] if not cells.is_empty() else NO_TILE
 
 func _can_summon(hero:Dictionary,owner:String)->bool:
-	return not _town() and not state.summons.has(owner) and _summon_spot(hero)!=Vector2i(-1,-1)
+	return not _town() and not state.summons.values().any(func(s):return s.owner==owner) and _summon_spot(hero)!=NO_TILE
 
-func _summon(hero:Dictionary,owner:String,spec:Dictionary)->void:
+func _summon(hero:Dictionary,owner:String,spec:Dictionary,key:String="")->void:
 	var pos:Vector2i=_summon_spot(hero)
-	state.summons[owner]={"id":"summon:"+owner,"owner":owner,"x":pos.x,"y":pos.y,"facing":"down","left":spec.duration,"wait":0.0,"move":0.0,"damage":maxi(2,roundi(hero.attack*float(spec.factor))+3),"avatar":{"name":spec.name,"race":"undead","classId":"guardian","skin":"#c5c5b9","hair":"#58515e","tunic":"#51485a","eyes":"#a8cfff","heritage":"0","bodyType":"0"}}
+	if pos==NO_TILE:return
+	var slot:String=owner if key.is_empty() else key
+	state.summons[slot]={"id":"summon:"+slot,"owner":owner,"x":pos.x,"y":pos.y,"facing":"down","left":spec.duration,"wait":0.0,"move":0.0,"damage":maxi(2,roundi(hero.attack*float(spec.factor))+3),"avatar":{"name":spec.name,"race":"undead","classId":"guardian","skin":"#c5c5b9","hair":"#58515e","tunic":"#51485a","eyes":"#a8cfff","heritage":"0","bodyType":"0"}}
 	var summoned_race:String=str(spec.get("race","undead"))
-	state.summons[owner].avatar.race=summoned_race
-	state.summons[owner].element=str(spec.get("element","shadow"))
+	state.summons[slot].avatar.race=summoned_race
+	state.summons[slot].avatar.classId=str(spec.get("classId","guardian"))
+	state.summons[slot].range=int(spec.get("range",1))
+	state.summons[slot].element=str(spec.get("element","shadow"))
 	if summoned_race!="undead":
 		var look:Array=Ancestry.look(summoned_race)
-		state.summons[owner].avatar.skin=look[1][0]
-		state.summons[owner].avatar.hair=look[3]
-		state.summons[owner].avatar.eyes=look[4]
-	_effect("heal",state.summons[owner],"Invocado")
-	state.effects[-1].visualSpell="necromancy" if summoned_race=="undead" else state.summons[owner].element
+		state.summons[slot].avatar.skin=look[1][0]
+		state.summons[slot].avatar.hair=look[3]
+		state.summons[slot].avatar.eyes=look[4]
+	_effect("heal",state.summons[slot],"Invocado")
+	state.effects[-1].visualSpell="necromancy" if summoned_race=="undead" else state.summons[slot].element
 	_record(str(spec.name)+" por %ds."%spec.duration,"combat")
 
 func _racial_owner(owner:String)->Dictionary:
@@ -5342,23 +5411,24 @@ func _tick_racial_companions(dt:float)->void:
 			state.effects.append({"kind":"rune_burst","element":"shadow","x":closest.x,"y":closest.y,"originX":pawn.x,"originY":pawn.y,"ttl":0.35,"area":0,"text":""})
 			_element_hit(closest,control.damage,"skill","shadow",false)
 		if state.mapId!=map_id or state.notice!=null:return
-	for owner in state.summons.keys():
-		var summon:Dictionary=state.summons[owner]
+	for slot in state.summons.keys():
+		var summon:Dictionary=state.summons[slot]
+		var owner:String=str(summon.owner)
 		var hero:Dictionary=_racial_owner(owner)
 		summon.left-=dt
 		if summon.left<=0 or hero.is_empty():
-			state.summons.erase(owner)
+			state.summons.erase(slot)
 			continue
 		summon.wait=maxf(0,summon.wait-dt)
 		summon.move=maxf(0,summon.move-dt)
 		var enemy:Dictionary=_find_id(state.enemies,state.targetId if owner=="host" else hero.get("racialTarget"))
 		var chasing:bool=_racial_target(enemy) and _distance(_point(hero),_point(enemy))<=6
-		if chasing and _within_range(_point(summon),_point(enemy),1):
+		if chasing and _within_range(_point(summon),_point(enemy),int(summon.get("range",1))):
 			if summon.wait<=0:
 				summon.wait=1.4
 				_face(summon,_point(enemy))
-				state.effects.append({"kind":"strike","x":enemy.x,"y":enemy.y,"originX":summon.x,"originY":summon.y,"classId":"guardian","ttl":0.25,"text":""})
-				_tag_motion(state.effects[-1],str(summon.id),"strike",summon,enemy)
+				state.effects.append({"kind":"strike","x":enemy.x,"y":enemy.y,"originX":summon.x,"originY":summon.y,"classId":str(summon.avatar.classId),"ttl":0.25,"text":""})
+				_tag_motion(state.effects[-1],str(summon.id),"shot" if summon.avatar.classId=="scout" else "strike",summon,enemy)
 				_element_hit(enemy,summon.damage,"skill",str(summon.get("element","shadow")),false)
 			if state.mapId!=map_id or state.notice!=null:return
 			continue
@@ -5367,7 +5437,7 @@ func _tick_racial_companions(dt:float)->void:
 		var best:Vector2i=_point(summon)
 		for d in DIRECTIONS:
 			var pos:Vector2i=_point(summon)+d
-			if _walkable(pos) and not _occupied(pos) and pos!=_point(hero) and _distance(pos,goal)<_distance(best,goal):best=pos
+			if _vocation_safe_cell(pos) and pos!=_point(hero) and _distance(pos,goal)<_distance(best,goal):best=pos
 		if best!=_point(summon):
 			_face(summon,best)
 			summon.x=best.x

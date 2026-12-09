@@ -50,6 +50,9 @@ static func sample(actor:Dictionary,key:String,now:float,progress:float,stride:i
 	var flash:=0.0
 	var charge:=0.0
 	var gesture:=0.0
+	var torso:=Vector2.ZERO
+	var grip:=Vector2.ZERO
+	var off_grip:=Vector2.ZERO
 	var frame:=1+stride if enemy and stride>0 else stride
 	var action:String=""
 	var weapon:String=""
@@ -179,7 +182,40 @@ static func sample(actor:Dictionary,key:String,now:float,progress:float,stride:i
 		flash=(1.0-age)*.72
 		offset-=facing*sin(age*PI)*1.8
 		squash.y-=sin(age*PI)*.09
+	# Independent upper-body movement, anchored at the feet. Presentation only.
+	if not enemy:
+		if moving:
+			var swing:=sin(progress*PI)*(1.0 if stride==1 else -1.0)
+			torso=facing.orthogonal()*swing*.65+facing*.35*sin(progress*PI)
+			grip=facing*swing*1.2+Vector2(0,-absf(swing)*.7)
+			off_grip=-facing*swing*.9
+		else:
+			torso=Vector2(0,sin(clock*2.9)*.35)
+		if not active.is_empty():
+			var direction:=Vector2(float(active.get("motionDX",facing.x)),float(active.get("motionDY",facing.y))).normalized()
+			if direction==Vector2.ZERO:direction=facing
+			match action:
+				"cast","heal":
+					torso=Vector2(0,-gesture*.8)
+					grip=Vector2(direction.x*gesture*1.3,-gesture*3.0)
+					off_grip=Vector2(-direction.x*gesture,-gesture*1.7)
+				"shot":
+					torso=-direction*gesture*.7
+					grip=-direction*gesture*1.7
+					off_grip=direction*gesture*1.5
+				"dodge":
+					torso=direction*gesture*1.2
+					grip=-direction*gesture
+					off_grip=-direction*gesture
+				_:
+					torso=direction*gesture*.9
+					grip=direction*gesture*(2.4 if weapon in ["spear","greatsword"] else 1.7)
+					off_grip=-direction*gesture*.9
+		if not hit.is_empty():
+			torso-=facing*flash*1.4
+		grip+=torso
+		off_grip+=torso
 	# Quantize to half a logical pixel. No actor can visually cross a cell.
 	offset=offset.limit_length(MAX_OFFSET)
 	offset=(offset*2.0).round()/2.0
-	return {"offset":offset,"scale":squash,"weapon":angle,"flash":flash,"charge":charge,"gesture":gesture,"action":action,"frame":frame,"progress":progress,"facing":facing}
+	return {"offset":offset,"scale":squash,"weapon":angle,"flash":flash,"charge":charge,"gesture":gesture,"action":action,"frame":frame,"progress":progress,"facing":facing,"torso":torso,"grip":grip,"off_grip":off_grip}

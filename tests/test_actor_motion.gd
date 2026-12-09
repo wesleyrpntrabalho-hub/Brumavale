@@ -49,6 +49,11 @@ func _run()->void:
 	world._time+=Motion.TRAVEL_TIME
 	check(world._position("probe",{"x":1,"y":1}).is_equal_approx(Vector2(1,1)),"settles at destination")
 	check(world._position("probe",{"x":20,"y":20})==Vector2(20,20),"teleport snaps")
+	# Independent limb motion must be bounded and directional, not gameplay.
+	var walking_a:=Motion.sample(p,"probe",1.0,.5,1,{})
+	var walking_b:=Motion.sample(p,"probe",1.0,.5,2,{})
+	check(walking_a.grip!=walking_b.grip and walking_a.torso!=walking_b.torso,"alternating shoulder and hand gait")
+	check(Vector2(walking_a.grip).length()<4 and Vector2(walking_b.grip).length()<4,"hand movement bounded")
 	# Actual basic strike, player hit, enemy preparation and release.
 	foe.x=adjacent.x;foe.y=adjacent.y
 	m.state.enemies=[foe]
@@ -65,6 +70,7 @@ func _run()->void:
 	check(strike.gesture>.5 and absf(strike.weapon)>.2 and strike.offset.length()>0,"weapon/body follow-through")
 	check(hit.flash>0 and hit.offset.length()<=Motion.MAX_OFFSET,"damage reaction")
 	check(strike.offset.length()<=Motion.MAX_OFFSET,"motion bounded within cell")
+	check(Vector2(strike.grip).length()>0 and strike.grip!=strike.off_grip,"independent attack hand motion")
 	await process_frame
 	check(JSON.stringify(m.save())==before,"renderer never changes gameplay or saved state")
 	# Healing draws its own cast and leaves actual mana/HP rules intact.

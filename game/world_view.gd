@@ -1308,6 +1308,24 @@ func _identity_marker(foot:Vector2,kind:String,radius:float=7.0)->void:
 	elif kind=="npc":_overlay.draw_circle(mark,1.4,hue)
 	elif kind=="ally":_overlay.draw_rect(Rect2(mark-Vector2.ONE,Vector2(2,2)),hue)
 
+# Shared texture, two connected strips. The upper body moves independently
+# while the boots remain planted; no new textures, nodes or animation clocks.
+func _draw_hero_layers(texture:Texture2D,rect:Rect2,tint:Color,shift:Vector2)->void:
+	if shift.length_squared()<.04:
+		_overlay.draw_texture_rect(texture,rect,false,tint)
+		return
+	for band in 2:
+		var top:=float(band)*.55
+		var bottom:=.55 if band==0 else 1.0
+		var a:=shift
+		var b:=shift if band==0 else Vector2.ZERO
+		var p:=rect.position
+		var w:=rect.size.x
+		var h:=rect.size.y
+		var points:=PackedVector2Array([p+Vector2(0,h*top)+a,p+Vector2(w,h*top)+a,p+Vector2(w,h*bottom)+b,p+Vector2(0,h*bottom)+b])
+		var uv:=PackedVector2Array([Vector2(0,top),Vector2(1,top),Vector2(1,bottom),Vector2(0,bottom)])
+		_overlay.draw_primitive(points,PackedColorArray([tint,tint,tint,tint]),uv,texture)
+
 func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: int, form_scale:float=1.0,pose:Dictionary={},worn:Dictionary={}) -> void:
 	_shadow(foot + Vector2(1, 0), 7.0)
 	var modern:=art_mode!="classic"
@@ -1320,7 +1338,8 @@ func _draw_hero(foot: Vector2, appearance: Dictionary, facing: String, frame: in
 	for outline in ([Vector2(0,.75)] if _safe_rendering else [Vector2(-0.75,0),Vector2(0.75,0),Vector2(0,0.75)]):
 		_overlay.draw_texture_rect(texture,Rect2(destination.position+outline,destination.size),false,Color("#152129"))
 	var tint:=Color.WHITE.lerp(Color("#ff9b84"),float(pose.get("flash",0)))
-	_overlay.draw_texture_rect(texture,destination,false,tint)
+	if modern:_draw_hero_layers(texture,destination,tint,Vector2(pose.get("torso",Vector2.ZERO))*form_scale)
+	else:_overlay.draw_texture_rect(texture,destination,false,tint)
 
 
 func _draw_mine_creature(foot:Vector2,row:int,frame:int,tint:Color,pose:Dictionary)->void:
@@ -2181,9 +2200,9 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0,pos
 	if worn.has("shield") and branch=="sword":
 		var shield_size:Vector2=(Vector2(16,19)*scale) if modern else Vector2(12,14)
 		var shield_hand:Vector2=Vector2(-7.0*side,-21.0+stride)*scale if modern else Vector2(-6*side,-9)
-		_draw_gear_sprite(worn.shield,Rect2(foot+shield_hand-shield_size*.5,shield_size))
+		_draw_gear_sprite(worn.shield,Rect2(foot+shield_hand+(Vector2(pose.get("off_grip",Vector2.ZERO))*form_scale if modern else Vector2.ZERO)-shield_size*.5,shield_size))
 	var color:=GearIdentity.hue(item)
-	var base:Vector2=foot+hand*scale
+	var base:Vector2=foot+hand*scale+(Vector2(pose.get("grip",Vector2.ZERO))*form_scale if modern else Vector2.ZERO)
 	var refinement:int=int(actor.get("refinements",{}).get(weapon_id,0))
 	var rarity:String=item.get("rarity","")
 	var legendary:bool=rarity in ["Lendário","Mítico"]
@@ -2203,7 +2222,7 @@ func _draw_equipment(foot: Vector2, actor: Dictionary,weapon_angle:float=0.0,pos
 		_overlay.draw_rect(Rect2((tip+Vector2(sin(_time*5),-2)).round(),Vector2.ONE),Color(color,.8))
 	_overlay.draw_set_transform(Vector2.ZERO)
 	if branch=="dagger":
-		_overlay.draw_set_transform(foot+Vector2(-hand.x,hand.y)*scale,-angle*.84)
+		_overlay.draw_set_transform(foot+Vector2(-hand.x,hand.y)*scale+(Vector2(pose.get("off_grip",Vector2.ZERO))*form_scale if modern else Vector2.ZERO),-angle*.84)
 		_draw_gear_sprite(weapon_id,Rect2(Vector2(-length*.5,-length*.89),Vector2.ONE*length))
 		_overlay.draw_set_transform(Vector2.ZERO)
 

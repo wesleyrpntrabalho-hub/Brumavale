@@ -39,7 +39,7 @@ func _run()->void:
 		check(m.state.mapId=="village","reaches campaign "+race)
 		check(m.restore(m.save()) and m.state.player.birthplace==city,"origin persisted "+race)
 		m._lose_fight()
-		check(m.state.mapId==city,"respawn at homeland "+race)
+		check(m.state.mapId=="village" and m.state.player.birthplace==city,"rescue stays in nearest town and preserves homeland "+race)
 	check(cities.size()==12 and C.MAPS.size()==48,"12 cities and 48 maps")
 	check(world._dragon_scale("dragon_young")<1 and world._dragon_scale("dragon_drake")>1.5,"dragon sizes distinct")
 	m.start({"name":"Antigo","classId":"guardian"})

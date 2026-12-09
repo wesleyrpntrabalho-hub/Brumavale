@@ -97,6 +97,9 @@ var _front_actions: VBoxContainer
 var _front_title: Label
 var _front_status: Label
 var _front_continue: Button
+var _slot_buttons:Array[Button]=[]
+var _selected_save_slot:int=0
+var _gender_option:OptionButton
 var _splash: Button
 var _prompt: Label
 var _menu_stage := "front"
@@ -104,7 +107,7 @@ var _title_time := 0.0
 
 var avatar_texture_provider: Callable
 
-var _avatar := {"name": "Ari", "race":"human", "heritage":"0", "bodyType":"1", "classId": "guardian", "starterWeapon":"sword", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77", "accent":"#c69a62", "eyes":"#b5c9b5", "hairStyle":"classic", "detail":"none", "silhouette":"rugged", "trimStyle":"plain"}
+var _avatar := {"name": "Ari", "race":"human", "heritage":"0", "bodyType":"1", "gender":"male", "classId": "guardian", "starterWeapon":"sword", "skin": "#c78662", "hair": "#382a29", "tunic": "#4c8a77", "accent":"#c69a62", "eyes":"#b5c9b5", "hairStyle":"classic", "detail":"none", "silhouette":"rugged", "trimStyle":"plain"}
 var _state: Dictionary = {}
 var _class_buttons: Dictionary = {}
 var _race_buttons: Dictionary = {}
@@ -227,6 +230,17 @@ func show_menu(has_save: bool, message: String = "") -> void:
 	_show_front()
 
 
+func set_save_slots(slots:Array,index:int)->void:
+	_selected_save_slot=index
+	for i in range(mini(2,slots.size())):
+		var info:Dictionary=slots[i]
+		var label:String="Vazio"
+		if info.get("valid",false):label=str(info.name).left(18)+" · Nv. "+str(info.level)
+		elif info.get("occupied",false):label="Recuperação"
+		_slot_buttons[i].text="Save %d\n%s"%[i+1,label]
+		_slot_buttons[i].set_pressed_no_signal(i==index)
+		_slot_buttons[i].tooltip_text=label
+
 func show_title() -> void:
 	_menu_stage="title"
 	_editor_scroll.hide()
@@ -250,6 +264,7 @@ func _show_front() -> void:
 
 func _show_creator() -> void:
 	_menu_stage="creator"
+	_start_button.text="Começar no save %d   ✦"%(_selected_save_slot+1)
 	_splash.hide()
 	_front.hide()
 	_editor_scroll.show()
@@ -716,7 +731,14 @@ func _build_menu() -> void:
 	arcane_weapons.add_child(_button("Mago · Cajado",_select_arcane_weapon.bind("staff"),32))
 	arcane_weapons.add_child(_button("Mago · Varinha",_select_arcane_weapon.bind("wand_starter"),32))
 	form.add_child(_wrap("3 · PERSONALIZE SUA APARÊNCIA",13,GOLD))
-	form.add_child(_wrap("Porte, traços e vestes não alteram os atributos.",12,QUIET))
+	form.add_child(_wrap("Modelo corporal, porte, traços e vestes não alteram os atributos.",12,QUIET))
+	_gender_option=OptionButton.new()
+	_gender_option.custom_minimum_size.y=38
+	_gender_option.add_item("Masculino")
+	_gender_option.add_item("Feminino")
+	_gender_option.item_selected.connect(func(index:int):_select_color("gender",["male","female"][index]))
+	form.add_child(_label("MODELO DO PERSONAGEM",11,GOLD))
+	form.add_child(_gender_option)
 	var live:=_box_row(8)
 	form.add_child(live)
 	_appearance_preview=_texture()
@@ -799,6 +821,9 @@ func _build_menu() -> void:
 		picker.custom_minimum_size.y=30
 		picker.color=Color(_avatar[palette[0]])
 		var color_key:String=palette[0]
+		picker.color_changed.connect(func(color:Color):
+			_avatar[color_key]="#"+color.to_html(false)
+			_update_hero_preview())
 		picker.popup_closed.connect(func():_select_color(color_key,"#"+picker.color.to_html(false)))
 		group.add_child(picker)
 		_custom_pickers[color_key]=picker
@@ -863,6 +888,14 @@ func _build_front() -> void:
 	_front.add_child(_prompt)
 	_front_actions=_box_column(6)
 	_front.add_child(_front_actions)
+	var slot_row:=_box_row(6)
+	_front_actions.add_child(slot_row)
+	for i in 2:
+		var slot:=_button("Save %d\nVazio"%(i+1),_command.bind("select_save_slot",i),46)
+		slot.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		slot.toggle_mode=true
+		_slot_buttons.append(slot)
+		slot_row.add_child(slot)
 	_front_continue=_button("Continuar aventura   ›",_command.bind("continue"),42,"GoldButton")
 	_front_actions.add_child(_front_continue)
 	_front_actions.add_child(_button("Nova aventura   ✦",_show_creator,42,"GoldButton"))
@@ -935,6 +968,7 @@ func _turn_portrait(delta:int)->void:
 
 func _update_hero_preview()->void:
 	var preview:=_avatar.duplicate()
+	preview["vocationMode"]=true
 	preview["_previewFacing"]=_preview_facing
 	_set_portrait(_hero_preview,preview)
 	if is_instance_valid(_appearance_preview):_appearance_preview.texture=_hero_preview.texture
@@ -967,18 +1001,25 @@ func _update_creator() -> void:
 		if _skin_option.get_item_metadata(i)==_avatar.skin:_skin_option.select(i)
 	_heritage_option.select(int(_avatar.get("heritage","0")))
 	_body_option.select(int(_avatar.get("bodyType","1")))
+	_gender_option.select(1 if _avatar.get("gender","male")=="female" else 0)
 	_creator_identity.text=Living.RACES[_avatar.race].name+" · "+Lineages.WEAPON_NAMES[_avatar.classId]+"\n"+Content.MAPS[Content.HOMELANDS.city_for(_avatar.race)].name+"\n✧ "+Lineages.tradition(_avatar.race)
-	if _creator_cache_class!=_avatar.classId:
-		_creator_cache_class=_avatar.classId
+	var card_key:String=_avatar.classId+":"+str(_avatar.get("gender","male"))
+	if _creator_cache_class!=card_key:
+		_creator_cache_class=card_key
 		for id in _race_card_art:
 			var look:Array=Ancestry.look(id)
 			var preview:Dictionary={"race":id,"classId":_avatar.classId,"skin":look[1][0],"hair":look[3],"eyes":look[4],"heritage":"0","bodyType":"1","tunic":Living.RACES[id].color,"accent":"#aa9770"}
-			_race_card_art[id].texture=_vocation_portrait(id,_avatar.classId)
+			preview.gender=_avatar.gender
+			preview.vocationMode=true
+			_set_portrait(_race_card_art[id],preview)
 	var portrait_key:=str(_avatar)
 	if _creator_portrait_key!=portrait_key:
 		_creator_portrait_key=portrait_key
 		for id in _class_card_art:
-			_class_card_art[id].texture=_vocation_portrait(_avatar.race,id)
+			var preview:Dictionary=_avatar.duplicate()
+			preview.classId=id
+			preview.vocationMode=true
+			_set_portrait(_class_card_art[id],preview)
 	for key in _style_options:
 		for i in APPEARANCE_CHOICES[key].size():
 			if APPEARANCE_CHOICES[key][i][0]==_avatar[key]: _style_options[key].select(i)
@@ -2476,7 +2517,7 @@ func _layout() -> void:
 	_front_title.add_theme_font_size_override("font_size", 33 if screen.x<390 else (39 if portrait else 48))
 	var front_width:=minf(screen.x-28,440.0)
 	var front_x:float=(screen.x-front_width)*0.5 if portrait else clampf(screen.x*0.075,22.0,100.0)
-	var front_top:=screen.y*0.30 if vertical else 6.0
+	var front_top:=screen.y*0.22 if vertical else 6.0
 	_place(_front,Vector2(front_x,front_top),Vector2(front_width,screen.y-front_top-6.0))
 	_place(_editor_scroll, Vector2(menu_left, menu_top), Vector2(menu_width, maxf(120.0, screen.y - menu_top - 12.0)))
 	_menu_caption.visible = not portrait and _menu_stage=="creator"

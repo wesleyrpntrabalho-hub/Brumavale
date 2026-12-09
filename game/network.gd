@@ -246,7 +246,9 @@ func _online_event(message:String)->void:
 			else:
 				mode="client"
 				status="Conectado · aguardando mundo"
-				_send_online(1,1,JSON.stringify(_avatar).to_utf8_buffer())
+				# Relay protocol 163 requires avatar values to be strings. Keep the
+				# new vocation flag compatible with existing deployed relays.
+				_send_online(1,1,JSON.stringify(_wire_avatar(_avatar)).to_utf8_buffer())
 		"peer_join":
 			var id:=int(event.get("id",0))
 			if mode=="host" and id>1 and _online_peers.size()<3:_online_peers[id]=true
@@ -264,6 +266,13 @@ func _send_online(kind:int,id:int,body:PackedByteArray)->bool:
 	packet.encode_u32(1,id)
 	packet.append_array(body)
 	return _ws.send(packet,WebSocketPeer.WRITE_MODE_BINARY)==OK
+
+static func _wire_avatar(avatar:Dictionary)->Dictionary:
+	var clean:Dictionary={}
+	for key in avatar:
+		if avatar[key] is String:clean[key]=str(avatar[key]).left(64)
+	clean["vocationMode"]="true" if avatar.get("vocationMode",false)==true else "false"
+	return clean
 
 func _online_packet(packet:PackedByteArray)->void:
 	if not _online_ready or packet.size()<=5 or packet.size()>MAX_PACKET:return
@@ -354,7 +363,7 @@ func _add_guest(id:int,avatar:Dictionary)->void:
 	for key in ["name","classId","race","heritage","bodyType","skin","hair","tunic","accent","eyes","hairStyle","detail","silhouette","trimStyle"]:
 		var value=avatar.get(key)
 		if value is String:clean[key]=value.left(64)
-	clean["vocationMode"]=avatar.get("vocationMode",false)==true
+	clean["vocationMode"]=avatar.get("vocationMode",false)==true or avatar.get("vocationMode","")=="true"
 	var hero: Dictionary = _model.state.player.duplicate(true)
 	hero.avatar = _model._normalize_avatar(clean)
 	if hero.avatar.vocationMode:_prepare_guest_vocation(hero)

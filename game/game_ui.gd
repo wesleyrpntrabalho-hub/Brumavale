@@ -3373,10 +3373,10 @@ func _build_rescue_screen()->void:
 	_rescue_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_rescue_image.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	_rescue_screen.add_child(_rescue_image)
-	var path:="res://assets/ui/rescue_vertical.jpg"
-	if ResourceLoader.exists(path):
-		_rescue_image.texture=load(path) as Texture2D
-		_rescue_has_art=_rescue_image.texture!=null
+	# Static dependency: Godot must import and export the approved raster.
+	_rescue_image.texture=preload("res://assets/ui/rescue_vertical.jpg")
+	_rescue_image.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	_rescue_has_art=_rescue_image.texture!=null
 	if not _rescue_has_art:
 		_rescue_image.texture=preload("res://assets/ui/title_vale_vertical.png")
 		_rescue_image.modulate=Color(.45,.43,.40)

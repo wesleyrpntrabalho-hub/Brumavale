@@ -11,6 +11,8 @@ func check(ok:bool,msg:String)->void:
 func _initialize()->void:
 	call_deferred("_run")
 func _run()->void:
+	var art:Texture2D=preload("res://assets/ui/rescue_vertical.jpg")
+	check(art!=null and art.get_width()==480 and art.get_height()==854,"approved portrait artwork is imported")
 	var m:=M.new()
 	m.start({"name":"Resgate","classId":"guardian"})
 	m._destination("cave",C.MAPS.cave.start)

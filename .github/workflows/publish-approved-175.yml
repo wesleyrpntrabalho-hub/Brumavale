@@ -1,0 +1,101 @@
+name: Publish tested owner-authorized Brumavale 1.75.0
+on:
+  workflow_run:
+    workflows: ["Build Brumavale", "Android gameplay smoke"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: brumavale-owner-release-175
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Select exact candidate and successful original builds
+        id: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHA="$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD:assets/ui/rescue_vertical.jpg)" = "79dcf35afcc200818f7ca3c25dd53cec25c19bf8" || exit 0
+          grep -Fx 'config/version="1.75.0"' project.godot || exit 0
+          BASE="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          test "$BASE" = "content-97" || { echo "Baseline changed; do not overwrite an existing or newer release."; exit 0; }
+          BUILD="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$SHA&branch=main&event=push&per_page=50" --jq '[.workflow_runs[] | select(.head_branch=="main" and .conclusion=="success")][0].id // empty')"
+          ANDROID="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-runtime.yml/runs?head_sha=$SHA&branch=main&event=push&per_page=50" --jq '[.workflow_runs[] | select(.head_branch=="main" and .conclusion=="success")][0].id // empty')"
+          if [ -z "$BUILD" ] || [ -z "$ANDROID" ]; then
+            echo "Not yet eligible: both exact-candidate tests must pass." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          for run in "$BUILD" "$ANDROID"; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$SHA" '.head_sha==$sha and .head_branch=="main" and .conclusion=="success" and .event=="push"'
+          done
+          NUMBER="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" --jq .run_number)"
+          REV="$((NUMBER+2))"
+          test "$REV" -gt 97
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "android=$ANDROID" >> "$GITHUB_OUTPUT"
+          echo "revision=$REV" >> "$GITHUB_OUTPUT"
+          echo "eligible=true" >> "$GITHUB_OUTPUT"
+      - name: Verify exact tested package and visual evidence
+        if: steps.candidate.outputs.eligible == 'true'
+        env:
+          SHA: ${{ steps.candidate.outputs.sha }}
+          BUILD: ${{ steps.candidate.outputs.build }}
+          ANDROID: ${{ steps.candidate.outputs.android }}
+          REV: ${{ steps.candidate.outputs.revision }}
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD" --name "Brumavale-release-$REV" --dir package
+          gh run download "$BUILD" --name "visual-review-$BUILD" --dir reviewed
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib
+          root=pathlib.Path("package")
+          for name in ("Brumavale.apk","Brumavale-Windows.zip","brumavale.pck","brumavale-update.json"):
+              assert (root/name).stat().st_size>0,name
+          pack=(root/"brumavale.pck").read_bytes()
+          m=json.loads((root/"brumavale-update.json").read_text())
+          assert m["protocol"]==1 and m["revision"]==int(os.environ["REV"]) and m["size"]==len(pack) and 0<len(pack)<=64*1024*1024
+          assert m["sha256"]==hashlib.sha256(pack).hexdigest()
+          r=json.loads(pathlib.Path("reviewed/report.json").read_text())
+          assert r["candidate_sha"]==os.environ["SHA"] and r["baseline_tag"]=="content-97"
+          assert r["comparison"]["scenes"],"visual evidence missing"
+          approval={"approval_type":"explicit_owner_authorization","owner_decision":"Editar, testar e publicar sem novas confirmações; pacote 1 autorizado em 09/12/2026","candidate_sha":os.environ["SHA"],"build_run":os.environ["BUILD"],"android_run":os.environ["ANDROID"],"revision":int(os.environ["REV"]),"numeric_scores":None,"visual_review":"Automated comparative captures; no fabricated human rating."}
+          (root/"approval.json").write_text(json.dumps(approval,ensure_ascii=False,indent=2)+"\n")
+          PY
+          cp reviewed/report.json package/report.json
+      - name: Publish verified assets without additional approval prompt
+        if: steps.candidate.outputs.eligible == 'true'
+        env:
+          SHA: ${{ steps.candidate.outputs.sha }}
+          REV: ${{ steps.candidate.outputs.revision }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "content-97"
+          TAG="content-$REV"
+          files=(package/brumavale.pck package/brumavale-update.json package/Brumavale.apk package/Brumavale-Windows.zip package/approval.json package/report.json assets/ui/rescue_vertical.jpg)
+          for preview in package/*.png; do
+            if [ -s "$preview" ]; then files+=("$preview"); fi
+          done
+          gh release create "$TAG" "${files[@]}" --target "$SHA" --title "Brumavale 1.75.0 • Resgate e proporções • conteúdo $REV" --notes "Resgate na cidade próxima, enfermaria vertical aprovada, diário de retorno ao local da derrota, respawn por categoria e nível, proporções de atores e nitidez de renderização revisadas. Publicação autorizada pelo proprietário; compilação, regressões e teste Android do mesmo candidato aprovados. Sem mudança de classes ou loot." --draft
+          gh release edit "$TAG" --draft=false --latest
+          mkdir -p verified
+          gh release download "$TAG" --pattern brumavale-update.json --pattern brumavale.pck --dir verified
+          cmp package/brumavale-update.json verified/brumavale-update.json
+          cmp package/brumavale.pck verified/brumavale.pck
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          echo "Published and verified $TAG" >> "$GITHUB_STEP_SUMMARY"

@@ -8,7 +8,7 @@ permissions:
 jobs:
   catalog:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Install matching Godot
@@ -23,3 +23,5 @@ jobs:
           godot --headless --editor --import --quit
           godot --headless --script tests/test_vocation_model.gd
           godot --headless --script tests/test_vocation_all_casts.gd
+          godot --headless --script tests/test_vocation_guest.gd
+          godot --headless --script tests/test_vocation_art.gd

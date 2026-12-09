@@ -1,7 +1,7 @@
 name: Android gameplay smoke
 on:
   push:
-    branches: [main]
+    branches: [main, dev/pacote-2]
     paths:
       - 'game/**'
       - 'assets/**'
@@ -21,7 +21,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: brumavale-android-runtime
+  group: brumavale-android-runtime-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   android:

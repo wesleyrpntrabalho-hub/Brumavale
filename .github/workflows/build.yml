@@ -1,7 +1,7 @@
 name: Build Brumavale
 on:
   push:
-    branches: [main]
+    branches: [main, dev/pacote-2]
     paths-ignore: ['**.md', 'original/**', 'docs/online-server.json', '.github/workflows/android-runtime.yml', 'tools/android_runtime_smoke.sh']
   workflow_dispatch:
     inputs:
@@ -25,7 +25,7 @@ permissions:
   contents: write
   actions: read
 concurrency:
-  group: brumavale-release
+  group: brumavale-release-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -173,7 +173,7 @@ jobs:
           path: audit/
           if-no-files-found: warn
       - name: Verify explicit artistic approval
-        if: github.event_name == 'workflow_dispatch' && inputs.review_run_id != ''
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.review_run_id != ''
         env:
           GH_TOKEN: ${{ github.token }}
           REVIEW_RUN: ${{ inputs.review_run_id }}
@@ -195,7 +195,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || inputs.review_run_id == ''
         run: echo "Candidate only. Review visual-review-${{ github.run_id }} before publishing." >> "$GITHUB_STEP_SUMMARY"
       - name: Publish versioned release
-        if: github.event_name == 'workflow_dispatch' && inputs.review_run_id != ''
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.review_run_id != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -212,7 +212,7 @@ jobs:
             if [ -s "dist/$preview" ]; then files+=("dist/$preview"); fi
           done
           for attempt in 1 2 3; do
-            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.75.0 • Resgate e proporções • conteúdo $REVISION" --notes "1.75.0: resgate na cidade próxima, jornada de retorno à queda, tempos de respawn por categoria e proporções dos atores revisadas. Loot e dificuldade de combate preservados." --latest && exit 0
+            gh release create "content-$REVISION" "${files[@]}" --target "$GITHUB_SHA" --title "Brumavale 1.76.0 • Raças e vocações • conteúdo $REVISION" --notes "1.76.0: 12 raças, 36 vocações, habilidades específicas, varinhas, retratos, animações e compatibilidade de personagens existentes." --latest && exit 0
             echo "Release publishing attempt $attempt failed; retrying."
             sleep $((attempt * 5))
           done

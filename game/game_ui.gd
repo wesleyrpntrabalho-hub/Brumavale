@@ -334,7 +334,8 @@ func show_notice(notice: Dictionary) -> void:
 		_close_panel()
 		_rescue_elapsed=0.0
 		_rescue_progress.value=0.0
-		_rescue_status.text=str(notice.get("city",""))+" · Recuperando..."
+		_rescue_status.text=str(notice.get("city","")) if _rescue_has_art else str(notice.get("city",""))+" · Recuperando..."
+		_layout_rescue_screen()
 		_rescue_screen.show()
 		return
 	if notice.is_empty():
@@ -2480,6 +2481,7 @@ func _layout() -> void:
 		var panel_bottom := 200.0
 		_place(_panel,Vector2(screen.x-margin-panel_width,panel_top),Vector2(panel_width,maxf(95.0,screen.y-panel_top-panel_bottom)))
 	_layout_dialog()
+	_layout_rescue_screen()
 
 
 func _set_menu_shade(portrait: bool) -> void:
@@ -3401,8 +3403,11 @@ func _layout_rescue_screen()->void:
 	var image_width:=image_height*480.0/854.0
 	var origin:=(size-Vector2(image_width,image_height))*.5
 	_place(_rescue_image,origin,Vector2(image_width,image_height))
-	var bar_width:=image_width*.72
-	var bar_top:=origin.y+image_height*.86
+	var bar_width:=image_width*(.704 if _rescue_has_art else .72)
+	var bar_top:=origin.y+image_height*(.861 if _rescue_has_art else .86)
 	var bar_left:=origin.x+(image_width-bar_width)*.5
-	_place(_rescue_status,Vector2(origin.x,bar_top-38),Vector2(image_width,35))
-	_place(_rescue_progress,Vector2(bar_left,bar_top),Vector2(bar_width,maxf(14.0,image_height*.028)))
+	var bar_height:=maxf(5.0,image_height*(.014 if _rescue_has_art else .028))
+	var status_top:=origin.y+image_height*.886 if _rescue_has_art else bar_top-38.0
+	_rescue_status.add_theme_font_size_override("font_size",clampi(roundi(image_width*.035),10,18))
+	_place(_rescue_status,Vector2(origin.x,status_top),Vector2(image_width,maxf(16.0,image_height*.022)))
+	_place(_rescue_progress,Vector2(bar_left,bar_top),Vector2(bar_width,bar_height))

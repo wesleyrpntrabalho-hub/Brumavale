@@ -16,6 +16,7 @@ func _run()->void:
 	for race in V.CATALOG:
 		for class_id in V.CLASSES:
 			for spec in V.skills(race,class_id):
+				check(A.profile(spec.id)==spec,"visual profile matches spell "+spec.id)
 				var icon:AtlasTexture=A.icon(spec.id)
 				check(icon!=null and icon.region.size==Vector2(32,32),"skill icon "+spec.id)
 				check(not ids.has(str(icon.region)),"unique icon region")

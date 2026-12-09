@@ -2001,6 +2001,11 @@ func _draw_effect(foot: Vector2, effect: Dictionary) -> void:
 			var direction := Vector2.from_angle(float(i) * 2.39996)
 			var point := (foot + Vector2(0, -9) + direction * age_blood * 18.0 + Vector2(0, age_blood*age_blood*15.0)).round()
 			_overlay.draw_rect(Rect2(point, Vector2(2, 2 if i%3 == 0 else 1)), Color(0.67, 0.055, 0.085, life))
+	var vocation_id:String=str(effect.get("visualSpellId",""))
+	if vocation_id.begins_with("vocation_"):
+		var spec:Dictionary=VocationArt.profile(vocation_id)
+		var hue:Color=Color(Rules.ELEMENTS.get(str(spec.get("element","physical")),Rules.ELEMENTS.physical).color)
+		VocationArt.draw_signature(_overlay,vocation_id,foot,foot-Vector2(0,8),1.0-clampf(float(effect.get("ttl",.84))/.84,0.0,1.0),hue,_safe_rendering)
 	var phrase := str(effect.get("text", ""))
 	var age := 1.0 - clampf(float(effect.get("ttl", 0.8)) / 0.84, 0.0, 1.0)
 	var tint := Color("#ffc389")
@@ -2128,6 +2133,9 @@ func _draw_spell(foot: Vector2, effect: Dictionary, rune: bool) -> void:
 	var age := 1.0 - clampf(float(effect.get("ttl", lifespan)) / lifespan, 0.0, 1.0)
 	var source := _foot(Vector2(effect.originX, effect.originY)) - Vector2(0, 12)
 	var target := foot - Vector2(0, 9)
+	var vocation_id:String=str(effect.get("visualSpellId",""))
+	if vocation_id.begins_with("vocation_"):
+		VocationArt.draw_signature(_overlay,vocation_id,source,target,age,hue,_safe_rendering)
 	if uses_new_art() and MagicArt.supported(element):
 		MagicArt.cast(_overlay,_lamp_halo,source,target,element,age,int(effect.get("area",0)),_safe_rendering,str(effect.get("visualSpellId","")))
 		return

@@ -929,6 +929,19 @@ func _update_hero_preview()->void:
 	_set_portrait(_hero_preview,preview)
 	if is_instance_valid(_appearance_preview):_appearance_preview.texture=_hero_preview.texture
 
+# 36 actual cropped portraits from the approved concept sheet.
+# The customizable in-world hero keeps its directional equipment layers.
+const VOCATION_PORTRAITS=preload("res://assets/ui/vocation_portraits.webp")
+const VOCATION_RACE_ORDER=["human","sylvan","forgekin","veiled","tideborn","astral","orc","goblin","troll","undead","dragonkin","demon"]
+static func _vocation_portrait(race:String,class_id:String)->AtlasTexture:
+	var race_index:int=maxi(0,VOCATION_RACE_ORDER.find(race))
+	var class_index:int=maxi(0,["guardian","scout","mystic"].find(class_id))
+	var atlas:=AtlasTexture.new()
+	atlas.atlas=VOCATION_PORTRAITS
+	atlas.region=Rect2(Vector2((posmod(race_index,3)*3+class_index)*96,floori(float(race_index)/3.0)*96),Vector2(96,96))
+	atlas.filter_clip=true
+	return atlas
+
 func _update_creator() -> void:
 	if _preview_race!=_avatar.race:
 		_preview_race=_avatar.race
@@ -950,13 +963,12 @@ func _update_creator() -> void:
 		for id in _race_card_art:
 			var look:Array=Ancestry.look(id)
 			var preview:Dictionary={"race":id,"classId":_avatar.classId,"skin":look[1][0],"hair":look[3],"eyes":look[4],"heritage":"0","bodyType":"1","tunic":Living.RACES[id].color,"accent":"#aa9770"}
-			_set_portrait(_race_card_art[id],preview)
+			_race_card_art[id].texture=_vocation_portrait(id,_avatar.classId)
 	var portrait_key:=str(_avatar)
 	if _creator_portrait_key!=portrait_key:
 		_creator_portrait_key=portrait_key
 		for id in _class_card_art:
-			var weapon:String=Lineages.STARTER_WEAPONS[id]
-			_class_card_art[id].texture=Visuals.item_texture(weapon,Content.ITEMS[weapon])
+			_class_card_art[id].texture=_vocation_portrait(_avatar.race,id)
 	for key in _style_options:
 		for i in APPEARANCE_CHOICES[key].size():
 			if APPEARANCE_CHOICES[key][i][0]==_avatar[key]: _style_options[key].select(i)

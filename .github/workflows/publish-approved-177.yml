@@ -1,17 +1,18 @@
 name: Publish tested owner-authorized Brumavale 1.77.0
 on:
-  push:
-    branches: [dev/pacote-3]
-  workflow_dispatch:
+  workflow_run:
+    workflows: ["Build Brumavale"]
+    types: [completed]
+    branches: [main]
 permissions:
   contents: write
   actions: read
 concurrency:
-  group: brumavale-owner-release-177
-  cancel-in-progress: true
+  group: brumavale-release-main
+  cancel-in-progress: false
 jobs:
   publish:
-    if: github.ref == 'refs/heads/dev/pacote-3'
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -19,118 +20,123 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
-      - name: Wait for successful exact-candidate validations
+      - name: Confirm exact main candidate and successful Android smoke
         id: candidate
         shell: bash
+        env:
+          CANDIDATE_SHA: ${{ github.event.workflow_run.head_sha }}
+          TRIGGER_RUN: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
-          SHA="$GITHUB_SHA"
+          SHA="$CANDIDATE_SHA"
+          test "$(git rev-parse HEAD)" = "$SHA"
           grep -Fx 'config/version="1.77.0"' project.godot
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TRIGGER_RUN" | jq -e --arg sha "$SHA" '.head_sha==$sha and .head_branch=="main" and .event=="push" and .conclusion=="success" and .path==".github/workflows/build.yml"' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$SHA"
           BASE="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
-          test "$BASE" = content-115 || { echo "Latest release changed; no publication." >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          test "$BASE" = "content-117" || { echo "Latest release is $BASE; expected content-117. Publication blocked." >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          ANDROID=""
           for attempt in $(seq 1 70); do
-            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev/pacote-3" --jq .object.sha)" = "$SHA"
-            pending=0
-            for wf in build.yml android-runtime.yml pacote3-validation.yml; do
-              data="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?head_sha=$SHA&branch=dev%2Fpacote-3&event=push&per_page=50")"
-              run="$(jq -r '[.workflow_runs[] | select(.head_branch=="dev/pacote-3" and .event=="push")][0].id // empty' <<<"$data")"
-              status="$(jq -r '[.workflow_runs[] | select(.head_branch=="dev/pacote-3" and .event=="push")][0].status // empty' <<<"$data")"
-              result="$(jq -r '[.workflow_runs[] | select(.head_branch=="dev/pacote-3" and .event=="push")][0].conclusion // empty' <<<"$data")"
-              if [ "$status" = completed ] && [ "$result" != success ]; then
-                echo "$wf failed ($result), run $run; publication blocked." >> "$GITHUB_STEP_SUMMARY"
-                exit 1
-              fi
-              if [ "$result" != success ]; then pending=1; continue; fi
-              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$SHA" '.head_sha==$sha and .head_branch=="dev/pacote-3" and .event=="push" and .conclusion=="success"' >/dev/null
-              case "$wf" in
-                build.yml) BUILD="$run";;
-                android-runtime.yml) ANDROID="$run";;
-                pacote3-validation.yml) CATALOG="$run";;
-              esac
-            done
-            if [ "$pending" = 0 ]; then break; fi
+            DATA="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-runtime.yml/runs?head_sha=$SHA&branch=main&event=push&per_page=50")"
+            ANDROID="$(jq -r '[.workflow_runs[] | select(.head_branch=="main" and .event=="push" and .head_sha=="'"$SHA"'")][0].id // empty' <<<"$DATA")"
+            STATUS="$(jq -r '[.workflow_runs[] | select(.head_branch=="main" and .event=="push" and .head_sha=="'"$SHA"'")][0].status // empty' <<<"$DATA")"
+            RESULT="$(jq -r '[.workflow_runs[] | select(.head_branch=="main" and .event=="push" and .head_sha=="'"$SHA"'")][0].conclusion // empty' <<<"$DATA")"
+            if [ "$STATUS" = "completed" ] && [ "$RESULT" != "success" ]; then
+              echo "Android smoke failed ($RESULT), run $ANDROID; publication blocked." >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            if [ "$RESULT" = "success" ]; then break; fi
             sleep 30
           done
-          test "$pending" = 0
-          NUMBER="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" --jq .run_number)"
+          test -n "$ANDROID"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ANDROID" | jq -e --arg sha "$SHA" '.head_sha==$sha and .head_branch=="main" and .event=="push" and .conclusion=="success"' >/dev/null
+          NUMBER="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TRIGGER_RUN" --jq .run_number)"
           REV="$((NUMBER+2))"
-          test "$REV" -gt 115
-          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          test "$REV" -gt 117
+          echo "build=$TRIGGER_RUN" >> "$GITHUB_OUTPUT"
           echo "android=$ANDROID" >> "$GITHUB_OUTPUT"
-          echo "catalog=$CATALOG" >> "$GITHUB_OUTPUT"
           echo "revision=$REV" >> "$GITHUB_OUTPUT"
-          echo "eligible=true" >> "$GITHUB_OUTPUT"
-      - name: Verify signed export, manifest and graphical evidence
-        if: steps.candidate.outputs.eligible == 'true'
+          echo "baseline=$BASE" >> "$GITHUB_OUTPUT"
+      - name: Verify exported package, manifest and visual evidence
         env:
           BUILD: ${{ steps.candidate.outputs.build }}
           ANDROID: ${{ steps.candidate.outputs.android }}
-          CATALOG: ${{ steps.candidate.outputs.catalog }}
           REV: ${{ steps.candidate.outputs.revision }}
+          BASELINE: ${{ steps.candidate.outputs.baseline }}
         run: |
           set -euo pipefail
           gh run download "$BUILD" --name "Brumavale-release-$REV" --dir package
           gh run download "$BUILD" --name "visual-review-$BUILD" --dir reviewed
-          python -m pip install pillow
           python3 - <<'PY'
           import hashlib,json,os,pathlib,zipfile
           from PIL import Image,ImageChops
           root=pathlib.Path("package")
-          names=("Brumavale.apk","Brumavale-Windows.zip","brumavale.pck","brumavale-update.json")
-          for name in names:
-              assert (root/name).stat().st_size>0,name
-          for name in names[:2]:
-              with zipfile.ZipFile(root/name) as z:
-                  assert z.testzip() is None,name
-                  if name.endswith(".zip"): assert "Brumavale.exe" in z.namelist()
+          required=("Brumavale.apk","Brumavale-Windows.zip","brumavale.pck","brumavale-update.json")
+          for name in required:
+              assert (root/name).is_file() and (root/name).stat().st_size>0, f"missing or empty: {name}"
+          with zipfile.ZipFile(root/"Brumavale-Windows.zip") as z:
+              assert z.testzip() is None
+              assert any(n.lower().endswith("brumavale.exe") for n in z.namelist())
+          with zipfile.ZipFile(root/"Brumavale.apk") as z:
+              assert z.testzip() is None
+              assert "AndroidManifest.xml" in z.namelist()
           pack=(root/"brumavale.pck").read_bytes()
-          m=json.loads((root/"brumavale-update.json").read_text())
-          assert m["protocol"]==1 and m["revision"]==int(os.environ["REV"]) and m["size"]==len(pack) and 0<len(pack)<=64*1024*1024
-          assert m["sha256"]==hashlib.sha256(pack).hexdigest()
-          r=json.loads(pathlib.Path("reviewed/report.json").read_text())
-          assert r["candidate_sha"]==os.environ["GITHUB_SHA"] and r["baseline_tag"]=="content-115"
-          assert r["comparison"]["scenes"],"missing comparison"
+          manifest=json.loads((root/"brumavale-update.json").read_text())
+          assert manifest["protocol"]==1
+          assert manifest["revision"]==int(os.environ["REV"])
+          assert manifest["size"]==len(pack) and 0<len(pack)<=64*1024*1024
+          assert manifest["sha256"]==hashlib.sha256(pack).hexdigest()
+          review=pathlib.Path("reviewed/report.json")
+          assert review.is_file()
+          report=json.loads(review.read_text())
+          assert report["candidate_sha"]==os.environ["GITHUB_SHA"]
+          assert report["baseline_tag"]==os.environ["BASELINE"]
+          assert report["comparison"]["scenes"], "visual comparison has no scenes"
           gallery=pathlib.Path("reviewed/customization-gallery")
           image_names=("bodies-down.png","bodies-right.png","bodies-up.png","bodies-left.png","save-slots-mobile.png","creator-mobile.png")
           images=[]
           for name in image_names:
               with Image.open(gallery/name) as im:
                   im.load()
-                  assert im.width>=400 and im.height>=400,name
-                  assert len(im.convert("RGB").getcolors(maxcolors=10000000))>64,name
+                  assert im.width>=400 and im.height>=400, name
+                  colors=im.convert("RGB").getcolors(maxcolors=10000000)
+                  assert colors and len(colors)>64, name
                   images.append(im.convert("RGB"))
           assert images[0].size==images[1].size
-          assert ImageChops.difference(images[0],images[1]).getbbox() is not None,"directional frames identical"
-          approval={"approval_type":"explicit_owner_authorization","owner_decision":"Wesley: Se entendeu, isso, só upar pro jogo — 09/12/2026","candidate_sha":os.environ["GITHUB_SHA"],"build_run":os.environ["BUILD"],"android_run":os.environ["ANDROID"],"customization_run":os.environ["CATALOG"],"revision":int(os.environ["REV"]),"numeric_scores":None,"visual_review":"Automated render evidence for 72 directional body/class combinations and actual mobile menus. No fabricated artistic rating or physical device verification. Palette and stride generated from extracted painted bases."}
+          assert ImageChops.difference(images[0],images[1]).getbbox() is not None
+          approval={
+            "approval_type":"explicit_owner_authorization",
+            "owner_decision":"User explicitly requested correction and publication in this conversation on 2026-12-29.",
+            "candidate_sha":os.environ["GITHUB_SHA"],
+            "build_run":os.environ["BUILD"],
+            "android_run":os.environ["ANDROID"],
+            "revision":int(os.environ["REV"]),
+            "visual_review":"Automated rendering and package-integrity checks passed. This records no fabricated human artistic rating or physical-device verification."
+          }
           (root/"approval.json").write_text(json.dumps(approval,ensure_ascii=False,indent=2)+"\n")
           PY
           cp reviewed/report.json package/report.json
           cp reviewed/customization-gallery/*.png package/
-      - name: Publish exact candidate without another owner prompt
-        if: steps.candidate.outputs.eligible == 'true'
+      - name: Publish and verify the release
         env:
           REV: ${{ steps.candidate.outputs.revision }}
+          BUILD: ${{ steps.candidate.outputs.build }}
         run: |
           set -euo pipefail
           SHA="$GITHUB_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev/pacote-3" --jq .object.sha)" = "$SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = content-115
-          git fetch origin main
-          git merge-base --is-ancestor origin/main "$SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "content-117"
           TAG="content-$REV"
           files=(package/brumavale.pck package/brumavale-update.json package/Brumavale.apk package/Brumavale-Windows.zip package/approval.json package/report.json)
           for preview in package/*.png; do
             if [ -s "$preview" ]; then files+=("$preview"); fi
           done
-          gh release create "$TAG" "${files[@]}" --target "$SHA" --title "Brumavale 1.77.0 • Aventuras e aparência • conteúdo $REV" --notes "Dois saves independentes, backups separados, 72 combinações de raça/classe/corpo com 288 sprites direcionais extraídos da arte aprovada, cores de roupas e cabelo ampliadas e personalização em tempo real. Regressões, rede, Android e exportações aprovados no mesmo candidato; movimento procedural e personalização por camadas. Evidência visual automatizada incluída." --draft
+          gh release create "$TAG" "${files[@]}" --target "$SHA" --title "Brumavale 1.77.0 • Polimento gráfico • conteúdo $REV" --notes "Atualização de conteúdo 1.77.0: refinamentos de atmosfera, reflexos de água, materiais 2D e correção de cores. Sem alterações de gameplay. Build, testes de gameplay Android, integridade do pacote e evidências automatizadas de renderização aprovados para o mesmo commit."
           mkdir -p verified
           gh release download "$TAG" --pattern brumavale-update.json --pattern brumavale.pck --pattern Brumavale.apk --pattern Brumavale-Windows.zip --dir verified
           for name in brumavale-update.json brumavale.pck Brumavale.apk Brumavale-Windows.zip; do cmp "package/$name" "verified/$name"; done
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev/pacote-3" --jq .object.sha)" = "$SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = content-115
-          git push origin "$SHA:refs/heads/main"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$SHA"
-          gh release edit "$TAG" --draft=false --latest
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
-          echo "Published and verified $TAG" >> "$GITHUB_STEP_SUMMARY"
+          echo "Published and verified $TAG from build run $BUILD." >> "$GITHUB_STEP_SUMMARY"

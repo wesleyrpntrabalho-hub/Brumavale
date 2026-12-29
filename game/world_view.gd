@@ -1172,10 +1172,20 @@ func _draw_water_reflection(base: Vector2, source: Vector2, wave: float, seed: i
 	var line_center := roundf(lerpf(4.0 + float(seed % 7), optical_center, 0.58) + sin(_time * 3.4 + base.y) * 2.0)
 	var length := 2.0 + roundf(strength * 7.0)
 	var shimmer := 0.22 + 0.4 * wave
-	for row in (1 if _mobile_rendering else 2):
-		var start := clampf(line_center - length / 2.0 + row * 1.0, 0.0, 16.0 - length)
-		var position := base + Vector2(start, 2.0 + float(seed % 8) + row * 4.0)
-		_overlay.draw_rect(Rect2(position, Vector2(length, 1.0)), Color(tint, strength * shimmer / float(row + 1)))
+	# Layered, broken highlights approximate a planar water reflection while
+	# keeping the pixel grid crisp and avoiding an expensive second viewport.
+	var rows := 2 if _mobile_rendering else 3
+	for row in rows:
+		var row_length := maxf(1.0, length * (1.0 - row * 0.19))
+		var ripple_offset := sin(_time * (2.7 + row * 0.6) + float(seed % 17)) * (0.7 + row * 0.35)
+		var start := clampf(line_center - row_length / 2.0 + row * 1.0 + ripple_offset, 0.0, 16.0 - row_length)
+		var position := base + Vector2(start, 1.0 + float(seed % 8) + row * 3.0)
+		var reflection_alpha := strength * shimmer / float(row + 1)
+		_overlay.draw_rect(Rect2(position, Vector2(row_length, 1.0)), Color(tint, reflection_alpha))
+	# A narrow specular glint appears only on the brightest part of the ripple.
+	if wave > 0.72 and strength > 0.18:
+		var glint := base + Vector2(clampf(line_center + sin(_time * 4.1 + seed) * 2.0, 1.0, 14.0), 1.0 + float(seed % 8))
+		_overlay.draw_rect(Rect2(glint, Vector2(2.0, 1.0)), Color(tint.lightened(0.42), strength * 0.34))
 
 func _draw_art_prop(foot:Vector2,index:int,size:Vector2,tint:Color=Color.WHITE)->void:
 	var rect:=Rect2(foot-Vector2(size.x*.5,size.y),size)
@@ -1871,6 +1881,14 @@ func _update_fog(foot: Vector2, weather: String) -> void:
 	_fog_material.set_shader_parameter("elapsed", _time)
 	_horror = _regional_horror(_map_id, weather)
 	_fog_material.set_shader_parameter("horror", _horror)
+	# Regional grading follows the existing biome/weather palette; it is
+	# deliberately subtle and has no effect on simulation or saved state.
+	var grade_warmth := 0.018 if weather in ["sand", "ash"] else (0.010 if weather in ["clear", "coast"] else -0.006)
+	_fog_material.set_shader_parameter("grade_strength", 0.11 + _horror * 0.055)
+	_fog_material.set_shader_parameter("grade_contrast", 1.025 + _horror * 0.018)
+	_fog_material.set_shader_parameter("grade_saturation", 1.045 if weather not in ["ash", "cave"] else 0.96)
+	_fog_material.set_shader_parameter("grade_warmth", grade_warmth)
+	_fog_material.set_shader_parameter("volumetric_strength", 0.82 if weather in ["mist", "rain", "coast"] else 0.68)
 	_fog_material.set_shader_parameter("fine_glow", true)
 	var full := get_viewport_rect().size
 	var inset := Vector2.ONE / full
@@ -2899,8 +2917,10 @@ func _relief_texture(diffuse: Texture2D, normal: Texture2D) -> CanvasTexture:
 	texture.diffuse_texture = diffuse
 	texture.normal_texture = normal
 	texture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	texture.specular_color = Color("#9b8a83")
-	texture.specular_shininess = 0.22
+	# Normal maps provide tactile relief; restrained specular keeps the
+	# material readable without turning pixel-art surfaces into glossy plastic.
+	texture.specular_color = Color("#b5a58f")
+	texture.specular_shininess = 0.30
 	return texture
 
 

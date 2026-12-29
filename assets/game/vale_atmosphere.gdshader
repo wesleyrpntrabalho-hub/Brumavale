@@ -20,6 +20,11 @@ uniform float torch_edge_strength = 1.0;
 uniform float sky_strength;
 uniform float daylight;
 uniform float horror = 0.0;
+uniform float grade_strength = 0.16;
+uniform float grade_contrast = 1.035;
+uniform float grade_saturation = 1.055;
+uniform float grade_warmth = 0.012;
+uniform float volumetric_strength = 1.0;
 uniform bool fine_glow = true;
 uniform vec2 screen_min;
 uniform vec2 screen_max;
@@ -64,7 +69,10 @@ void fragment() {
 	if (sky_strength > 0.0) {
 		float angle = dot(land + camera_origin * 0.83, vec2(0.091, -0.052));
 		float opening = smoothstep(0.60, 0.94, cos(angle + distant * 0.8));
-		shaft = sky_strength * opening * smoothstep(0.43, 0.72, distant) * (0.041 + 0.053 * daylight);
+		float ray_pattern = pow(max(0.0, cos(angle * 2.2 + distant * 3.1)), 10.0);
+		float ray_variation = 0.86 + 0.14 * texture(cloud_pattern, far_uv * 1.7 + vec2(elapsed * 0.006, 0.0)).r;
+		shaft = sky_strength * opening * smoothstep(0.43, 0.72, distant) * (0.041 + 0.053 * daylight)
+			* volumetric_strength * (0.78 + ray_pattern * 0.22) * ray_variation;
 	}
 	vec3 sky_tint = mix(vec3(0.47, 0.60, 0.82), vec3(0.90, 0.79, 0.58), daylight);
 	float alpha = air + shade + lit_dust + shaft;
@@ -89,12 +97,19 @@ void fragment() {
 	float red = smoothstep(0.045,0.25,composite.r-max(composite.g,composite.b));
 	composite = mix(composite,vec3(luminance(composite)),(0.045+horror*0.18)*(1.0-red*0.85));
 	composite *= mix(vec3(1.0),vec3(0.94,0.98,1.045),horror*(1.0-red));
+	// Subtle regional film grade: contrast and saturation are applied around
+	// middle grey so the original pixel-art palette and highlight detail survive.
+	float grade_luma = luminance(composite);
+	vec3 graded = mix(vec3(grade_luma), composite, grade_saturation);
+	graded = (graded - vec3(0.5)) * grade_contrast + vec3(0.5);
+	graded += vec3(grade_warmth, grade_warmth * 0.28, -grade_warmth * 0.42);
+	composite = mix(composite, graded, clamp(grade_strength, 0.0, 0.35));
 	// A selective nearest-neighbor bloom adds highlights without blurring the scene.
 	if (fine_glow) {
 		vec2 p = SCREEN_PIXEL_SIZE * 2.0;
 		vec3 halo_color = glow_sample(SCREEN_UV+vec2(p.x,0.0))+glow_sample(SCREEN_UV-vec2(p.x,0.0))
 			+glow_sample(SCREEN_UV+vec2(0.0,p.y))+glow_sample(SCREEN_UV-vec2(0.0,p.y));
-		composite += halo_color*0.022;
+		composite += halo_color*0.029;
 	}
 	// Stable pixel-sized grain, renewed slowly rather than flashing every frame.
 	float grain = hash_pixel(floor((land+camera_origin)*2.0)+floor(elapsed*5.0)*17.0)-0.5;

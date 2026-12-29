@@ -16,18 +16,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      GH_TOKEN: \${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
       - name: Confirm exact main candidate and successful Android smoke
         id: candidate
         shell: bash
         env:
-          CANDIDATE_SHA: \${{ github.event.workflow_run.head_sha }}
-          TRIGGER_RUN: \${{ github.event.workflow_run.id }}
+          CANDIDATE_SHA: ${{ github.event.workflow_run.head_sha }}
+          TRIGGER_RUN: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
           SHA="$CANDIDATE_SHA"
@@ -61,10 +61,10 @@ jobs:
           echo "baseline=$BASE" >> "$GITHUB_OUTPUT"
       - name: Verify exported package, manifest and visual evidence
         env:
-          BUILD: \${{ steps.candidate.outputs.build }}
-          ANDROID: \${{ steps.candidate.outputs.android }}
-          REV: \${{ steps.candidate.outputs.revision }}
-          BASELINE: \${{ steps.candidate.outputs.baseline }}
+          BUILD: ${{ steps.candidate.outputs.build }}
+          ANDROID: ${{ steps.candidate.outputs.android }}
+          REV: ${{ steps.candidate.outputs.revision }}
+          BASELINE: ${{ steps.candidate.outputs.baseline }}
         run: |
           set -euo pipefail
           gh run download "$BUILD" --name "Brumavale-release-$REV" --dir package
@@ -121,8 +121,8 @@ jobs:
           cp reviewed/customization-gallery/*.png package/
       - name: Publish and verify the release
         env:
-          REV: \${{ steps.candidate.outputs.revision }}
-          BUILD: \${{ steps.candidate.outputs.build }}
+          REV: ${{ steps.candidate.outputs.revision }}
+          BUILD: ${{ steps.candidate.outputs.build }}
         run: |
           set -euo pipefail
           SHA="$GITHUB_SHA"
@@ -133,7 +133,7 @@ jobs:
           for preview in package/*.png; do
             if [ -s "$preview" ]; then files+=("$preview"); fi
           done
-          gh release create "$TAG" "\${files[@]}" --target "$SHA" --title "Brumavale 1.77.0 • Polimento gráfico • conteúdo $REV" --notes "Atualização de conteúdo 1.77.0: refinamentos de atmosfera, reflexos de água, materiais 2D e correção de cores. Sem alterações de gameplay. Build, testes de gameplay Android, integridade do pacote e evidências automatizadas de renderização aprovados para o mesmo commit."
+          gh release create "$TAG" "${files[@]}" --target "$SHA" --title "Brumavale 1.77.0 • Polimento gráfico • conteúdo $REV" --notes "Atualização de conteúdo 1.77.0: refinamentos de atmosfera, reflexos de água, materiais 2D e correção de cores. Sem alterações de gameplay. Build, testes de gameplay Android, integridade do pacote e evidências automatizadas de renderização aprovados para o mesmo commit."
           mkdir -p verified
           gh release download "$TAG" --pattern brumavale-update.json --pattern brumavale.pck --pattern Brumavale.apk --pattern Brumavale-Windows.zip --dir verified
           for name in brumavale-update.json brumavale.pck Brumavale.apk Brumavale-Windows.zip; do cmp "package/$name" "verified/$name"; done
